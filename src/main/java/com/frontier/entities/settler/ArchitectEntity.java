@@ -1,24 +1,51 @@
 package com.frontier.entities.settler;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.Comparator;
 
 import com.frontier.Frontier;
 import com.frontier.goals.architect.ArchitectState;
+import com.frontier.goals.architect.BuildStructureGoal;
+import com.frontier.goals.architect.GatherMaterialsGoal;
+import com.frontier.goals.architect.GoToBuildSiteGoal;
 import com.frontier.goals.architect.GoToTownHallGoal;
 import com.frontier.goals.architect.IdleInTownHallGoal;
+import com.frontier.goals.architect.RepairStructureGoal;
+import com.frontier.goals.architect.UpgradeStructureGoal;
+import com.frontier.settlements.Settlement;
+import com.frontier.structures.Structure;
+import com.frontier.structures.StructureType;
 
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.entity.Entity.RemovalReason;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.SpawnReason;
+import net.minecraft.entity.damage.DamageSource;
+import net.minecraft.entity.damage.DamageTypes;
+import net.minecraft.entity.data.DataTracker;
+import net.minecraft.entity.data.TrackedData;
+import net.minecraft.entity.data.TrackedDataHandlerRegistry;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.mob.PathAwareEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.BlockSoundGroup;
+import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.LocalDifficulty;
 import net.minecraft.world.ServerWorldAccess;
@@ -26,6 +53,11 @@ import net.minecraft.world.World;
 
 public class ArchitectEntity extends SettlerEntity
 {
+	private static final TrackedData<Integer> ARCHITECT_STATE = DataTracker.registerData(ArchitectEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	private static final TrackedData<Boolean> AUTO_REPAIR_ENABLED = DataTracker.registerData(ArchitectEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+	private static final int WORK_SWING_DURATION = 6;
+	private static final byte WORK_SWING_STATUS = 61;
+
 	public static final Identifier[] ARCHITECT_TEXTURES_MALE = new Identifier[]
 	{
 	        new Identifier("frontier", "textures/entity/architect/architect_male_0.png"),
@@ -41,10 +73,15 @@ public class ArchitectEntity extends SettlerEntity
 	};
 	
 	private ArchitectState currentState = ArchitectState.GOING_TO_TOWNHALL;
+	private UUID assignedStructureUuid;
+	private int clientWorkSwingStartAge = -WORK_SWING_DURATION;
+	private boolean forceUpgradeMaterialGather;
 	
 	public ArchitectEntity(EntityType<? extends PathAwareEntity> entityType, World world)
 	{
 	    super(entityType, world);
+	    this.dataTracker.startTracking(ARCHITECT_STATE, currentState.ordinal());
+	    this.dataTracker.startTracking(AUTO_REPAIR_ENABLED, false);
 	    if (!world.isClient)
 		{
 	    	getInventory().setStack(0, new ItemStack(Items.WOODEN_SHOVEL, 1));
@@ -55,8 +92,13 @@ public class ArchitectEntity extends SettlerEntity
 	protected void initGoals()
 	{
 		super.initGoals();
-	    this.goalSelector.add(1, new GoToTownHallGoal(this, 0.5D));
-	    this.goalSelector.add(2, new IdleInTownHallGoal(this, 0.4D));
+	    this.goalSelector.add(1, new BuildStructureGoal(this, 0.45D));
+	    this.goalSelector.add(2, new RepairStructureGoal(this, 0.45D));
+	    this.goalSelector.add(3, new UpgradeStructureGoal(this, 0.45D));
+	    this.goalSelector.add(4, new GatherMaterialsGoal(this, 0.45D));
+	    this.goalSelector.add(5, new GoToBuildSiteGoal(this, 0.45D));
+	    this.goalSelector.add(6, new GoToTownHallGoal(this, 0.45D));
+	    this.goalSelector.add(7, new IdleInTownHallGoal(this, 0.4D));
 	}
 	
 	@Override
@@ -71,13 +113,60 @@ public class ArchitectEntity extends SettlerEntity
 	{
 	    super.mobTick();
 	    if (!this.getWorld().isClient)
+	    {
+	    	if (this.getAir() < this.getMaxAir())
+	    		this.setAir(this.getMaxAir());
+
+	    	if (getState() == ArchitectState.BUILD_STRUCTURE || getState() == ArchitectState.UPGRADE_STRUCTURE)
+	    		moveOutOfSuffocatingSpace();
+
             pickUpNearbyItems();
+            if (this.age % 20 == 0)
+            	refreshBuildAssignment();
+	    }
+	}
+	
+	@Override
+	public void onDeath(DamageSource source)
+	{
+		if (!this.getWorld().isClient)
+			clearAssignedStructure();
+		super.onDeath(source);
+	}
+	
+	@Override
+	public void remove(RemovalReason reason)
+	{
+		if (!this.getWorld().isClient)
+			clearAssignedStructure();
+		super.remove(reason);
+	}
+
+	@Override
+	public boolean isInvulnerableTo(DamageSource damageSource)
+	{
+		if (damageSource.isOf(DamageTypes.DROWN) || damageSource.isOf(DamageTypes.IN_WALL) || damageSource.isOf(DamageTypes.FALLING_BLOCK) || damageSource.isOf(DamageTypes.FALL))
+			return true;
+
+		return super.isInvulnerableTo(damageSource);
 	}
 	
 	@Override
 	public ActionResult interactAt(PlayerEntity player, Vec3d hitPos, Hand hand)
 	{
 	    return super.interactAt(player, hitPos, hand);
+	}
+
+	@Override
+	public void handleStatus(byte status)
+	{
+		if (status == WORK_SWING_STATUS)
+		{
+			clientWorkSwingStartAge = this.age;
+			return;
+		}
+
+		super.handleStatus(status);
 	}
 	
 	private void pickUpNearbyItems()
@@ -117,6 +206,17 @@ public class ArchitectEntity extends SettlerEntity
 	            this.currentState = ArchitectState.GOING_TO_TOWNHALL;
 	        }
 	    }
+	    this.dataTracker.set(ARCHITECT_STATE, this.currentState.ordinal());
+	    if (nbt.contains("AutoRepairEnabled"))
+	    {
+	    	this.dataTracker.set(AUTO_REPAIR_ENABLED, nbt.getBoolean("AutoRepairEnabled"));
+	    	Frontier.LOGGER.info("Loaded auto repair for " + getSettlerName() + ": " + (isAutoRepairEnabled() ? "enabled" : "disabled"));
+	    }
+
+	    if (nbt.containsUuid("AssignedStructureUuid"))
+	        this.assignedStructureUuid = nbt.getUuid("AssignedStructureUuid");
+	    else
+	        this.assignedStructureUuid = null;
 	}
 
 	@Override
@@ -124,6 +224,9 @@ public class ArchitectEntity extends SettlerEntity
 	{
 	    super.writeCustomDataToNbt(nbt);
 	    nbt.putString("ArchitectState", this.currentState.name());
+	    nbt.putBoolean("AutoRepairEnabled", isAutoRepairEnabled());
+	    if (this.assignedStructureUuid != null)
+	    	nbt.putUuid("AssignedStructureUuid", this.assignedStructureUuid);
 	}
 	
 	@Override
@@ -136,7 +239,744 @@ public class ArchitectEntity extends SettlerEntity
 	}
 
 	public void setState(ArchitectState state) {
+	    if (this.currentState == state)
+	    	return;
 	    this.currentState = state;
+	    this.dataTracker.set(ARCHITECT_STATE, state.ordinal());
+	    if (!getWorld().isClient && state != ArchitectState.BUILD_STRUCTURE && state != ArchitectState.REPAIR_STRUCTURE && state != ArchitectState.UPGRADE_STRUCTURE)
+	    	clearDisplayedWorkBlock();
 	    Frontier.LOGGER.info("Architect state changed to: " + state);
+	}
+
+	public Structure getAssignedStructure()
+	{
+		if (assignedStructureUuid == null || getSettlement() == null)
+			return null;
+
+		return getSettlement().getStructureByUUID(assignedStructureUuid);
+	}
+
+	public UUID getAssignedStructureUuid()
+	{
+		return assignedStructureUuid;
+	}
+
+	public void setAssignedStructureUuid(UUID assignedStructureUuid)
+	{
+		this.assignedStructureUuid = assignedStructureUuid;
+	}
+
+	public void clearAssignedStructure()
+	{
+		Structure assignedStructure = getAssignedStructure();
+		if (assignedStructure != null && getUuid() != null && getUuid().equals(assignedStructure.getAssignedArchitectUuid()))
+			assignedStructure.clearAssignedArchitectUuid();
+
+		this.assignedStructureUuid = null;
+		this.forceUpgradeMaterialGather = false;
+	}
+
+	public boolean hasConstructedTownHall()
+	{
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+			return false;
+
+		for (Structure structure : settlement.getStructures())
+			if (structure.getType() == StructureType.TOWNHALL && structure.isConstructed())
+				return true;
+
+		return false;
+	}
+
+	public boolean hasRequiredMaterials(ServerWorld world, Structure structure)
+	{
+		return getMissingMaterials(world, structure).isEmpty();
+	}
+
+	public Map<Item, Integer> getMissingMaterials(ServerWorld world, Structure structure)
+	{
+		Map<Item, Integer> requiredMaterials = isUpgradeAssignment(structure)
+			? structure.getUpgradeManager().getRemainingMaterialRequirements(world)
+			: isRepairAssignment(structure)
+				? structure.getRepairManager().getRemainingMaterialRequirements(world)
+				: structure.getConstructionManager().getRemainingMaterialRequirements(world);
+		Map<Item, Integer> inventoryCounts = getInventoryCounts();
+		Map<Item, Integer> missingMaterials = new HashMap<>();
+
+		for (Map.Entry<Item, Integer> entry : requiredMaterials.entrySet())
+		{
+			int missingCount = entry.getValue() - inventoryCounts.getOrDefault(entry.getKey(), 0);
+			if (missingCount > 0)
+				missingMaterials.put(entry.getKey(), missingCount);
+		}
+
+		return missingMaterials;
+	}
+
+	public int gatherMaterialsFromStorage(ServerWorld world, Structure storageStructure, Structure buildTarget)
+	{
+		if (storageStructure == null || buildTarget == null)
+			return 0;
+
+		Map<Item, Integer> missingMaterials = getMissingMaterials(world, buildTarget);
+		if (missingMaterials.isEmpty())
+			return 0;
+
+		int transferred = 0;
+		for (Map.Entry<Item, Integer> entry : missingMaterials.entrySet())
+			transferred += storageStructure.getInventoryManager().transferItemToInventory(world, entry.getKey(), entry.getValue(), getInventory());
+
+		if (transferred > 0)
+		{
+			syncInventory();
+			markDirty();
+		}
+
+		return transferred;
+	}
+
+	public boolean consumeMaterialForBlock(BlockState blockState)
+	{
+		Structure assignedStructure = getAssignedStructure();
+		if (assignedStructure != null && !assignedStructure.isConstructed() && assignedStructure.getConstructionManager().isFreeBuildBlock(blockState))
+			return true;
+		if (assignedStructure != null && isRepairAssignment(assignedStructure) && assignedStructure.getConstructionManager().isFreeBuildBlock(blockState))
+			return true;
+
+		Item requiredItem = blockState.getBlock().asItem();
+		if (requiredItem == Items.AIR)
+			return true;
+
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (stack.isEmpty() || stack.getItem() != requiredItem)
+				continue;
+
+			stack.decrement(1);
+			if (stack.isEmpty())
+				getInventory().setStack(slot, ItemStack.EMPTY);
+
+			syncInventory();
+			markDirty();
+			return true;
+		}
+
+		return false;
+	}
+
+	public Structure findNearestStorageWithMissingMaterials(ServerWorld world, Structure buildTarget)
+	{
+		Map<Item, Integer> missingMaterials = getMissingMaterials(world, buildTarget);
+		if (missingMaterials.isEmpty())
+			return null;
+
+		Structure nearestStorage = null;
+		double nearestDistance = Double.MAX_VALUE;
+
+		for (Structure storageStructure : getConstructedStorageStructures())
+		{
+			if (!storageHasAnyNeededMaterials(world, storageStructure, missingMaterials))
+				continue;
+
+			BlockPos storagePos = storageStructure.getCenterGroundBlockPos();
+			if (storagePos == null)
+				storagePos = storageStructure.getPosition();
+
+			double distance = this.getPos().squaredDistanceTo(Vec3d.ofCenter(storagePos));
+			if (distance < nearestDistance)
+			{
+				nearestDistance = distance;
+				nearestStorage = storageStructure;
+			}
+		}
+
+		return nearestStorage;
+	}
+	
+	public Structure findNearestStorageStructure()
+	{
+		Structure nearestStorage = null;
+		double nearestDistance = Double.MAX_VALUE;
+
+		for (Structure storageStructure : getConstructedStorageStructures())
+		{
+			BlockPos storagePos = storageStructure.getCenterGroundBlockPos();
+			if (storagePos == null)
+				storagePos = storageStructure.getPosition();
+
+			double distance = this.getPos().squaredDistanceTo(Vec3d.ofCenter(storagePos));
+			if (distance < nearestDistance)
+			{
+				nearestDistance = distance;
+				nearestStorage = storageStructure;
+			}
+		}
+
+		return nearestStorage;
+	}
+
+	public boolean hasExcessMaterialsInInventory()
+	{
+		for (int slot = 1; slot < getInventory().size(); slot++)
+		{
+			if (!getInventory().getStack(slot).isEmpty())
+				return true;
+		}
+
+		return false;
+	}
+
+	public int discardDisposableMaterials()
+	{
+		int discarded = 0;
+		for (int slot = 1; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (stack.isEmpty() || stack.getItem() != Blocks.DIRT.asItem())
+				continue;
+
+			discarded += stack.getCount();
+			getInventory().setStack(slot, ItemStack.EMPTY);
+		}
+
+		if (discarded > 0)
+		{
+			syncInventory();
+			markDirty();
+		}
+
+		return discarded;
+	}
+
+	public int depositExcessMaterialsToStorage(ServerWorld world)
+	{
+		if (world == null || !hasExcessMaterialsInInventory())
+			return 0;
+
+		List<Structure> storageStructures = getConstructedStorageStructures().stream()
+			.sorted(Comparator
+				.comparingInt(this::getStorageDepositPriority)
+				.thenComparingDouble(structure ->
+				{
+					BlockPos storagePos = structure.getCenterGroundBlockPos();
+					if (storagePos == null)
+						storagePos = structure.getPosition();
+					return this.getPos().squaredDistanceTo(Vec3d.ofCenter(storagePos));
+				}))
+			.toList();
+
+		int transferred = 0;
+		for (Structure storageStructure : storageStructures)
+		{
+			transferred += storageStructure.getInventoryManager().transferInventoryToContainers(world, getInventory(), 1);
+			if (!hasExcessMaterialsInInventory())
+				break;
+		}
+
+		if (transferred > 0)
+		{
+			syncInventory();
+			markDirty();
+		}
+
+		return transferred;
+	}
+
+	private List<Structure> getConstructedStorageStructures()
+	{
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+			return List.of();
+
+		return settlement.getStructures().stream()
+			.filter(structure -> structure.isConstructed() && (structure.getType() == StructureType.TOWNHALL || structure.getType() == StructureType.WAREHOUSE))
+			.toList();
+	}
+
+	private int getStorageDepositPriority(Structure structure)
+	{
+		if (structure == null)
+			return Integer.MAX_VALUE;
+
+		if (structure.getType() == StructureType.TOWNHALL)
+			return 0;
+		if (structure.getType() == StructureType.WAREHOUSE)
+			return 1;
+		return 2;
+	}
+
+	private boolean storageHasAnyNeededMaterials(ServerWorld world, Structure storageStructure, Map<Item, Integer> missingMaterials)
+	{
+		Map<Item, Integer> availableMaterials = new HashMap<>();
+		for (ItemStack stack : storageStructure.getInventoryManager().getContainerInventory(world))
+			availableMaterials.merge(stack.getItem(), stack.getCount(), Integer::sum);
+
+		for (Map.Entry<Item, Integer> entry : missingMaterials.entrySet())
+		{
+			if (availableMaterials.getOrDefault(entry.getKey(), 0) > 0)
+				return true;
+		}
+
+		return false;
+	}
+
+	private Map<Item, Integer> getInventoryCounts()
+	{
+		Map<Item, Integer> inventoryCounts = new HashMap<>();
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (!stack.isEmpty())
+				inventoryCounts.merge(stack.getItem(), stack.getCount(), Integer::sum);
+		}
+		return inventoryCounts;
+	}
+
+	private void moveOutOfSuffocatingSpace()
+	{
+		BlockPos currentPos = getBlockPos();
+		if (!isSuffocatingSpace(currentPos))
+			return;
+
+		BlockPos safePos = findNearestSafeStandingPos(currentPos, 4);
+		if (safePos == null)
+			return;
+
+		getNavigation().stop();
+		setVelocity(Vec3d.ZERO);
+		refreshPositionAndAngles(safePos.getX() + 0.5D, safePos.getY(), safePos.getZ() + 0.5D, getYaw(), getPitch());
+	}
+
+	private BlockPos findNearestSafeStandingPos(BlockPos origin, int radius)
+	{
+		for (int searchRadius = 1; searchRadius <= radius; searchRadius++)
+		{
+			for (int yOffset = -1; yOffset <= 2; yOffset++)
+			{
+				for (int xOffset = -searchRadius; xOffset <= searchRadius; xOffset++)
+				{
+					for (int zOffset = -searchRadius; zOffset <= searchRadius; zOffset++)
+					{
+						if (Math.abs(xOffset) != searchRadius && Math.abs(zOffset) != searchRadius)
+							continue;
+
+						BlockPos candidate = origin.add(xOffset, yOffset, zOffset);
+						if (isSafeStandingPos(candidate))
+							return candidate;
+					}
+				}
+			}
+		}
+
+		return null;
+	}
+
+	private boolean isSafeStandingPos(BlockPos pos)
+	{
+		if (isSuffocatingSpace(pos))
+			return false;
+
+		BlockState floorState = getWorld().getBlockState(pos.down());
+		return !floorState.getCollisionShape(getWorld(), pos.down()).isEmpty();
+	}
+
+	private boolean isSuffocatingSpace(BlockPos pos)
+	{
+		BlockState feetState = getWorld().getBlockState(pos);
+		BlockState headState = getWorld().getBlockState(pos.up());
+		return isSuffocatingBlock(feetState, pos) || isSuffocatingBlock(headState, pos.up());
+	}
+
+	private boolean isSuffocatingBlock(BlockState state, BlockPos pos)
+	{
+		return !state.isAir() && state.shouldSuffocate(getWorld(), pos);
+	}
+
+	private void refreshBuildAssignment()
+	{
+		if (getSettlement() == null || !(getWorld() instanceof ServerWorld world))
+			return;
+
+		Structure assignedStructure = getAssignedStructure();
+		if (assignedStructureUuid != null && assignedStructure == null)
+		{
+			Frontier.LOGGER.warn("Architect lost assigned structure " + assignedStructureUuid + ", resetting job state.");
+			clearAssignedStructure();
+			if (getState() == ArchitectState.GATHER_MATERIALS || getState() == ArchitectState.GOING_TO_BUILD_SITE || getState() == ArchitectState.BUILD_STRUCTURE)
+				setState(hasConstructedTownHall() ? ArchitectState.GOING_TO_TOWNHALL : ArchitectState.IDLE);
+			assignedStructure = null;
+		}
+
+		if (assignedStructure != null)
+		{
+			if (isRepairAssignment(assignedStructure))
+			{
+				if (assignedStructure.isUpgrading() || assignedStructure.isConstructing())
+				{
+					clearAssignedStructure();
+					setState(hasConstructedTownHall() ? ArchitectState.GOING_TO_TOWNHALL : ArchitectState.IDLE);
+					return;
+				}
+
+				if (canLeaveTownHallForWork() && getState() != ArchitectState.GATHER_MATERIALS && getState() != ArchitectState.GOING_TO_BUILD_SITE && getState() != ArchitectState.REPAIR_STRUCTURE)
+					setState(ArchitectState.GATHER_MATERIALS);
+				return;
+			}
+			
+			if (isUpgradeAssignment(assignedStructure))
+			{
+				if (!assignedStructure.isUpgrading() || assignedStructure.requiresRepair())
+				{
+					clearAssignedStructure();
+					setState(hasConstructedTownHall() ? ArchitectState.GOING_TO_TOWNHALL : ArchitectState.IDLE);
+					return;
+				}
+
+				if (assignedStructure.getAssignedArchitectUuid() != null && !assignedStructure.getAssignedArchitectUuid().equals(getUuid()))
+				{
+					clearAssignedStructure();
+					if (isWorkState())
+						setState(hasConstructedTownHall() ? ArchitectState.GOING_TO_TOWNHALL : ArchitectState.IDLE);
+					return;
+				}
+
+				if (assignedStructure.getAssignedArchitectUuid() == null && getUuid() != null)
+					assignedStructure.setAssignedArchitectUuid(getUuid());
+
+				if (canLeaveTownHallForWork() && getState() != ArchitectState.GATHER_MATERIALS && getState() != ArchitectState.GOING_TO_BUILD_SITE && getState() != ArchitectState.UPGRADE_STRUCTURE)
+					setState(ArchitectState.GATHER_MATERIALS);
+				return;
+			}
+
+			if (assignedStructure.isConstructed() || !assignedStructure.canConstruct() || assignedStructure.isPlayerManaged())
+			{
+				clearAssignedStructure();
+				if (isWorkState())
+					setState(hasConstructedTownHall() ? ArchitectState.GOING_TO_TOWNHALL : ArchitectState.IDLE);
+				return;
+			}
+
+			if (assignedStructure.getAssignedArchitectUuid() != null && !assignedStructure.getAssignedArchitectUuid().equals(getUuid()))
+			{
+				clearAssignedStructure();
+				if (isWorkState())
+					setState(hasConstructedTownHall() ? ArchitectState.GOING_TO_TOWNHALL : ArchitectState.IDLE);
+				return;
+			}
+
+			if (assignedStructure.getAssignedArchitectUuid() == null && getUuid() != null)
+				assignedStructure.setAssignedArchitectUuid(getUuid());
+
+			if (canLeaveTownHallForWork() && getState() != ArchitectState.GATHER_MATERIALS && getState() != ArchitectState.GOING_TO_BUILD_SITE && getState() != ArchitectState.BUILD_STRUCTURE)
+				setState(ArchitectState.GATHER_MATERIALS);
+			return;
+		}
+
+		if (!canLeaveTownHallForWork())
+			return;
+		
+		Structure nextUpgradeStructure = getNextUpgradingStructure();
+		if (nextUpgradeStructure != null)
+		{
+			nextUpgradeStructure.setAssignedArchitectUuid(getUuid());
+			setAssignedStructureUuid(nextUpgradeStructure.getUUID());
+			setState(ArchitectState.GATHER_MATERIALS);
+			Frontier.LOGGER.info("Architect assigned to continue upgrade: " + nextUpgradeStructure.getUUID() + " tier " + nextUpgradeStructure.getTier());
+			return;
+		}
+
+		Structure nextStructure = getNextPendingStructure();
+		if (nextStructure != null)
+		{
+			nextStructure.setAssignedArchitectUuid(getUuid());
+			setAssignedStructureUuid(nextStructure.getUUID());
+			setState(ArchitectState.GATHER_MATERIALS);
+			Frontier.LOGGER.info("Architect assigned to build structure: " + nextStructure.getUUID());
+			return;
+		}
+
+		Structure nextRepairStructure = getNextDamagedStructure(world);
+		if (nextRepairStructure != null)
+		{
+			nextRepairStructure.setAssignedArchitectUuid(getUuid());
+			setAssignedStructureUuid(nextRepairStructure.getUUID());
+			setState(ArchitectState.GATHER_MATERIALS);
+			Frontier.LOGGER.info("Architect assigned to repair structure: " + nextRepairStructure.getUUID() + " tier " + nextRepairStructure.getTier());
+		}
+	}
+
+	private boolean canLeaveTownHallForWork()
+	{
+		return getState() == ArchitectState.IDLE || getState() == ArchitectState.IDLE_IN_TOWNHALL || !hasConstructedTownHall();
+	}
+
+	private Structure getNextPendingStructure()
+	{
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+			return null;
+
+		for (Structure structure : settlement.getStructures())
+		{
+			if (!structure.isConstructed() && structure.isArchitectManaged() && structure.canConstruct() && isStructureAvailableForAssignment(structure))
+				return structure;
+		}
+
+		return null;
+	}
+	
+	private Structure getNextUpgradingStructure()
+	{
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+			return null;
+
+		for (Structure structure : settlement.getStructures())
+		{
+			if (structure.isConstructed() && structure.isUpgrading() && !structure.requiresRepair() && !structure.isConstructing() && isStructureAvailableForAssignment(structure))
+				return structure;
+		}
+
+		return null;
+	}
+
+	private boolean isStructureAvailableForAssignment(Structure structure)
+	{
+		if (structure == null)
+			return false;
+		
+		clearStaleAssignedArchitect(structure);
+
+		return structure.getAssignedArchitectUuid() == null || structure.getAssignedArchitectUuid().equals(getUuid());
+	}
+	
+	private void clearStaleAssignedArchitect(Structure structure)
+	{
+		if (structure == null)
+			return;
+
+		UUID assignedArchitectUuid = structure.getAssignedArchitectUuid();
+		if (assignedArchitectUuid == null || assignedArchitectUuid.equals(getUuid()))
+			return;
+
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+		{
+			structure.clearAssignedArchitectUuid();
+			return;
+		}
+
+		SettlerEntity assignedSettler = settlement.getSettlerByUUID(assignedArchitectUuid);
+		if (!(assignedSettler instanceof ArchitectEntity assignedArchitect))
+		{
+			structure.clearAssignedArchitectUuid();
+			return;
+		}
+
+		if (assignedArchitect.isRemoved() || !assignedArchitect.isAlive())
+		{
+			structure.clearAssignedArchitectUuid();
+			return;
+		}
+
+		if (getWorld() instanceof ServerWorld world)
+		{
+			if (!(world.getEntity(assignedArchitectUuid) instanceof ArchitectEntity liveArchitect) || liveArchitect.isRemoved() || !liveArchitect.isAlive())
+				structure.clearAssignedArchitectUuid();
+		}
+	}
+
+	public boolean isRepairAssignment(Structure structure)
+	{
+		return structure != null && structure.isConstructed() && structure.requiresRepair();
+	}
+	
+	public boolean isUpgradeAssignment(Structure structure)
+	{
+		return structure != null && structure.isConstructed() && structure.isUpgrading();
+	}
+	
+	public boolean canAcceptManualRepairAssignment()
+	{
+		return canAcceptManualWorkAssignment();
+	}
+	
+	public boolean canAcceptManualUpgradeAssignment()
+	{
+		return canAcceptManualWorkAssignment();
+	}
+	
+	private boolean canAcceptManualWorkAssignment()
+	{
+		return getAssignedStructure() == null
+			&& (getState() == ArchitectState.IDLE
+				|| getState() == ArchitectState.IDLE_IN_TOWNHALL
+				|| getState() == ArchitectState.GOING_TO_TOWNHALL
+				|| !hasConstructedTownHall());
+	}
+	
+	public boolean assignRepairStructure(Structure structure)
+	{
+		if (structure == null || getUuid() == null)
+			return false;
+
+		Structure currentAssignment = getAssignedStructure();
+		if (currentAssignment != null && !currentAssignment.getUUID().equals(structure.getUUID()))
+			return false;
+
+		if (structure.getAssignedArchitectUuid() != null && !structure.getAssignedArchitectUuid().equals(getUuid()))
+			return false;
+
+		structure.setAssignedArchitectUuid(getUuid());
+		setAssignedStructureUuid(structure.getUUID());
+		getNavigation().stop();
+		clearDisplayedWorkBlock();
+		setState(ArchitectState.GATHER_MATERIALS);
+		return true;
+	}
+	
+	public boolean assignUpgradeStructure(Structure structure)
+	{
+		if (structure == null || getUuid() == null)
+			return false;
+
+		Structure currentAssignment = getAssignedStructure();
+		if (currentAssignment != null && !currentAssignment.getUUID().equals(structure.getUUID()))
+			return false;
+
+		if (structure.getAssignedArchitectUuid() != null && !structure.getAssignedArchitectUuid().equals(getUuid()))
+			return false;
+
+		structure.setAssignedArchitectUuid(getUuid());
+		setAssignedStructureUuid(structure.getUUID());
+		this.forceUpgradeMaterialGather = structure.isUpgrading();
+		getNavigation().stop();
+		clearDisplayedWorkBlock();
+		setState(ArchitectState.GATHER_MATERIALS);
+		return true;
+	}
+	
+	public boolean shouldForceUpgradeMaterialGather()
+	{
+		return forceUpgradeMaterialGather;
+	}
+	
+	public void clearForcedUpgradeMaterialGather()
+	{
+		this.forceUpgradeMaterialGather = false;
+	}
+
+	private Structure getNextDamagedStructure(ServerWorld world)
+	{
+		Settlement settlement = getSettlement();
+		if (!isAutoRepairEnabled() || settlement == null)
+			return null;
+
+		for (Structure structure : settlement.getStructures())
+		{
+			if (!structure.isConstructed() || structure.isConstructing() || structure.isUpgrading() || !isStructureAvailableForAssignment(structure))
+				continue;
+
+			if (!structure.requiresRepair() && structure.isDamaged(world))
+				structure.setRepair(true);
+
+			if (structure.requiresRepair())
+				return structure;
+		}
+
+		return null;
+	}
+
+	private boolean isWorkState()
+	{
+		return getState() == ArchitectState.GATHER_MATERIALS
+			|| getState() == ArchitectState.GOING_TO_BUILD_SITE
+			|| getState() == ArchitectState.BUILD_STRUCTURE
+			|| getState() == ArchitectState.REPAIR_STRUCTURE
+			|| getState() == ArchitectState.UPGRADE_STRUCTURE;
+	}
+
+	public void triggerWorkSwing()
+	{
+		swingHand(Hand.MAIN_HAND);
+		if (!getWorld().isClient)
+			getWorld().sendEntityStatus(this, WORK_SWING_STATUS);
+	}
+
+	public void playBlockPlaceSound(ServerWorld world, BlockPos pos, BlockState blockState)
+	{
+		if (world == null || pos == null || blockState == null)
+			return;
+
+		BlockSoundGroup soundGroup = blockState.getSoundGroup();
+		world.playSound(null, pos, soundGroup.getPlaceSound(), SoundCategory.BLOCKS, (soundGroup.getVolume() + 1.0F) / 2.0F, soundGroup.getPitch() * 0.8F);
+	}
+
+	public void setDisplayedWorkBlock(BlockState blockState)
+	{
+		if (getWorld().isClient)
+			return;
+
+		if (blockState == null)
+		{
+			clearDisplayedWorkBlock();
+			return;
+		}
+
+		ItemStack displayStack = new ItemStack(blockState.getBlock().asItem());
+		if (displayStack.isEmpty())
+		{
+			clearDisplayedWorkBlock();
+			return;
+		}
+
+		displayStack.setCount(1);
+		ItemStack currentStack = getEquippedStack(EquipmentSlot.MAINHAND);
+		if (ItemStack.areEqual(currentStack, displayStack))
+			return;
+
+		equipStack(EquipmentSlot.MAINHAND, displayStack);
+	}
+
+	public void clearDisplayedWorkBlock()
+	{
+		if (getWorld().isClient)
+			return;
+
+		if (getEquippedStack(EquipmentSlot.MAINHAND).isEmpty())
+			return;
+
+		equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+	}
+
+	public float getWorkSwingProgress(float tickDelta)
+	{
+		float elapsedTicks = this.age + MathHelper.clamp(tickDelta, 0.0F, 1.0F) - clientWorkSwingStartAge;
+		if (elapsedTicks < 0.0F || elapsedTicks > WORK_SWING_DURATION)
+			return 0.0F;
+
+		return elapsedTicks / (float) WORK_SWING_DURATION;
+	}
+
+	public boolean isBuildAnimating()
+	{
+		int stateIndex = this.dataTracker.get(ARCHITECT_STATE);
+		if (stateIndex < 0 || stateIndex >= ArchitectState.values().length)
+			return false;
+
+		ArchitectState syncedState = ArchitectState.values()[stateIndex];
+		return syncedState == ArchitectState.BUILD_STRUCTURE || syncedState == ArchitectState.REPAIR_STRUCTURE || syncedState == ArchitectState.UPGRADE_STRUCTURE;
+	}
+
+	public boolean isAutoRepairEnabled()
+	{
+		return this.dataTracker.get(AUTO_REPAIR_ENABLED);
+	}
+
+	public void setAutoRepairEnabled(boolean autoRepairEnabled)
+	{
+		this.dataTracker.set(AUTO_REPAIR_ENABLED, autoRepairEnabled);
 	}
 }

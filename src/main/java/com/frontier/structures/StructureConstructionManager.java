@@ -12,6 +12,8 @@ import com.frontier.settlements.SettlementManager;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.item.Item;
+import net.minecraft.item.Items;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.Heightmap;
@@ -33,6 +35,12 @@ public class StructureConstructionManager
 	private static final int BLOCK_CLEAR_TICKS = 1;
 	private int constructionTicksElapsed = 0;
 
+	private static final Set<Block> FREE_BUILD_BLOCKS = Set.of(
+		Blocks.GRASS_BLOCK,
+		Blocks.DIRT,
+		Blocks.COARSE_DIRT,
+		Blocks.DIRT_PATH
+	);
 	private static final Set<Block> GROUND_BLOCKS = Set.of(Blocks.GRASS_BLOCK, Blocks.SAND, Blocks.DIRT, Blocks.COARSE_DIRT, Blocks.STONE);
 	private static final Set<Block> INVALID_BLOCKS = Set.of(Blocks.WATER, Blocks.LAVA);
 
@@ -155,6 +163,25 @@ public class StructureConstructionManager
 		});
 	}
 
+	public void resume(ServerWorld world)
+	{
+		ensureConstructionMap(world);
+
+		if (isClearing && clearingQueue.isEmpty())
+			prepareClearingQueue(world);
+
+		if (isConstructing && airBlocksQueue.isEmpty() && nonAirBlocksQueue.isEmpty())
+			prepareConstructionQueue(world);
+	}
+
+	private void ensureConstructionMap(ServerWorld world)
+	{
+		if (!constructionMap.isEmpty())
+			return;
+
+		StructureSerializer.processStructure(structure, world, (blockPos, blockState) -> constructionMap.put(blockPos, blockState));
+	}
+
 	public void processTick(ServerWorld world) 
 	{
 		if (!isConstructing) return;
@@ -176,7 +203,8 @@ public class StructureConstructionManager
 				if (!clearingQueue.isEmpty())
 				{
 					BlockPos pos = clearingQueue.poll();
-					world.breakBlock(pos, true);
+					BlockState currentState = world.getBlockState(pos);
+					world.breakBlock(pos, !currentState.isOf(Blocks.DIRT));
 				}
 				
 				else
@@ -218,9 +246,13 @@ public class StructureConstructionManager
 		}
 	}
 
-    public boolean canConstruct() {
-        return canConstruct;
-    }
+	    public boolean canConstruct() {
+	        return canConstruct;
+	    }
+
+	    public void setCanConstruct(boolean canConstruct) {
+	        this.canConstruct = canConstruct;
+	    }
     
     public boolean isConstructing() {
         return isConstructing;
@@ -262,13 +294,100 @@ public class StructureConstructionManager
         this.clearingQueue = clearingQueue;
     }
     
-    public Map<BlockPos, BlockState> getConstructionMap() {
-        return constructionMap;
-    }
+	    public Map<BlockPos, BlockState> getConstructionMap() {
+	        return constructionMap;
+	    }
     
-    public void setConstructionMap(Map<BlockPos, BlockState> constructionMap) {
-        this.constructionMap = constructionMap;
-    }
+	    public void setConstructionMap(Map<BlockPos, BlockState> constructionMap) {
+	        this.constructionMap = constructionMap;
+	    }
+
+	    public Map<Item, Integer> getRemainingMaterialRequirements(ServerWorld world)
+	    {
+	        Map<Item, Integer> requirements = new HashMap<>();
+
+	        if (isConstructing)
+	        {
+	            ensureConstructionMap(world);
+	            for (BlockPos pos : nonAirBlocksQueue)
+	            {
+	            	BlockState expectedState = constructionMap.get(pos);
+	            	if (needsMaterialForPlacement(world, pos, expectedState))
+	            		addRequiredMaterial(requirements, expectedState);
+	            }
+	            return requirements;
+	        }
+
+	        StructureSerializer.processStructure(structure, world, (blockPos, blockState) -> addRequiredMaterial(requirements, blockState));
+	        return requirements;
+	    }
+
+	    public BlockState getNextPlacementState(ServerWorld world)
+	    {
+	        if (isClearing || nonAirBlocksQueue.isEmpty())
+	            return null;
+
+	        ensureConstructionMap(world);
+	        return constructionMap.get(nonAirBlocksQueue.peek());
+	    }
+
+	    public BlockPos getNextPlacementPos()
+	    {
+	        if (isClearing || nonAirBlocksQueue.isEmpty())
+	            return null;
+
+	        return nonAirBlocksQueue.peek();
+	    }
+
+	    public boolean willPlaceNonAirBlockThisTick()
+	    {
+	        return isConstructing && !isClearing && !nonAirBlocksQueue.isEmpty() && constructionTicksElapsed + 1 >= BLOCK_PLACE_TICKS;
+	    }
+
+	    public boolean willClearNonAirBlockThisTick(ServerWorld world)
+	    {
+	        return isConstructing && isClearing && constructionTicksElapsed + 1 >= BLOCK_CLEAR_TICKS && getNextClearingPosRequiringBreak(world) != null;
+	    }
+
+	    public BlockPos getNextClearingPosRequiringBreak(ServerWorld world)
+	    {
+	        if (!isClearing)
+	            return null;
+
+	        for (BlockPos pos : clearingQueue)
+	        {
+	            if (!world.getBlockState(pos).isAir())
+	                return pos;
+	        }
+
+	        return null;
+	    }
+
+	    public boolean needsMaterialForPlacement(ServerWorld world, BlockPos pos, BlockState expectedState)
+	    {
+	        if (pos == null || expectedState == null || expectedState.isOf(Blocks.AIR))
+	            return false;
+
+	        if (isFreeBuildBlock(expectedState))
+	        	return false;
+
+	        return !world.getBlockState(pos).isOf(expectedState.getBlock());
+	    }
+
+	    public boolean isFreeBuildBlock(BlockState blockState)
+	    {
+	    	return blockState != null && FREE_BUILD_BLOCKS.contains(blockState.getBlock());
+	    }
+
+	    public BlockPos getNextWorkPos() {
+	        if (isClearing && !clearingQueue.isEmpty())
+	            return clearingQueue.peek();
+	        if (!nonAirBlocksQueue.isEmpty())
+	            return nonAirBlocksQueue.peek();
+	        if (!airBlocksQueue.isEmpty())
+	            return airBlocksQueue.peek();
+	        return null;
+	    }
     
     public int getConstructionTicksElapsed() {
         return constructionTicksElapsed;
@@ -277,4 +396,19 @@ public class StructureConstructionManager
     public void setConstructionTicksElapsed(int constructionTicksElapsed) {
         this.constructionTicksElapsed = constructionTicksElapsed;
     }
+
+	private void addRequiredMaterial(Map<Item, Integer> requirements, BlockState blockState)
+	{
+		if (blockState == null || blockState.isOf(Blocks.AIR))
+			return;
+
+		if (isFreeBuildBlock(blockState))
+			return;
+
+		Item item = blockState.getBlock().asItem();
+		if (item == Items.AIR)
+			return;
+
+		requirements.merge(item, 1, Integer::sum);
+	}
 }

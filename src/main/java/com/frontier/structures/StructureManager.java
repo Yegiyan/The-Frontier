@@ -41,48 +41,13 @@ public class StructureManager
 			// auto flag damaged structures for repair
 			for (Structure structure : settlement.getStructures())
 			{
-				if (structure.isDamaged(world) && !structure.isUpgrading() && !structure.isConstructing() && !structure.requiresRepair())
+				if (structure.isConstructed() && structure.isDamaged(world) && !structure.isUpgrading() && !structure.isConstructing() && !structure.requiresRepair())
 				{
 					Frontier.LOGGER.info("Structure " + structure.getName() + " is damaged, flagging for repair");
 					structure.getRepairManager().setRepair(true);
 				}
 			}
 			
-			// process construction ticks
-			for (Structure structure : settlement.getStructures())
-			{
-				if (structure.isConstructing())
-				{
-					structure.getConstructionManager().processTick(world);
-				}
-			}
-			
-			// process upgrade ticks
-			for (Structure structure : settlement.getStructures())
-			{
-				if (structure.isUpgrading())
-				{
-					structure.getUpgradeManager().processTick(world);
-				}
-			}
-			
-			// process repair ticks and auto-repair if resources are available
-			for (Structure structure : settlement.getStructures())
-			{
-				if (structure.requiresRepair() && !structure.isUpgrading() && !structure.isConstructing())
-				{
-					// start repairs if resources are available and repair isn't already in progress
-					if (structure.getRepairManager().getRepairQueue().isEmpty() && structure.getRepairManager().canRepair(world))
-					{
-						Frontier.LOGGER.info("Starting repairs on structure: " + structure.getName());
-						structure.getRepairManager().repairStructure(world);
-					}
-					
-					// process ongoing repairs
-					structure.getRepairManager().processTick(world);
-				}
-			}
-
 			// update all structures
 			for (Structure structure : settlement.getStructures())
 				structure.update(world);

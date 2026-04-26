@@ -7,10 +7,11 @@ import java.util.Random;
 
 import com.frontier.Frontier;
 import com.frontier.entities.settler.ArchitectEntity;
+import com.frontier.goals.SettlerDoorHandler;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
 import com.frontier.structures.Structure;
-import com.frontier.structures.TownHall;
+import com.frontier.structures.settlement.TownHall;
 
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -26,6 +27,7 @@ public class IdleInTownHallGoal extends Goal
 {
 	private final ArchitectEntity architect;
 	private final double speed;
+	private final SettlerDoorHandler doorHandler;
 	
 	private BlockPos targetPos;
 	private Path path;
@@ -33,6 +35,7 @@ public class IdleInTownHallGoal extends Goal
 	private BlockPos lookTarget = null;
 	private int lookTimer = 0;
 	private int cooldown = 0;
+	private int depositCooldown = 0;
 	
 	private final List<BlockPos> functionalBlocks = new ArrayList<>();
 	private boolean isScanningForBlocks = true;
@@ -45,6 +48,7 @@ public class IdleInTownHallGoal extends Goal
 	{
 		this.architect = architect;
 		this.speed = speed;
+		this.doorHandler = new SettlerDoorHandler(architect);
 		this.setControls(EnumSet.of(Goal.Control.MOVE, Goal.Control.LOOK));
 	}
 
@@ -59,6 +63,7 @@ public class IdleInTownHallGoal extends Goal
 	{
 		findTownHall();
 		cooldown = 0;
+		depositCooldown = 0;
 	}
 
 	private void findTownHall()
@@ -149,6 +154,32 @@ public class IdleInTownHallGoal extends Goal
 	@Override
 	public void tick()
 	{
+		if (architect.getAssignedStructure() != null)
+		{
+			architect.setState(ArchitectState.GATHER_MATERIALS);
+			return;
+		}
+
+		if (architect.discardDisposableMaterials() > 0)
+		{
+			depositCooldown = 20;
+			return;
+		}
+
+		if (architect.getWorld() instanceof ServerWorld world && architect.hasExcessMaterialsInInventory())
+		{
+			if (depositCooldown > 0)
+			{
+				depositCooldown--;
+				return;
+			}
+
+			int transferred = architect.depositExcessMaterialsToStorage(world);
+			depositCooldown = transferred > 0 ? 20 : 100;
+			if (transferred > 0)
+				return;
+		}
+
 		if (isScanningForBlocks)
 			scanForFunctionalBlocks();
 
@@ -165,6 +196,7 @@ public class IdleInTownHallGoal extends Goal
 		if (cooldown > 0)
 		{
 			cooldown--;
+			doorHandler.tick(targetPos, speed);
 			return;
 		}
 
@@ -184,6 +216,8 @@ public class IdleInTownHallGoal extends Goal
 
 			cooldown = 20 + random.nextInt(60); // 1-4 seconds
 		}
+		else
+			doorHandler.tick(targetPos, speed);
 	}
 
 	private void lookAtBlock()
@@ -245,9 +279,11 @@ public class IdleInTownHallGoal extends Goal
 	@Override
 	public void stop()
 	{
+		doorHandler.stop();
 		architect.getNavigation().stop();
 		targetPos = null;
 		lookTarget = null;
 		lookTimer = 0;
+		depositCooldown = 0;
 	}
 }

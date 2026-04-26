@@ -457,7 +457,7 @@ public class PlayerCardScreen extends Screen
 			for (int i = scrollOffset * ITEMS_PER_ROW; i < Math.min(totalItems, (scrollOffset + MAX_VISIBLE_ROWS) * ITEMS_PER_ROW); i++)
 			{
 				ItemStack itemStack = filteredInventory.get(i);
-				if (itemStack != null)
+				if (itemStack != null && !itemStack.isEmpty())
 				{
 					context.drawItem(itemStack, x, y);
 
@@ -468,6 +468,9 @@ public class PlayerCardScreen extends Screen
 					context.getMatrices().translate(0, 0, 200);
 					context.drawText(this.textRenderer, countString, x + ITEM_SIZE - this.textRenderer.getWidth(countString), y + ITEM_SIZE - this.textRenderer.fontHeight, Colors.WHITE, true);
 					context.getMatrices().pop();
+
+					if (mouseX >= x && mouseX < x + ITEM_SIZE && mouseY >= y && mouseY < y + ITEM_SIZE)
+						context.drawItemTooltip(this.textRenderer, itemStack, mouseX, mouseY);
 				}
 				x += ITEM_SIZE + 3;
 				if ((i + 1) % ITEMS_PER_ROW == 0)

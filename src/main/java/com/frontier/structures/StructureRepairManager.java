@@ -143,6 +143,62 @@ public class StructureRepairManager
 		return missingBlocks;
 	}
 
+	public Map<Item, Integer> getRemainingMaterialRequirements(ServerWorld world)
+	{
+		Map<Item, Integer> requirements = new HashMap<>();
+		Map<BlockPos, BlockState> missingBlocks = repairQueue.isEmpty() ? detectMissingBlocks(world) : getRepairQueueMap();
+
+		for (BlockState state : missingBlocks.values())
+			addRequiredMaterial(requirements, state);
+
+		return requirements;
+	}
+
+	public void startArchitectRepair(ServerWorld world)
+	{
+		if (!structure.isConstructed())
+			return;
+
+		Map<BlockPos, BlockState> missingBlocks = detectMissingBlocks(world);
+		if (missingBlocks.isEmpty())
+		{
+			requiresRepair = false;
+			repairQueue.clear();
+			return;
+		}
+
+		repairQueue.clear();
+		repairQueue.addAll(missingBlocks.entrySet());
+		repairTicksElapsed = 0;
+		requiresRepair = true;
+	}
+
+	public boolean willRepairBlockThisTick()
+	{
+		return requiresRepair && !repairQueue.isEmpty() && repairTicksElapsed + 1 >= BLOCK_REPAIR_TICKS;
+	}
+
+	public BlockPos getNextRepairPos()
+	{
+		return repairQueue.isEmpty() ? null : repairQueue.peek().getKey();
+	}
+
+	public BlockState getNextRepairState(ServerWorld world)
+	{
+		if (repairQueue.isEmpty())
+			startArchitectRepair(world);
+
+		return repairQueue.isEmpty() ? null : repairQueue.peek().getValue();
+	}
+
+	private Map<BlockPos, BlockState> getRepairQueueMap()
+	{
+		Map<BlockPos, BlockState> queuedRepairs = new HashMap<>();
+		for (Map.Entry<BlockPos, BlockState> entry : repairQueue)
+			queuedRepairs.put(entry.getKey(), entry.getValue());
+		return queuedRepairs;
+	}
+
 	// creates a blockstate that preserves directional properties from the current state but takes all other properties from the expected state
 	private BlockState preserveDirectionalProperties(BlockState currentState, BlockState expectedState)
 	{
@@ -165,6 +221,9 @@ public class StructureRepairManager
 	// checks if repair can be performed based on available resources
 	public boolean canRepair(ServerWorld world)
 	{
+		if (!structure.isConstructed())
+			return false;
+
 		if (!requiresRepair)
 			return false;
 
@@ -210,7 +269,7 @@ public class StructureRepairManager
 
 			if (!resourceFound)
 			{
-				// Frontier.LOGGER.info("Missing resources for repair: " + requiredBlock.getTranslationKey());
+				Frontier.LOGGER.info("Missing resources for repair: " + requiredBlock.getTranslationKey());
 				return false;
 			}
 		}
@@ -225,11 +284,34 @@ public class StructureRepairManager
 
 		for (BlockState state : missingBlocks.values())
 		{
+			if (!requiresMaterialForRepair(state))
+				continue;
+
 			Block block = state.getBlock();
 			requiredBlocks.put(block, requiredBlocks.getOrDefault(block, 0) + 1);
 		}
 
 		return requiredBlocks;
+	}
+
+	private void addRequiredMaterial(Map<Item, Integer> requirements, BlockState blockState)
+	{
+		if (!requiresMaterialForRepair(blockState))
+			return;
+
+		Item item = blockState.getBlock().asItem();
+		if (item == net.minecraft.item.Items.AIR)
+			return;
+
+		requirements.merge(item, 1, Integer::sum);
+	}
+
+	private boolean requiresMaterialForRepair(BlockState blockState)
+	{
+		if (blockState == null || blockState.isOf(Blocks.AIR))
+			return false;
+
+		return !structure.getConstructionManager().isFreeBuildBlock(blockState);
 	}
 
 	// gets all available resources from storage containers in the settlement
@@ -282,6 +364,9 @@ public class StructureRepairManager
 	// initiates structure repair, consuming resources and setting up repair queue
 	public void repairStructure(ServerWorld world)
 	{
+		if (!structure.isConstructed())
+			return;
+
 		if (!canRepair(world))
 		{
 			//Frontier.LOGGER.info("Cannot repair " + structure.getName() + ": Insufficient resources or no damage detected");

@@ -1,6 +1,5 @@
 package com.frontier.goals.nomad;
 
-import com.frontier.Frontier;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
 
@@ -8,7 +7,6 @@ import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.Heightmap;
 
 public class MoveTowardsBellGoal extends Goal 
 {
@@ -65,6 +63,13 @@ public class MoveTowardsBellGoal extends Goal
 
     private void updateStuckTicks() 
     {
+        if (this.nomad.isMovementPausedForInteraction())
+        {
+            this.stuckTicks = 0;
+            this.lastTickPosition = this.nomad.getPos();
+            return;
+        }
+
         if (this.nomad.getPos().equals(this.lastTickPosition))
             this.stuckTicks++;
         else 
@@ -73,17 +78,8 @@ public class MoveTowardsBellGoal extends Goal
 
     private void teleportTowardsBell() 
     {
-    	Frontier.LOGGER.info("Nomad stuck at (" + (int)this.nomad.getPos().x + ", " + (int)this.nomad.getPos().y + ", " + (int)this.nomad.getPos().z + "), teleporting!");
-
         BlockPos bellPos = this.nomad.getBellPosition();
-        Vec3d directionToBell = new Vec3d(bellPos.getX() - this.nomad.getX(), bellPos.getY() - this.nomad.getY(), bellPos.getZ() - this.nomad.getZ()).normalize();
-        BlockPos targetPos = new BlockPos((int)(this.nomad.getX() + directionToBell.x * 5), 0, (int)(this.nomad.getZ() + directionToBell.z * 5));
-
-        // ensuring it teleports to the highest surface block
-        int surfaceY = this.nomad.getWorld().getTopY(Heightmap.Type.WORLD_SURFACE, targetPos.getX(), targetPos.getZ());
-        targetPos = new BlockPos(targetPos.getX(), surfaceY, targetPos.getZ());
-
-        this.nomad.updatePosition(targetPos.getX(), targetPos.getY(), targetPos.getZ());
+        this.nomad.teleportTowards(bellPos, 5.0D, 5.0D);
         this.stuckTicks = 0;
     }
 }

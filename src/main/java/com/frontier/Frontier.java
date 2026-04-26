@@ -20,34 +20,17 @@ import net.minecraft.util.Formatting;
 
 public class Frontier implements ModInitializer
 {
-	public static String MOD_ID = "frontier";
-	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
-	
-	// custom placement GUI for each blueprint?
-	// ability to choose structure material type?
-	
-	// 1. hit confirm
-	// 2. send required info across the network
-	// 3. put structure into queue
-	// 4. alert architect of queued buildings
-	// 5. architect checks if we have required materials
-	// 6. if we don't, alert the player
-	// 7. if we do, architect grabs required materials and goes to placement position
-	// 8. architect begins placing blocks, looking at the position of the block they're placing as well as walking near it
-	// 9. once constructed, architect goes to townhall
-	// 10. architect checks for other queued buildings
-	// 11. if not he can go idle and wait for STEP 1
-	// 12. if we do, we go to STEP 5
-	
-	// architect:
-	// create build   goal
-	// create repair  goal
-	// create upgrade goal
-	// create idle    goal
-	// create choose 'random' build location goal
-	
+	// ability to choose structure style with architect
 	// implement custom structure activation with blueprints/item frames
 
+	// add commands for settlers
+	// architect can repair any damaged structures if idle or discard dirt blocks
+	// guard can follow player or protect a certain spot
+	// etc...
+	
+	public static String MOD_ID = "frontier";
+	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+ 
     @Override
     public void onInitialize()
     {

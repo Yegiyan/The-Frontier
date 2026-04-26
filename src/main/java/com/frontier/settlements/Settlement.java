@@ -327,6 +327,19 @@ public class Settlement
             updateStatistic("Settlers", -1);
     }
 
+    public void replaceSettlerReference(UUID uuid, SettlerEntity replacement)
+    {
+        for (int i = 0; i < settlers.size(); i++)
+        {
+            SettlerEntity settler = settlers.get(i);
+            if (settler.getUuid().equals(uuid))
+            {
+                settlers.set(i, replacement);
+                return;
+            }
+        }
+    }
+
     public List<UUID> getPlayers() {
         return players;
     }

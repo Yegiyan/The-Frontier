@@ -32,7 +32,11 @@ public class CheckboxElement
 		context.getMatrices().scale(scale, scale, 1);
 		context.drawTexture(CHECKBOX_TEXTURE, 0, 0, 0, textureY, SIZE, SIZE, 64, 64);
 		context.getMatrices().pop();
-		context.drawText(textRenderer, label, x + scaledSize + 4, y + (scaledSize - SIZE) / 2 + 5, 0xFFFFFF, true);
+		context.getMatrices().push();
+		context.getMatrices().translate(x + scaledSize + 4, y + 2, 0);
+		context.getMatrices().scale(scale, scale, 1);
+		context.drawText(textRenderer, label, 0, 0, 0xFFFFFF, true);
+		context.getMatrices().pop();
 	}
 
 	public boolean isMouseOver(int mouseX, int mouseY)

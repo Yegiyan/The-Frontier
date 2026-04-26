@@ -2,7 +2,6 @@ package com.frontier.goals.nomad;
 
 import java.util.Random;
 
-import com.frontier.Frontier;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
 
@@ -72,6 +71,13 @@ public class MoveTowardsDespawnGoal extends Goal
 
     private void updateStuckTicks() 
     {
+        if (this.nomad.isMovementPausedForInteraction())
+        {
+            this.stuckTicks = 0;
+            this.lastTickPosition = this.nomad.getPos();
+            return;
+        }
+
         if (this.nomad.getPos().equals(this.lastTickPosition))
             this.stuckTicks++;
         else 
@@ -80,16 +86,8 @@ public class MoveTowardsDespawnGoal extends Goal
 
     private void teleportTowardsDespawn() 
     {
-    	Frontier.LOGGER.info("Nomad stuck at (" + (int)this.nomad.getPos().x + ", " + (int)this.nomad.getPos().y + ", " + (int)this.nomad.getPos().z + "), teleporting!");
-
         BlockPos despawnPos = getDespawnPos((ServerWorld) this.nomad.getEntityWorld());
-        Vec3d directionToDespawn = new Vec3d(despawnPos.getX() - this.nomad.getX(), despawnPos.getY() - this.nomad.getY(), despawnPos.getZ() - this.nomad.getZ()).normalize();
-        BlockPos targetPos = new BlockPos((int)(this.nomad.getX() + directionToDespawn.x * 5), 0, (int)(this.nomad.getZ() + directionToDespawn.z * 5));
-
-        int surfaceY = this.nomad.getWorld().getTopY(Heightmap.Type.WORLD_SURFACE, targetPos.getX(), targetPos.getZ());
-        targetPos = new BlockPos(targetPos.getX(), surfaceY, targetPos.getZ());
-
-        this.nomad.updatePosition(targetPos.getX(), targetPos.getY(), targetPos.getZ());
+        this.nomad.teleportTowards(despawnPos, 5.0D, 10.0D);
         this.stuckTicks = 0;
     }
 

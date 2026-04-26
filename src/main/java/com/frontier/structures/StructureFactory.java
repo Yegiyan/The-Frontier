@@ -7,6 +7,10 @@ import java.util.UUID;
 import com.frontier.Frontier;
 import com.frontier.settlements.SettlementManager;
 import com.frontier.structures.Structure.StructureCategory;
+import com.frontier.structures.Structure.StructureManagementMode;
+import com.frontier.structures.settlement.House;
+import com.frontier.structures.settlement.TownHall;
+import com.frontier.structures.settlement.Warehouse;
 
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.world.ServerWorld;
@@ -74,14 +78,18 @@ public class StructureFactory
 		structureNbt.putString("Faction", structure.getFaction());
 		structureNbt.putString("Type", structure.getType().toString());
 		structureNbt.putString("Category", structure.getCategory().toString());
+		structureNbt.putString("ManagementMode", structure.getManagementMode().toString());
 		structureNbt.putLong("Position", structure.getPosition().asLong());
 		structureNbt.putString("Facing", structure.getFacing().getName());
 		structureNbt.putInt("Tier", structure.getTier());
 		structureNbt.putUuid("UUID", structure.getUUID());
+		if (structure.getAssignedArchitectUuid() != null)
+			structureNbt.putUuid("AssignedArchitectUuid", structure.getAssignedArchitectUuid());
 		structureNbt.putBoolean("IsActive", structure.isActive());
 		structureNbt.putBoolean("IsConstructed", structure.isConstructed());
 
 		structureNbt.putBoolean("RequiresRepair", structure.getRepairManager().requiresRepair());
+		structureNbt.putBoolean("CanConstruct", structure.getConstructionManager().canConstruct());
 		structureNbt.putBoolean("IsConstructing", structure.getConstructionManager().isConstructing());
 		structureNbt.putBoolean("IsUpgrading", structure.getUpgradeManager().isUpgrading());
 		structureNbt.putBoolean("IsClearing", structure.getConstructionManager().isClearing());
@@ -119,12 +127,19 @@ public class StructureFactory
 			structure.setName(name);
 			structure.setType(StructureType.valueOf(type));
 			structure.setCategory(StructureCategory.valueOf(category));
+			if (structureNbt.contains("ManagementMode"))
+				structure.setManagementMode(StructureManagementMode.valueOf(structureNbt.getString("ManagementMode")));
+			else
+				structure.setManagementMode(StructureManagementMode.ARCHITECT_MANAGED);
 			structure.setTier(tier);
 			structure.setUUID(uuid);
+			if (structureNbt.containsUuid("AssignedArchitectUuid"))
+				structure.setAssignedArchitectUuid(structureNbt.getUuid("AssignedArchitectUuid"));
 			structure.setActive(structureNbt.getBoolean("IsActive"));
 			structure.setConstructed(structureNbt.getBoolean("IsConstructed"));
 
 			structure.getRepairManager().setRepair(structureNbt.getBoolean("RequiresRepair"));
+			structure.getConstructionManager().setCanConstruct(!structureNbt.contains("CanConstruct") || structureNbt.getBoolean("CanConstruct"));
 			structure.getConstructionManager().setConstructing(structureNbt.getBoolean("IsConstructing"));
 			structure.getUpgradeManager().setUpgrading(structureNbt.getBoolean("IsUpgrading"));
 			structure.getConstructionManager().setClearing(structureNbt.getBoolean("IsClearing"));

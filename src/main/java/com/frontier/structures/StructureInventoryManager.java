@@ -11,6 +11,7 @@ import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.block.entity.FurnaceBlockEntity;
 import net.minecraft.inventory.Inventory;
+import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.world.ServerWorld;
@@ -182,6 +183,72 @@ public class StructureInventoryManager
 
 		return new ArrayList<>(itemMap.values());
 	}
+
+	public List<ItemStack> getContainerInventory(ServerWorld world)
+	{
+		Map<Item, ItemStack> itemMap = new HashMap<>();
+
+		addStacksToItemMap(itemMap, getChestContents(world));
+		addStacksToItemMap(itemMap, getBarrelContents(world));
+
+		return new ArrayList<>(itemMap.values());
+	}
+
+	public int transferItemToInventory(ServerWorld world, Item item, int count, SimpleInventory targetInventory)
+	{
+		int remaining = count;
+
+		remaining = transferFromContainers(world, findChests(world), item, remaining, targetInventory);
+		if (remaining > 0)
+			remaining = transferFromContainers(world, findBarrels(world), item, remaining, targetInventory);
+
+		return count - remaining;
+	}
+
+	public int transferInventoryToContainers(ServerWorld world, SimpleInventory sourceInventory, int startSlot)
+	{
+		if (sourceInventory == null)
+			return 0;
+
+		int transferred = 0;
+		List<BlockPos> containerPositions = new ArrayList<>();
+		containerPositions.addAll(findChests(world));
+		containerPositions.addAll(findBarrels(world));
+
+		for (int slot = Math.max(0, startSlot); slot < sourceInventory.size(); slot++)
+		{
+			ItemStack sourceStack = sourceInventory.getStack(slot);
+			if (sourceStack.isEmpty())
+				continue;
+
+			ItemStack remainingStack = sourceStack.copy();
+			for (BlockPos containerPos : containerPositions)
+			{
+				if (remainingStack.isEmpty())
+					break;
+
+				BlockEntity blockEntity = world.getBlockEntity(containerPos);
+				if (!(blockEntity instanceof Inventory inventory))
+					continue;
+
+				insertIntoInventory(inventory, remainingStack);
+				inventory.markDirty();
+				blockEntity.markDirty();
+			}
+
+			int moved = sourceStack.getCount() - remainingStack.getCount();
+			if (moved <= 0)
+				continue;
+
+			transferred += moved;
+			if (remainingStack.isEmpty())
+				sourceInventory.setStack(slot, ItemStack.EMPTY);
+			else
+				sourceInventory.setStack(slot, remainingStack);
+		}
+
+		return transferred;
+	}
 	
 	public static List<ItemStack> mergeStacks(List<ItemStack> originalStacks)
 	{
@@ -200,5 +267,93 @@ public class StructureInventoryManager
 				mergedStacks.add(new ItemStack(entry.getKey(), totalCount));
 		}
 		return mergedStacks;
+	}
+
+	private void addStacksToItemMap(Map<Item, ItemStack> itemMap, Map<BlockPos, List<ItemStack>> containerContents)
+	{
+		for (List<ItemStack> itemList : containerContents.values())
+		{
+			for (ItemStack itemStack : itemList)
+			{
+				itemMap.merge(itemStack.getItem(), itemStack.copy(), (existing, newStack) ->
+				{
+					existing.increment(newStack.getCount());
+					return existing;
+				});
+			}
+		}
+	}
+
+	private int transferFromContainers(ServerWorld world, List<BlockPos> containerPositions, Item item, int remaining, SimpleInventory targetInventory)
+	{
+		for (BlockPos containerPos : containerPositions)
+		{
+			if (remaining <= 0)
+				break;
+
+			BlockEntity blockEntity = world.getBlockEntity(containerPos);
+			if (!(blockEntity instanceof Inventory inventory))
+				continue;
+
+			for (int slot = 0; slot < inventory.size() && remaining > 0; slot++)
+			{
+				ItemStack sourceStack = inventory.getStack(slot);
+				if (sourceStack.isEmpty() || sourceStack.getItem() != item)
+					continue;
+
+				int requested = Math.min(sourceStack.getCount(), remaining);
+				ItemStack transferStack = new ItemStack(item, requested);
+				ItemStack remainder = targetInventory.addStack(transferStack);
+				int accepted = requested - remainder.getCount();
+
+				if (accepted <= 0)
+					return remaining;
+
+				sourceStack.decrement(accepted);
+				if (sourceStack.isEmpty())
+					inventory.setStack(slot, ItemStack.EMPTY);
+
+				inventory.markDirty();
+				blockEntity.markDirty();
+				remaining -= accepted;
+			}
+		}
+
+		return remaining;
+	}
+
+	private void insertIntoInventory(Inventory inventory, ItemStack stackToInsert)
+	{
+		if (stackToInsert.isEmpty())
+			return;
+
+		for (int slot = 0; slot < inventory.size() && !stackToInsert.isEmpty(); slot++)
+		{
+			ItemStack targetStack = inventory.getStack(slot);
+			if (targetStack.isEmpty() || !ItemStack.canCombine(targetStack, stackToInsert))
+				continue;
+
+			int maxCount = Math.min(targetStack.getMaxCount(), inventory.getMaxCountPerStack());
+			int space = maxCount - targetStack.getCount();
+			if (space <= 0)
+				continue;
+
+			int moved = Math.min(space, stackToInsert.getCount());
+			targetStack.increment(moved);
+			stackToInsert.decrement(moved);
+		}
+
+		for (int slot = 0; slot < inventory.size() && !stackToInsert.isEmpty(); slot++)
+		{
+			ItemStack targetStack = inventory.getStack(slot);
+			if (!targetStack.isEmpty())
+				continue;
+
+			int moved = Math.min(stackToInsert.getCount(), Math.min(stackToInsert.getMaxCount(), inventory.getMaxCountPerStack()));
+			ItemStack insertedStack = stackToInsert.copy();
+			insertedStack.setCount(moved);
+			inventory.setStack(slot, insertedStack);
+			stackToInsert.decrement(moved);
+		}
 	}
 }

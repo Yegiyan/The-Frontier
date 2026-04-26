@@ -23,10 +23,14 @@ import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.block.BlockState;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.SpawnReason;
+import net.minecraft.entity.ai.pathing.EntityNavigation;
+import net.minecraft.entity.ai.pathing.MobNavigation;
+import net.minecraft.entity.ai.pathing.PathNodeType;
 import net.minecraft.entity.ai.goal.SwimGoal;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.data.DataTracker;
@@ -53,6 +57,7 @@ import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.Heightmap;
 import net.minecraft.world.LocalDifficulty;
 import net.minecraft.world.ServerWorldAccess;
 import net.minecraft.world.World;
@@ -75,6 +80,9 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	public List<String> genders = Arrays.asList("Male", "Female");
 	public abstract Identifier[] getTextures(boolean isMale);
 	private SimpleInventory inventory;
+	private UUID guiViewerUuid;
+	private int guiViewerTicksRemaining;
+	private static final int GUI_VIEWER_TIMEOUT_TICKS = 40;
 	
 	private double moveSpeed = 0.5D;
 	
@@ -94,6 +102,18 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
         this.dataTracker.startTracking(SETTLER_GENDER, "");
         this.dataTracker.startTracking(SETTLER_TEXTURE, 0);
     }
+
+	@Override
+	protected EntityNavigation createNavigation(World world)
+	{
+		MobNavigation navigation = new MobNavigation(this, world);
+		navigation.setCanPathThroughDoors(true);
+		navigation.setCanEnterOpenDoors(true);
+		this.setPathfindingPenalty(PathNodeType.DOOR_OPEN, 0.0F);
+		this.setPathfindingPenalty(PathNodeType.WALKABLE_DOOR, 0.0F);
+		this.setPathfindingPenalty(PathNodeType.DOOR_WOOD_CLOSED, 0.0F);
+		return navigation;
+	}
 	
 	@Override
 	protected void initGoals() 
@@ -268,6 +288,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    settlerNbt.putInt("Hunger", settler.getSettlerHunger());
 	    settlerNbt.putString("Gender", settler.getSettlerGender());
 	    settlerNbt.putInt("Texture", settler.getSettlerTexture());
+	    if (settler instanceof ArchitectEntity architect)
+	    	settlerNbt.putBoolean("AutoRepairEnabled", architect.isAutoRepairEnabled());
 	    faction.put(settlerUUID, settlerNbt); 
 	    settlers.put(settlerFaction, faction);
 	    nbt.put("Settlers", settlers);
@@ -459,6 +481,80 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	    return value;
 	}
+
+	public boolean teleportTowards(BlockPos destination, double stepDistance, double snapDistance)
+	{
+		if (destination == null || this.getWorld().isClient)
+			return false;
+
+		Vec3d destinationCenter = Vec3d.ofCenter(destination);
+		double squaredDistance = this.getPos().squaredDistanceTo(destinationCenter);
+		BlockPos searchCenter;
+
+		if (squaredDistance <= snapDistance * snapDistance)
+			searchCenter = destination;
+		else
+		{
+			Vec3d direction = destinationCenter.subtract(this.getPos());
+			if (direction.lengthSquared() < 0.0001D)
+				return false;
+
+			Vec3d step = this.getPos().add(direction.normalize().multiply(stepDistance));
+			searchCenter = new BlockPos((int) Math.floor(step.x), destination.getY(), (int) Math.floor(step.z));
+		}
+
+		BlockPos safePos = findSafeTeleportPos(searchCenter, 3);
+		if (safePos == null)
+			return false;
+
+		this.updatePosition(safePos.getX() + 0.5D, safePos.getY(), safePos.getZ() + 0.5D);
+		this.getNavigation().stop();
+		return true;
+	}
+
+	private BlockPos findSafeTeleportPos(BlockPos center, int horizontalRadius)
+	{
+		for (int radius = 0; radius <= horizontalRadius; radius++)
+		{
+			for (int xOffset = -radius; xOffset <= radius; xOffset++)
+			{
+				for (int zOffset = -radius; zOffset <= radius; zOffset++)
+				{
+					if (Math.max(Math.abs(xOffset), Math.abs(zOffset)) != radius)
+						continue;
+
+					int x = center.getX() + xOffset;
+					int z = center.getZ() + zOffset;
+					int surfaceY = this.getWorld().getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
+					BlockPos surfacePos = new BlockPos(x, surfaceY, z);
+
+					if (isSafeStandingPos(surfacePos))
+						return surfacePos;
+
+					for (int yOffset = 1; yOffset <= 3; yOffset++)
+					{
+						BlockPos belowSurface = surfacePos.down(yOffset);
+						if (isSafeStandingPos(belowSurface))
+							return belowSurface;
+					}
+				}
+			}
+		}
+
+		return null;
+	}
+
+	private boolean isSafeStandingPos(BlockPos pos)
+	{
+		BlockPos floorPos = pos.down();
+		BlockState floorState = this.getWorld().getBlockState(floorPos);
+		BlockState feetState = this.getWorld().getBlockState(pos);
+		BlockState headState = this.getWorld().getBlockState(pos.up());
+
+		return floorState.isSolidBlock(this.getWorld(), floorPos)
+			&& feetState.getCollisionShape(this.getWorld(), pos).isEmpty()
+			&& headState.getCollisionShape(this.getWorld(), pos.up()).isEmpty();
+	}
 	
 	@SuppressWarnings("unused")
 	private void printEntityInfo(PlayerEntity player, Hand hand)
@@ -485,6 +581,30 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	public void mobTick() 
 	{
 	    super.mobTick();
+	    
+	    if (!this.getWorld().isClient && this.guiViewerUuid != null && this.getServer() != null)
+	    {
+	    	if (--this.guiViewerTicksRemaining <= 0)
+	    	{
+	    		clearGuiViewer();
+	    	}
+	    	else
+	    	{
+	    	ServerPlayerEntity viewer = this.getServer().getPlayerManager().getPlayer(this.guiViewerUuid);
+	    	if (viewer == null || viewer.isRemoved() || !viewer.isAlive() || !viewer.getWorld().equals(this.getWorld()) || viewer.squaredDistanceTo(this) > 144.0D)
+	    	{
+	    		clearGuiViewer();
+	    	}
+	    	else
+	    	{
+	    		this.getNavigation().stop();
+	    		this.getMoveControl().moveTo(this.getX(), this.getY(), this.getZ(), 0.0D);
+	    		this.getLookControl().lookAt(viewer, 30.0F, 30.0F);
+	    		return;
+	    	}
+	    	}
+	    }
+	    
 	    LivingEntity target = this.getTarget();
 	    if (target != null) 
 	        this.getLookControl().lookAt(target, 30.0F, 30.0F);
@@ -729,5 +849,27 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	
 	public HashMap<String, Integer> getStatistic() {
 		return SettlementManager.getSettlement(getSettlerFaction()).getStatistics();
+	}
+	
+	public void setGuiViewer(UUID playerUuid)
+	{
+		this.guiViewerUuid = playerUuid;
+		this.guiViewerTicksRemaining = GUI_VIEWER_TIMEOUT_TICKS;
+	}
+	
+	public void clearGuiViewer()
+	{
+		this.guiViewerUuid = null;
+		this.guiViewerTicksRemaining = 0;
+	}
+	
+	public boolean isGuiViewer(UUID playerUuid)
+	{
+		return this.guiViewerUuid != null && this.guiViewerUuid.equals(playerUuid);
+	}
+
+	public boolean isMovementPausedForInteraction()
+	{
+		return this.guiViewerUuid != null;
 	}
 }

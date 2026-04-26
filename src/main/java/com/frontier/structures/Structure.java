@@ -35,15 +35,23 @@ public abstract class Structure
 		NULL		// null value
 	}
 
+	public enum StructureManagementMode
+	{
+		ARCHITECT_MANAGED,
+		PLAYER_MANAGED
+	}
+
 	protected String name;
 	protected String faction;
 	protected StructureType type;
 	protected StructureCategory category;
+	protected StructureManagementMode managementMode;
 	protected BlockPos position;
 	protected Direction facing;
 	protected int tier;
 	protected int maxTier;
 	protected UUID uuid;
+	protected UUID assignedArchitectUuid;
 
 	protected boolean isActive;
 	protected boolean isConstructed;
@@ -66,11 +74,13 @@ public abstract class Structure
 		this.faction = faction;
 		this.type = type;
 		this.category = type.getCategory();
+		this.managementMode = StructureManagementMode.ARCHITECT_MANAGED;
 		this.position = position;
 		this.facing = facing;
 		this.tier = 0;
 		this.maxTier = 0;
 		this.uuid = UUID.randomUUID();
+		this.assignedArchitectUuid = null;
 		this.isActive = false;
 		this.isConstructed = false;
 
@@ -85,12 +95,8 @@ public abstract class Structure
 	public void resume(ServerWorld world)
 	{
 	    Frontier.LOGGER.info("Resuming structure: " + name + " (UUID: " + uuid + ")");
-	    
-	    if (constructionManager.isClearing())
-	        constructionManager.prepareClearingQueue(world);
-
-	    if (constructionManager.isConstructing())
-	        constructionManager.prepareConstructionQueue(world);
+	    constructionManager.resume(world);
+	    upgradeManager.resume(world);
 	}
     
     public void constructStructure(ServerWorld world) {
@@ -250,6 +256,22 @@ public abstract class Structure
     public void setCategory(StructureCategory category) {
     	this.category = category;
     }
+
+    public StructureManagementMode getManagementMode() {
+    	return managementMode;
+    }
+
+    public void setManagementMode(StructureManagementMode managementMode) {
+    	this.managementMode = managementMode;
+    }
+
+    public boolean isArchitectManaged() {
+    	return managementMode == StructureManagementMode.ARCHITECT_MANAGED;
+    }
+
+    public boolean isPlayerManaged() {
+    	return managementMode == StructureManagementMode.PLAYER_MANAGED;
+    }
     
     public BlockPos getPosition() {
         return position;
@@ -286,6 +308,18 @@ public abstract class Structure
     
     public void setUUID(UUID uuid) {
         this.uuid = uuid;
+    }
+
+    public UUID getAssignedArchitectUuid() {
+    	return assignedArchitectUuid;
+    }
+
+    public void setAssignedArchitectUuid(UUID assignedArchitectUuid) {
+    	this.assignedArchitectUuid = assignedArchitectUuid;
+    }
+
+    public void clearAssignedArchitectUuid() {
+    	this.assignedArchitectUuid = null;
     }
     
     public boolean isActive() {

@@ -4,6 +4,8 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.frontier.entities.settler.ArchitectEntity;
+import com.frontier.gui.util.CheckboxElement;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextureElement;
@@ -55,6 +57,7 @@ public class SettlerCardScreen extends Screen
     private ButtonWidget cardButton;
     private ButtonWidget taskButton;
     private ButtonWidget architectButton;
+    private CheckboxElement autoRepairCheckbox;
     private boolean toggleMenu = false;
 
     MinecraftProfileTexture portrait;
@@ -85,6 +88,7 @@ public class SettlerCardScreen extends Screen
     {
         backgroundPosX = ((this.width - BACKGROUND_WIDTH) / 2) + UI_OFFSET_X;
         backgroundPosY = ((this.height - BACKGROUND_HEIGHT) / 2) + UI_OFFSET_Y;
+        sendGuiFocusState(true);
 
         barTextures.add(new TextureElement(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, 0, 0, 256, 256, null, 1.0f, 1.0f));
         
@@ -126,6 +130,7 @@ public class SettlerCardScreen extends Screen
         		ClientPlayNetworking.send(FrontierPacketsServer.SETTLEMENT_RESOURCES_REQUEST_ARCHITECT_ID, passedData);
         	}).dimensions(backgroundPosX + 84, backgroundPosY - 25, 80, 20).build();
         	addDrawableChild(architectButton);
+        	this.autoRepairCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 38, "Auto Repair", 0.50f);
         }
 
         addDrawableChild(cardButton);
@@ -142,6 +147,15 @@ public class SettlerCardScreen extends Screen
         {
             cardButton.active = true;
             taskButton.active = false;
+
+            if (settler instanceof ArchitectEntity architect)
+            {
+            	if (autoRepairCheckbox != null)
+            		autoRepairCheckbox.setChecked(architect.isAutoRepairEnabled());
+
+            	//TextUtil.drawText(context, textRenderer, Text.literal("TASKS").formatted(), backgroundPosX + 14, backgroundPosY + 16, new Color(255, 255, 255).getRGB(), true, true, 140, TextAlign.LEFT);
+            	autoRepairCheckbox.render(context, textRenderer);
+            }
         }
 
         else
@@ -217,6 +231,8 @@ public class SettlerCardScreen extends Screen
     public void tick()
     {
         super.tick();
+        if (this.settler != null && this.settler.isAlive() && this.settler.age % 20 == 0)
+        	sendGuiFocusState(true);
         if (this.settler.isDead() || !this.settler.isAlive() || this.settler.isRemoved())
         	MinecraftClient.getInstance().setScreen(null);
     }
@@ -225,5 +241,43 @@ public class SettlerCardScreen extends Screen
     public boolean shouldPause()
     {
         return false;
+    }
+    
+    @Override
+    public void removed()
+    {
+    	sendGuiFocusState(false);
+    	super.removed();
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button)
+    {
+    	if (toggleMenu && autoRepairCheckbox != null && settler instanceof ArchitectEntity architect && autoRepairCheckbox.isMouseOver((int) mouseX, (int) mouseY))
+    	{
+    		boolean autoRepairEnabled = !architect.isAutoRepairEnabled();
+    		autoRepairCheckbox.setChecked(autoRepairEnabled);
+    		architect.setAutoRepairEnabled(autoRepairEnabled);
+
+    		PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
+    		passedData.writeUuid(architect.getUuid());
+    		passedData.writeString(architect.getSettlerFaction());
+    		passedData.writeBoolean(autoRepairEnabled);
+    		ClientPlayNetworking.send(FrontierPacketsServer.TOGGLE_ARCHITECT_AUTO_REPAIR_ID, passedData);
+    		return true;
+    	}
+
+    	return super.mouseClicked(mouseX, mouseY, button);
+    }
+    
+    private void sendGuiFocusState(boolean isOpen)
+    {
+    	if (this.client == null || this.client.player == null || this.settler == null)
+    		return;
+    	
+    	PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
+    	passedData.writeUuid(this.settler.getUuid());
+    	passedData.writeBoolean(isOpen);
+    	ClientPlayNetworking.send(FrontierPacketsServer.SETTLER_GUI_FOCUS_ID, passedData);
     }
 }

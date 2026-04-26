@@ -85,6 +85,27 @@ public class SettlementManager
 	    	return ActionResult.PASS;
 	    });
 	}
+
+	public static void synchronizeLiveSettlers(MinecraftServer server)
+	{
+		if (server == null)
+			return;
+
+		for (Settlement settlement : settlements.values())
+		{
+			for (SettlerEntity savedSettler : settlement.getSettlers())
+			{
+				SettlerEntity liveSettler = getLiveSettler(server, savedSettler.getUuid());
+				if (liveSettler == null)
+					continue;
+
+				NbtCompound settlerNbt = new NbtCompound();
+				savedSettler.writeCustomDataToNbt(settlerNbt);
+				liveSettler.readCustomDataFromNbt(settlerNbt);
+				settlement.replaceSettlerReference(savedSettler.getUuid(), liveSettler);
+			}
+		}
+	}
     
     public static Settlement createSettlement(UUID leader, String factionName, MinecraftServer server)
     {
@@ -296,8 +317,13 @@ public class SettlementManager
 
 	        // save settlers
 	        NbtList settlersNbt = new NbtList();
-	        for (SettlerEntity settler : settlement.getSettlers())
+	        for (int i = 0; i < settlement.getSettlers().size(); i++)
 	        {
+	        	SettlerEntity settler = settlement.getSettlers().get(i);
+	        	SettlerEntity liveSettler = getLiveSettler(server, settler.getUuid());
+	        	if (liveSettler != null)
+	        		settler = liveSettler;
+
 	            NbtCompound settlerNbt = new NbtCompound();
 	            settler.writeCustomDataToNbt(settlerNbt);
 	            settlersNbt.add(settlerNbt);
@@ -410,6 +436,7 @@ public class SettlementManager
 	                
 	                Settlement settlement = new Settlement(factionName, leader, position, server);
 	                settlement.setUuid(settlementUUID);
+	                settlements.put(factionName, settlement);
 
 	                // load territory
 	                if (settlementNbt.contains("Territory", 9))
@@ -519,8 +546,6 @@ public class SettlementManager
 	                    if (element instanceof NbtInt)
 	                    	settlement.getStatistics().put(stringKey, ((NbtInt) element).intValue());
 	                }
-
-	                settlements.put(factionName, settlement);
 	            }
 	        }
 	    }
@@ -683,13 +708,24 @@ public class SettlementManager
 		SettlementManager.getSettlement(faction).updateStatistic(key, amount);
 	}
 	
-	public static SettlerEntity getSettlerByUUID(String settlementName, UUID uuid)
+    public static SettlerEntity getSettlerByUUID(String settlementName, UUID uuid)
 	{
         Settlement settlement = settlements.get(settlementName);
         if (settlement != null)
             return settlement.getSettlerByUUID(uuid);
         return null;
     }
+
+	private static SettlerEntity getLiveSettler(MinecraftServer server, UUID uuid)
+	{
+		if (server == null || uuid == null)
+			return null;
+
+		if (server.getOverworld().getEntity(uuid) instanceof SettlerEntity settler)
+			return settler;
+
+		return null;
+	}
 	
     public static Map<String, Settlement> getSettlements() {
         return settlements;

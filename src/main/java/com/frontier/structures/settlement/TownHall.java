@@ -1,9 +1,11 @@
-package com.frontier.structures;
+package com.frontier.structures.settlement;
 
 import java.util.Arrays;
 
 import com.frontier.Frontier;
 import com.frontier.settlements.SettlementManager;
+import com.frontier.structures.Structure;
+import com.frontier.structures.StructureType;
 
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
@@ -15,6 +17,7 @@ public class TownHall extends Structure
 	public TownHall(String name, String faction, BlockPos position, Direction facing)
 	{
 		super(name, faction, StructureType.TOWNHALL, position, facing);
+		this.setMaxTier(4);
 	}
 
 	@Override
@@ -39,7 +42,7 @@ public class TownHall extends Structure
 	@Override
 	protected void onUpgrade()
 	{
-		Frontier.LOGGER.info("Upgraded Town Hall to tier " + tier + " at " + position);
+		Frontier.LOGGER.info("Upgraded " + this.getName() + " to tier " + tier + " at " + position);
 	}
 
 	@Override

@@ -15,18 +15,19 @@ import com.frontier.register.FrontierEntities;
 import com.frontier.settlements.Blueprint;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
-import com.frontier.structures.House;
 import com.frontier.structures.Structure;
 import com.frontier.structures.StructureInventoryManager;
 import com.frontier.structures.StructureType;
-import com.frontier.structures.TownHall;
-import com.frontier.structures.Warehouse;
+import com.frontier.structures.settlement.House;
+import com.frontier.structures.settlement.TownHall;
+import com.frontier.structures.settlement.Warehouse;
 import com.frontier.util.FrontierUtil;
 
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.Entity.RemovalReason;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.text.Text;
@@ -48,6 +49,8 @@ public class FrontierPacketsServer
 	public static final Identifier BUY_BLUEPRINT_ID = new Identifier(Frontier.MOD_ID, "build_structure");
 	public static final Identifier UPGRADE_STRUCTURE_ID = new Identifier(Frontier.MOD_ID, "upgrade_structure");
 	public static final Identifier REPAIR_STRUCTURE_ID = new Identifier(Frontier.MOD_ID, "repair_structure");
+	public static final Identifier TOGGLE_ARCHITECT_AUTO_REPAIR_ID = new Identifier(Frontier.MOD_ID, "toggle_architect_auto_repair");
+	public static final Identifier SETTLER_GUI_FOCUS_ID = new Identifier(Frontier.MOD_ID, "settler_gui_focus");
 	
 	public static final Identifier SYNC_SETTLER_INVENTORY_ID = new Identifier(Frontier.MOD_ID, "sync_settler_inventory");
 	public static final Identifier HIRE_SETTLER_ID = new Identifier(Frontier.MOD_ID, "hire_settler");
@@ -160,7 +163,8 @@ public class FrontierPacketsServer
 		    
 		    server.execute(() ->
 		    {
-		    	if (FrontierUtil.hasEnoughEmeralds(player, cost))
+		    	int effectiveCost = player.isCreative() ? 0 : cost;
+		    	if (FrontierUtil.hasEnoughEmeralds(player, effectiveCost))
 		        {
 		    		ItemStack item;
 		    		switch (blueprint)
@@ -180,7 +184,7 @@ public class FrontierPacketsServer
 	                    default:
 	                    	item = null;
 	                    	Frontier.LOGGER.error("FrontierPacketsServer() - No blueprint found!");
-	                    	FrontierUtil.refundEmeralds(player, cost);
+	                    	FrontierUtil.refundEmeralds(player, effectiveCost);
 	                        break;
 	                }
 		        }
@@ -193,6 +197,7 @@ public class FrontierPacketsServer
 		ServerPlayNetworking.registerGlobalReceiver(UPGRADE_STRUCTURE_ID, (server, player, handler, buf, responseSender) ->
 		{
 			UUID structureUUID = buf.readUuid();
+			UUID preferredArchitectUuid = buf.readUuid();
 			
 			server.execute(() ->
 			{
@@ -206,11 +211,62 @@ public class FrontierPacketsServer
 						{
 							if (structure.getUUID().equals(structureUUID))
 							{
-								// check if upgrade is available and player has permission
-								if (structure.upgradeAvailable() && structure.getLeader().equals(player.getUuid()))
+								if (!structure.getLeader().equals(player.getUuid()))
+									break;
+
+								if (!structure.isConstructed() || structure.isConstructing())
 								{
-									structure.upgrade(server.getOverworld());
-									player.sendMessage(Text.literal("Upgrading " + structure.getName()), false);
+									player.sendMessage(Text.literal("That structure cannot be upgraded right now."), false);
+									break;
+								}
+								
+								ServerWorld world = server.getOverworld();
+								clearStaleAssignedArchitect(world, settlement, structure);
+
+								if (structure.requiresRepair())
+								{
+									player.sendMessage(Text.literal("Repair " + structure.getName() + " before upgrading it."), false);
+									break;
+								}
+
+								if (!structure.upgradeAvailable())
+								{
+									player.sendMessage(Text.literal(structure.getName() + " is already at max tier."), false);
+									break;
+								}
+
+								ArchitectEntity assignedArchitect = findPreferredArchitectForUpgrade(world, settlement, preferredArchitectUuid, structure);
+								if (assignedArchitect == null)
+									assignedArchitect = findAnyAvailableArchitectForUpgrade(world, settlement, structure, preferredArchitectUuid);
+
+								if (assignedArchitect == null)
+								{
+									player.sendMessage(Text.literal("No available architect can take that upgrade job right now."), false);
+									break;
+								}
+
+								int previousTier = structure.getTier();
+								structure.upgrade(world);
+								if (!structure.isUpgrading())
+								{
+									if (structure.getTier() > previousTier)
+										player.sendMessage(Text.literal(structure.getName() + " advanced to tier " + structure.getTier() + " immediately because the next tier has no block changes."), false);
+									else
+										player.sendMessage(Text.literal(structure.getName() + " was already ready for the next tier."), false);
+									break;
+								}
+
+								if (assignedArchitect.assignUpgradeStructure(structure))
+								{
+									player.sendMessage(Text.literal(assignedArchitect.getSettlerName() + " is heading to upgrade " + structure.getName()), false);
+									SettlementManager.saveSettlements(server);
+								}
+								else
+								{
+									structure.setUpgrading(false);
+									structure.getUpgradeManager().setUpgradeQueue(new java.util.LinkedList<>());
+									structure.getUpgradeManager().setUpgradeMap(new java.util.HashMap<>());
+									player.sendMessage(Text.literal("No available architect can take that upgrade job right now."), false);
 								}
 								break;
 							}
@@ -223,6 +279,7 @@ public class FrontierPacketsServer
 		ServerPlayNetworking.registerGlobalReceiver(REPAIR_STRUCTURE_ID, (server, player, handler, buf, responseSender) ->
 		{
 			UUID structureUUID = buf.readUuid();
+			UUID preferredArchitectUuid = buf.readUuid();
 
 			server.execute(() -> {
 				PlayerData playerData = PlayerData.players.get(player.getUuid());
@@ -232,13 +289,84 @@ public class FrontierPacketsServer
 					if (settlement != null)
 					{
 						Structure structure = settlement.getStructureByUUID(structureUUID);
-						if (structure != null && structure.requiresRepair())
+						if (structure == null || !structure.isConstructed() || structure.isUpgrading() || structure.isConstructing())
+							return;
+
+						ServerWorld world = server.getOverworld();
+						clearStaleAssignedArchitect(world, settlement, structure);
+						if (!structure.requiresRepair() && structure.isDamaged(world))
+							structure.setRepair(true);
+
+						if (!structure.requiresRepair())
 						{
-							structure.getRepairManager().repairStructure(server.getOverworld());
-							player.sendMessage(Text.literal("Repairing " + structure.getName()), false);
+							player.sendMessage(Text.literal(structure.getName() + " does not need repairs."), false);
+							return;
 						}
+
+						ArchitectEntity assignedArchitect = findPreferredArchitect(world, settlement, preferredArchitectUuid, structure);
+						if (assignedArchitect == null)
+							assignedArchitect = findAnyAvailableArchitect(world, settlement, structure, preferredArchitectUuid);
+
+						if (assignedArchitect != null && assignedArchitect.assignRepairStructure(structure))
+						{
+							player.sendMessage(Text.literal(assignedArchitect.getSettlerName() + " is heading to repair " + structure.getName()), false);
+							SettlementManager.saveSettlements(server);
+						}
+						else
+							player.sendMessage(Text.literal("No available architect can take that repair job right now."), false);
 					}
 				}
+			});
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(TOGGLE_ARCHITECT_AUTO_REPAIR_ID, (server, player, handler, buf, responseSender) ->
+		{
+			UUID architectUuid = buf.readUuid();
+			String architectFaction = buf.readString(32767);
+			boolean autoRepairEnabled = buf.readBoolean();
+
+			server.execute(() ->
+			{
+				PlayerData playerData = PlayerData.players.get(player.getUuid());
+				if (playerData == null || !playerData.isLeader())
+					return;
+
+				Settlement settlement = SettlementManager.getSettlement(playerData.getFaction());
+				if (settlement == null || !settlement.getName().equals(architectFaction))
+					return;
+
+				SettlerEntity settler = settlement.getSettlerByUUID(architectUuid);
+				if (!(settler instanceof ArchitectEntity architect))
+					return;
+
+				architect.setAutoRepairEnabled(autoRepairEnabled);
+				ServerWorld world = server.getOverworld();
+				if (world.getEntity(architectUuid) instanceof ArchitectEntity liveArchitect)
+				{
+					liveArchitect.setAutoRepairEnabled(autoRepairEnabled);
+					architect = liveArchitect;
+				}
+
+				Frontier.LOGGER.info("Set auto repair for " + architect.getSettlerName() + ": " + (architect.isAutoRepairEnabled() ? "enabled" : "disabled"));
+				ArchitectEntity.saveEntityData(architect, world);
+			});
+		});
+		
+		ServerPlayNetworking.registerGlobalReceiver(SETTLER_GUI_FOCUS_ID, (server, player, handler, buf, responseSender) ->
+		{
+			UUID settlerUuid = buf.readUuid();
+			boolean isOpen = buf.readBoolean();
+
+			server.execute(() ->
+			{
+				ServerWorld world = player.getServerWorld();
+				if (!(world.getEntity(settlerUuid) instanceof SettlerEntity settler))
+					return;
+				
+				if (isOpen)
+					settler.setGuiViewer(player.getUuid());
+				else if (settler.isGuiViewer(player.getUuid()))
+					settler.clearGuiViewer();
 			});
 		});
 		
@@ -278,7 +406,8 @@ public class FrontierPacketsServer
 		    	SettlerEntity nomad = NomadEntity.findSettlerEntityInRadius(world, settlerPos, settlerName);
 	            if (nomad != null)
 	            {
-	            	if (FrontierUtil.hasEnoughEmeralds(player, cost))
+	            	int effectiveCost = player.isCreative() ? 0 : cost;
+	            	if (FrontierUtil.hasEnoughEmeralds(player, effectiveCost))
 			        {
 	            		switch (settlerProfession)
 		                {
@@ -290,7 +419,7 @@ public class FrontierPacketsServer
 		                        break;
 		                    default:
 		                    	Frontier.LOGGER.error("FrontierPacketsServer() - No settler profession found!");
-		                    	FrontierUtil.refundEmeralds(player, cost);
+		                    	FrontierUtil.refundEmeralds(player, effectiveCost);
 		                        break;
 		                }
 			        }
@@ -340,8 +469,22 @@ public class FrontierPacketsServer
 		                        structure.setPosition(placementPos);
 		                	
 		                    settlement.addStructure(structure);
-		                    structure.constructStructure(server.getOverworld());
-		                    Frontier.sendMessage(player, "Started construction of " + structure.getName() + " at " + placementPos.toShortString(), Formatting.GREEN);
+		                    SettlementManager.saveSettlements(server);
+		                    
+		                    boolean hasArchitect = false;
+		                    for (SettlerEntity settler : settlement.getSettlers())
+		                    {
+		                    	if (settler instanceof ArchitectEntity)
+		                    	{
+		                    		hasArchitect = true;
+		                    		break;
+		                    	}
+		                    }
+		                    
+		                    if (hasArchitect)
+		                    	Frontier.sendMessage(player, "Queued construction of " + structure.getName() + " at " + placementPos.toShortString() + ".", Formatting.GREEN);
+		                    else
+		                    	Frontier.sendMessage(player, "Queued construction of " + structure.getName() + ". Hire an architect to build it.", Formatting.YELLOW);
 		                }
 		            }
 		            else
@@ -351,5 +494,116 @@ public class FrontierPacketsServer
 		            Frontier.sendMessage(player, "Only settlement leaders can confirm blueprint placement!", Formatting.RED);
 		    });
 		});
+	}
+	
+	private static ArchitectEntity findPreferredArchitect(ServerWorld world, Settlement settlement, UUID preferredArchitectUuid, Structure structure)
+	{
+		if (preferredArchitectUuid == null)
+			return null;
+
+		ArchitectEntity preferredArchitect = getLiveArchitect(world, settlement.getSettlerByUUID(preferredArchitectUuid));
+		if (preferredArchitect == null)
+			return null;
+
+		return canTakeManualRepairJob(preferredArchitect, structure) ? preferredArchitect : null;
+	}
+	
+	private static ArchitectEntity findAnyAvailableArchitect(ServerWorld world, Settlement settlement, Structure structure, UUID excludedArchitectUuid)
+	{
+		for (SettlerEntity settler : settlement.getSettlers())
+		{
+			ArchitectEntity architect = getLiveArchitect(world, settler);
+			if (architect == null)
+				continue;
+			if (excludedArchitectUuid != null && excludedArchitectUuid.equals(architect.getUuid()))
+				continue;
+			if (canTakeManualRepairJob(architect, structure))
+				return architect;
+		}
+
+		return null;
+	}
+	
+	private static ArchitectEntity getLiveArchitect(ServerWorld world, SettlerEntity settler)
+	{
+		if (!(settler instanceof ArchitectEntity architect))
+			return null;
+
+		if (world.getEntity(architect.getUuid()) instanceof ArchitectEntity liveArchitect)
+			return liveArchitect;
+
+		return architect.isRemoved() ? null : architect;
+	}
+	
+	private static void clearStaleAssignedArchitect(ServerWorld world, Settlement settlement, Structure structure)
+	{
+		if (structure == null)
+			return;
+
+		UUID assignedArchitectUuid = structure.getAssignedArchitectUuid();
+		if (assignedArchitectUuid == null)
+			return;
+
+		ArchitectEntity assignedArchitect = getLiveArchitect(world, settlement.getSettlerByUUID(assignedArchitectUuid));
+		if (assignedArchitect == null || assignedArchitect.isRemoved() || !assignedArchitect.isAlive())
+			structure.clearAssignedArchitectUuid();
+	}
+	
+	private static boolean canTakeManualRepairJob(ArchitectEntity architect, Structure structure)
+	{
+		if (architect == null || structure == null || !architect.isAlive() || architect.isRemoved())
+			return false;
+
+		Structure assignedStructure = architect.getAssignedStructure();
+		if (assignedStructure != null && !assignedStructure.getUUID().equals(structure.getUUID()))
+			return false;
+
+		if (assignedStructure != null && assignedStructure.getUUID().equals(structure.getUUID()))
+			return true;
+
+		return architect.canAcceptManualRepairAssignment();
+	}
+	
+	private static ArchitectEntity findPreferredArchitectForUpgrade(ServerWorld world, Settlement settlement, UUID preferredArchitectUuid, Structure structure)
+	{
+		if (preferredArchitectUuid == null)
+			return null;
+
+		ArchitectEntity preferredArchitect = getLiveArchitect(world, settlement.getSettlerByUUID(preferredArchitectUuid));
+		if (preferredArchitect == null)
+			return null;
+
+		return canTakeManualUpgradeJob(preferredArchitect, structure) ? preferredArchitect : null;
+	}
+	
+	private static ArchitectEntity findAnyAvailableArchitectForUpgrade(ServerWorld world, Settlement settlement, Structure structure, UUID excludedArchitectUuid)
+	{
+		for (SettlerEntity settler : settlement.getSettlers())
+		{
+			ArchitectEntity architect = getLiveArchitect(world, settler);
+			if (architect == null)
+				continue;
+			if (excludedArchitectUuid != null && excludedArchitectUuid.equals(architect.getUuid()))
+				continue;
+			if (canTakeManualUpgradeJob(architect, structure))
+				return architect;
+		}
+
+		return null;
+	}
+	
+	private static boolean canTakeManualUpgradeJob(ArchitectEntity architect, Structure structure)
+	{
+		if (architect == null || structure == null || !architect.isAlive() || architect.isRemoved())
+			return false;
+
+		Structure assignedStructure = architect.getAssignedStructure();
+		if (assignedStructure != null && !assignedStructure.getUUID().equals(structure.getUUID()))
+			return false;
+
+		if (assignedStructure != null && assignedStructure.getUUID().equals(structure.getUUID()))
+			return true;
+
+		return architect.canAcceptManualUpgradeAssignment();
 	}
 }

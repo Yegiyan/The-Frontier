@@ -9,26 +9,27 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.render.entity.MobEntityRenderer;
+import net.minecraft.client.render.entity.feature.HeldItemFeatureRenderer;
 import net.minecraft.client.render.entity.model.EntityModelLayers;
-import net.minecraft.client.render.entity.model.PlayerEntityModel;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Colors;
 import net.minecraft.util.Identifier;
 
-public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, PlayerEntityModel<SettlerEntity>> 
+public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, SettlerEntityModel> 
 {
-    private final PlayerEntityModel<SettlerEntity> slim;
-    private final PlayerEntityModel<SettlerEntity> normal;
+    private final SettlerEntityModel slim;
+    private final SettlerEntityModel normal;
     
     private final MinecraftClient client = MinecraftClient.getInstance();
     private static final double SHOW_NAME_DISTANCE = 10D;
 
     public SettlerEntityRenderer(EntityRendererFactory.Context context) 
     {
-        super(context, new PlayerEntityModel<>(context.getPart(EntityModelLayers.PLAYER), false), 0.5F);
+        super(context, new SettlerEntityModel(context.getPart(EntityModelLayers.PLAYER), false), 0.5F);
         normal = model;
-        slim = new PlayerEntityModel<>(context.getPart(EntityModelLayers.PLAYER_SLIM), false);
+        slim = new SettlerEntityModel(context.getPart(EntityModelLayers.PLAYER_SLIM), false);
+        this.addFeature(new HeldItemFeatureRenderer<>(this, context.getHeldItemRenderer()));
     }
     
     @Override

@@ -412,7 +412,7 @@ public class HireSettlerScreen extends Screen
                 passedData.writeInt(settler.getSettlerSkill());
                 passedData.writeUuid(settler.getUuid());
                 passedData.writeBlockPos(settler.getBlockPos());
-                passedData.writeInt(hire.getValue());
+                passedData.writeInt(getEffectiveHireCost(hire));
                 ClientPlayNetworking.send(FrontierPacketsServer.HIRE_SETTLER_ID, passedData);
                 MinecraftClient.getInstance().setScreen(null);
             }
@@ -427,37 +427,37 @@ public class HireSettlerScreen extends Screen
 		hireArchitectButton = ButtonWidget.builder(Text.literal("Architect"), button ->
 		{
 			hire = Hire.ARCHITECT;
-			priceText = Hire.ARCHITECT.getText();
+			priceText = getHirePriceText(Hire.ARCHITECT);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		hireCourierButton = ButtonWidget.builder(Text.literal("Courier"), button ->
 		{
 			hire = Hire.COURIER;
-			priceText = Hire.COURIER.getText();
+			priceText = getHirePriceText(Hire.COURIER);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		hireDelivererButton = ButtonWidget.builder(Text.literal("Deliverer"), button ->
 		{
 			hire = Hire.DELIVERER;
-			priceText = Hire.DELIVERER.getText();
+			priceText = getHirePriceText(Hire.DELIVERER);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		hireInnkeeperButton = ButtonWidget.builder(Text.literal("Innkeeper"), button ->
 		{
 			hire = Hire.INNKEEPER;
-			priceText = Hire.INNKEEPER.getText();
+			priceText = getHirePriceText(Hire.INNKEEPER);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 		
 		hireMerchantButton = ButtonWidget.builder(Text.literal("Merchant"), button ->
 		{
 			hire = Hire.MERCHANT;
-			priceText = Hire.MERCHANT.getText();
+			priceText = getHirePriceText(Hire.MERCHANT);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
 		
 		hirePriestButton = ButtonWidget.builder(Text.literal("Priest"), button ->
 		{
 			hire = Hire.PRIEST;
-			priceText = Hire.PRIEST.getText();
+			priceText = getHirePriceText(Hire.PRIEST);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 155, 65, 20).build();
 		
 		addDrawableChild(hireArchitectButton);
@@ -476,19 +476,19 @@ public class HireSettlerScreen extends Screen
 		hireArcherButton = ButtonWidget.builder(Text.literal("Archer"), button ->
 		{
 			hire = Hire.ARCHER;
-			priceText = Hire.ARCHER.getText();
+			priceText = getHirePriceText(Hire.ARCHER);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		hireClericButton = ButtonWidget.builder(Text.literal("Cleric"), button ->
 		{
 			hire = Hire.CLERIC;
-			priceText = Hire.CLERIC.getText();
+			priceText = getHirePriceText(Hire.CLERIC);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		hireKnightButton = ButtonWidget.builder(Text.literal("Knight"), button ->
 		{
 			hire = Hire.KNIGHT;
-			priceText = Hire.KNIGHT.getText();
+			priceText = getHirePriceText(Hire.KNIGHT);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 
 		addDrawableChild(hireArcherButton);
@@ -504,37 +504,37 @@ public class HireSettlerScreen extends Screen
 		hireFarmerButton = ButtonWidget.builder(Text.literal("Farmer"), button ->
 		{
 			hire = Hire.FARMER;
-			priceText = Hire.FARMER.getText();
+			priceText = getHirePriceText(Hire.FARMER);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		hireLumberjackButton = ButtonWidget.builder(Text.literal("Lumberjack"), button ->
 		{
 			hire = Hire.LUMBERJACK;
-			priceText = Hire.LUMBERJACK.getText();
+			priceText = getHirePriceText(Hire.LUMBERJACK);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		hireMinerButton = ButtonWidget.builder(Text.literal("Miner"), button ->
 		{
 			hire = Hire.MINER;
-			priceText = Hire.MINER.getText();
+			priceText = getHirePriceText(Hire.MINER);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		hireFishermanButton = ButtonWidget.builder(Text.literal("Fisherman"), button ->
 		{
 			hire = Hire.FISHERMAN;
-			priceText = Hire.FISHERMAN.getText();
+			priceText = getHirePriceText(Hire.FISHERMAN);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 		
 		hireHunterButton = ButtonWidget.builder(Text.literal("Hunter"), button ->
 		{
 			hire = Hire.HUNTER;
-			priceText = Hire.HUNTER.getText();
+			priceText = getHirePriceText(Hire.HUNTER);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
 		
 		hireForagerButton = ButtonWidget.builder(Text.literal("Forager"), button ->
 		{
 			hire = Hire.FORAGER;
-			priceText = Hire.FORAGER.getText();
+			priceText = getHirePriceText(Hire.FORAGER);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 155, 65, 20).build();
 		
 		addDrawableChild(hireFarmerButton);
@@ -553,37 +553,37 @@ public class HireSettlerScreen extends Screen
 		hireAlchemistButton = ButtonWidget.builder(Text.literal("Alchemist"), button ->
 		{
 			hire = Hire.ALCHEMIST;
-			priceText = Hire.ALCHEMIST.getText();
+			priceText = getHirePriceText(Hire.ALCHEMIST);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		hireArcanistButton = ButtonWidget.builder(Text.literal("Arcanist"), button ->
 		{
 			hire = Hire.ARCANIST;
-			priceText = Hire.ARCANIST.getText();
+			priceText = getHirePriceText(Hire.ARCANIST);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		hireBlacksmithButton = ButtonWidget.builder(Text.literal("Blacksmith"), button ->
 		{
 			hire = Hire.BLACKSMITH;
-			priceText = Hire.BLACKSMITH.getText();
+			priceText = getHirePriceText(Hire.BLACKSMITH);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		hireCartographerButton = ButtonWidget.builder(Text.literal("Cartographer"), button ->
 		{
 			hire = Hire.CARTOGRAPHER;
-			priceText = Hire.CARTOGRAPHER.getText();
+			priceText = getHirePriceText(Hire.CARTOGRAPHER);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 		
 		hireFletcherButton = ButtonWidget.builder(Text.literal("Fletcher"), button ->
 		{
 			hire = Hire.FLETCHER;
-			priceText = Hire.FLETCHER.getText();
+			priceText = getHirePriceText(Hire.FLETCHER);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
 
 		hireTannerButton = ButtonWidget.builder(Text.literal("Tanner"), button ->
 		{
 			hire = Hire.TANNER;
-			priceText = Hire.TANNER.getText();
+			priceText = getHirePriceText(Hire.TANNER);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 155, 65, 20).build();
 		
 		addDrawableChild(hireAlchemistButton);
@@ -602,37 +602,37 @@ public class HireSettlerScreen extends Screen
 		hireBeekeeperButton = ButtonWidget.builder(Text.literal("Beekeeper"), button ->
 		{
 			hire = Hire.BEEKEEPER;
-			priceText = Hire.BEEKEEPER.getText();
+			priceText = getHirePriceText(Hire.BEEKEEPER);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		hireCowhandButton = ButtonWidget.builder(Text.literal("Cowhand"), button ->
 		{
 			hire = Hire.COWHAND;
-			priceText = Hire.COWHAND.getText();
+			priceText = getHirePriceText(Hire.COWHAND);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		hirePoultrymanButton = ButtonWidget.builder(Text.literal("Poultryman"), button ->
 		{
 			hire = Hire.POULTRYMAN;
-			priceText = Hire.POULTRYMAN.getText();
+			priceText = getHirePriceText(Hire.POULTRYMAN);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		hireShepherdButton = ButtonWidget.builder(Text.literal("Shepherd"), button ->
 		{
 			hire = Hire.SHEPHERD;
-			priceText = Hire.SHEPHERD.getText();
+			priceText = getHirePriceText(Hire.SHEPHERD);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 		
 		hireStablehandButton = ButtonWidget.builder(Text.literal("Stablehand"), button ->
 		{
 			hire = Hire.STABLEHAND;
-			priceText = Hire.STABLEHAND.getText();
+			priceText = getHirePriceText(Hire.STABLEHAND);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
 		
 		hireSwineherdButton = ButtonWidget.builder(Text.literal("Swineherd"), button ->
 		{
 			hire = Hire.SWINEHERD;
-			priceText = Hire.SWINEHERD.getText();
+			priceText = getHirePriceText(Hire.SWINEHERD);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 155, 65, 20).build();
 		
 		addDrawableChild(hireBeekeeperButton);
@@ -651,31 +651,31 @@ public class HireSettlerScreen extends Screen
 		hireBakerButton = ButtonWidget.builder(Text.literal("Baker"), button ->
 		{
 			hire = Hire.BAKER;
-			priceText = Hire.BAKER.getText();
+			priceText = getHirePriceText(Hire.BAKER);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		hireCookButton = ButtonWidget.builder(Text.literal("Cook"), button ->
 		{
 			hire = Hire.COOK;
-			priceText = Hire.COOK.getText();
+			priceText = getHirePriceText(Hire.COOK);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		hireGreengrocerButton = ButtonWidget.builder(Text.literal("Greengrocer"), button ->
 		{
 			hire = Hire.GREENGROCER;
-			priceText = Hire.GREENGROCER.getText();
+			priceText = getHirePriceText(Hire.GREENGROCER);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		hireCarpenterButton = ButtonWidget.builder(Text.literal("Carpenter"), button ->
 		{
 			hire = Hire.CARPENTER;
-			priceText = Hire.CARPENTER.getText();
+			priceText = getHirePriceText(Hire.CARPENTER);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 		
 		hireMasonButton = ButtonWidget.builder(Text.literal("Mason"), button ->
 		{
 			hire = Hire.MASON;
-			priceText = Hire.MASON.getText();
+			priceText = getHirePriceText(Hire.MASON);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
 		
 		addDrawableChild(hireBakerButton);
@@ -697,7 +697,7 @@ public class HireSettlerScreen extends Screen
 		else
 			hireButton.visible = true;
 		
-		if (page != Page.MAIN && hire != Hire.NONE && this.playerEmeralds >= hire.getValue())
+		if (page != Page.MAIN && hire != Hire.NONE && this.playerEmeralds >= getEffectiveHireCost(hire))
 			hireButton.active = true;
 		else
 			hireButton.active = false;
@@ -794,7 +794,7 @@ public class HireSettlerScreen extends Screen
 		else if (hirePriestButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Hire.PRIEST);
 		else
-		    priceText = hire.getText();
+		    priceText = getHirePriceText(hire);
 
 		if (hireArchitectButton.isFocused())
 			architectWarning = Text.literal("Lives in Town Hall");
@@ -826,7 +826,7 @@ public class HireSettlerScreen extends Screen
 		else if (hireKnightButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Hire.KNIGHT);
 		else
-			priceText = hire.getText();
+			priceText = getHirePriceText(hire);
 
 		for (TextureElement element : militaryTextures)
 		{
@@ -860,7 +860,7 @@ public class HireSettlerScreen extends Screen
 		else if (hireMinerButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Hire.MINER);
 		else
-			priceText = hire.getText();
+			priceText = getHirePriceText(hire);
 
 		for (TextureElement element : laboringTextures)
 		{
@@ -894,7 +894,7 @@ public class HireSettlerScreen extends Screen
 		else if (hireTannerButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Hire.TANNER);
 		else
-			priceText = hire.getText();
+			priceText = getHirePriceText(hire);
 
 		for (TextureElement element : craftingTextures)
 		{
@@ -928,7 +928,7 @@ public class HireSettlerScreen extends Screen
 		else if (hireSwineherdButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Hire.SWINEHERD);
 		else
-			priceText = hire.getText();
+			priceText = getHirePriceText(hire);
 
 		for (TextureElement element : ranchingTextures)
 		{
@@ -959,7 +959,7 @@ public class HireSettlerScreen extends Screen
 		else if (hireMasonButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Hire.MASON);
 		else
-			priceText = hire.getText();
+			priceText = getHirePriceText(hire);
 
 		for (TextureElement element : artisanTextures)
 		{
@@ -973,7 +973,7 @@ public class HireSettlerScreen extends Screen
 
     private  void drawPriceText(DrawContext context)
     {
-    	if (this.playerEmeralds < hire.getValue())
+    	if (this.playerEmeralds < getEffectiveHireCost(hire))
 			TextUtil.drawText(context, this.textRenderer, priceText, backgroundPosX + 204, backgroundPosY + 34, new Color(235, 50, 30).getRGB(), true, true, 200, TextAlign.RIGHT);
 		else
 			TextUtil.drawText(context, this.textRenderer, priceText, backgroundPosX + 204, backgroundPosY + 34, new Color(255, 255, 255).getRGB(), true, true, 200, TextAlign.RIGHT);
@@ -1037,10 +1037,20 @@ public class HireSettlerScreen extends Screen
     
     private Text getFormattedPriceText(Hire hire)
     {
-        if (this.playerEmeralds >= hire.getValue())
-            return hire.getText().formatted(Formatting.GRAY);
+        if (this.playerEmeralds >= getEffectiveHireCost(hire))
+            return getHirePriceText(hire).formatted(Formatting.GRAY);
         else 
-            return hire.getText().formatted(Formatting.RED);
+            return getHirePriceText(hire).formatted(Formatting.RED);
+    }
+
+    private int getEffectiveHireCost(Hire hire)
+    {
+    	return this.player != null && this.player.isCreative() ? 0 : hire.getValue();
+    }
+
+    private MutableText getHirePriceText(Hire hire)
+    {
+    	return Text.literal(String.valueOf(getEffectiveHireCost(hire)));
     }
     
     @Override

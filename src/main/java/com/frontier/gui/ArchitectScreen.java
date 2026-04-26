@@ -14,6 +14,8 @@ import com.frontier.gui.util.TextUtil.TextAlign;
 import com.frontier.gui.util.TextureElement;
 import com.frontier.network.FrontierPacketsServer;
 import com.frontier.settlements.Blueprint;
+import com.frontier.settlements.Settlement;
+import com.frontier.structures.Structure;
 import com.frontier.util.FrontierUtil;
 
 import io.netty.buffer.Unpooled;
@@ -97,10 +99,12 @@ import net.minecraft.item.WrittenBookItem;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.registry.tag.ItemTags;
+import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Colors;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 
 public class ArchitectScreen extends Screen
 {
@@ -116,6 +120,7 @@ public class ArchitectScreen extends Screen
     private static final Identifier HANGINGSIGN_TEXTURE = new Identifier("minecraft", "textures/gui/hanging_signs/spruce.png");
     private static final Identifier EMERALD_TEXTURE = new Identifier("minecraft", "textures/item/emerald.png");    
     private static final Identifier INFO_TEXTURE = new Identifier("minecraft", "textures/gui/widgets.png");
+    private static final Identifier REPAIR_BUTTON_TEXTURE = new Identifier("minecraft", "textures/gui/report_button.png");
 
     private static final Identifier TOWNHALL_TEXTURE = new Identifier("minecraft", "textures/item/bell.png");
     private static final Identifier WAREHOUSE_TEXTURE = new Identifier("minecraft", "textures/block/barrel_side.png");
@@ -202,11 +207,28 @@ public class ArchitectScreen extends Screen
 	private static final int ITEMS_PER_ROW = 11;
 	private static final int SCROLLBAR_HEIGHT = 116;
 	private static final int SCROLLBAR_WIDTH = 2;
+	private static final int UPGRADE_LIST_VISIBLE_ROWS = 5;
+	private static final int UPGRADE_LIST_START_X = 28;
+	private static final int UPGRADE_LIST_START_Y = 90;
+	private static final int UPGRADE_BUTTON_WIDTH = 180;
+	private static final int UPGRADE_BUTTON_HEIGHT = 20;
+	private static final int UPGRADE_ROW_SPACING = 24;
+	private static final int UPGRADE_BADGE_X = 12;
+	private static final int UPGRADE_BADGE_SIZE = 10;
+	private static final int UPGRADE_SCROLLBAR_X = 241;
+	private static final int UPGRADE_SCROLLBAR_HEIGHT = ((UPGRADE_LIST_VISIBLE_ROWS - 1) * UPGRADE_ROW_SPACING) + UPGRADE_BUTTON_HEIGHT;
+	private static final int UPGRADE_REPAIR_BUTTON_SIZE = 20;
+	private static final int UPGRADE_REPAIR_BUTTON_TEXTURE_SIZE = 64;
+	private static final int UPGRADE_REPAIR_BUTTON_GAP = 4;
 	List<ItemStack> structureInventory;
 	private int scrollOffset = 0;
+	private int upgradeScrollOffset = 0;
 	
 	private List<ItemStack> filteredInventory = new ArrayList<>();
 	private List<CheckboxElement> checkboxes = new ArrayList<>();
+	private List<Structure> upgradeStructures = new ArrayList<>();
+	private List<Structure> visibleUpgradeStructures = new ArrayList<>();
+	private List<ButtonWidget> upgradeStructureButtons = new ArrayList<>();
 	private boolean[] checkboxStates;
     
     private Text priceText;
@@ -243,6 +265,7 @@ public class ArchitectScreen extends Screen
 	{
 		backgroundPosX = ((this.width - BACKGROUND_WIDTH) / 2) + UI_OFFSET_X;
 		backgroundPosY = ((this.height - BACKGROUND_HEIGHT) / 2) + UI_OFFSET_Y;
+		sendGuiFocusState(true);
 
 		priceText = Text.literal("0");
 		
@@ -366,6 +389,29 @@ public class ArchitectScreen extends Screen
 	private void initializeUpgradePageButtons()
 	{
 		upgradePageButton.active = false;
+		upgradeStructureButtons.clear();
+		refreshUpgradeStructures();
+
+		int startX = backgroundPosX + UPGRADE_LIST_START_X;
+		int startY = backgroundPosY + UPGRADE_LIST_START_Y;
+		int visibleCount = Math.min(UPGRADE_LIST_VISIBLE_ROWS, visibleUpgradeStructures.size());
+		for (int i = 0; i < visibleCount; i++)
+		{
+			Structure structure = visibleUpgradeStructures.get(i);
+			ButtonWidget upgradeButton = ButtonWidget.builder(Text.literal(structure.getName()), button ->
+			{
+				PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
+				passedData.writeUuid(structure.getUUID());
+				passedData.writeUuid(architect.getUuid());
+				ClientPlayNetworking.send(FrontierPacketsServer.UPGRADE_STRUCTURE_ID, passedData);
+				MinecraftClient.getInstance().setScreen(null);
+			}).dimensions(startX, startY + (i * UPGRADE_ROW_SPACING), UPGRADE_BUTTON_WIDTH, UPGRADE_BUTTON_HEIGHT).build();
+			upgradeButton.active = canUpgradeStructure(structure);
+			if (!upgradeButton.active)
+				upgradeButton.setTooltip(Tooltip.of(Text.literal(getUpgradeTooltip(structure))));
+			upgradeStructureButtons.add(upgradeButton);
+			addDrawableChild(upgradeButton);
+		}
 	}
 	
 	private void initializeBuyButton()
@@ -375,8 +421,8 @@ public class ArchitectScreen extends Screen
             PlayerData playerData = PlayerData.players.get(this.player.getUuid());
             if (this.player != null && playerData != null)
             {
-                PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer()); // TODO: Pass building info
-                passedData.writeInt(blueprint.getValue());
+                PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
+                passedData.writeInt(getEffectiveBlueprintCost(blueprint));
                 passedData.writeEnumConstant(blueprint);
                 ClientPlayNetworking.send(FrontierPacketsServer.BUY_BLUEPRINT_ID, passedData);
                 MinecraftClient.getInstance().setScreen(null);
@@ -465,7 +511,7 @@ public class ArchitectScreen extends Screen
 	private void setupUpgradePage()
 	{
 		upgradeText1 = Text.literal("UPGRADE BUILDING").formatted(Formatting.BOLD);
-		upgradeText2 = Text.literal("Each building has 5 upgradeable tiers (0-4). Upgrades cannot surpass the tier of the Town Hall by more than 1. Buildings cannot be upgraded if they require repairs.");
+		upgradeText2 = Text.literal("Choose a constructed building to upgrade. The color indicates its current tier.");
 		blueprint = Blueprint.NONE;
 		initializeUpgradePageButtons();
 	}
@@ -478,31 +524,31 @@ public class ArchitectScreen extends Screen
 		townhallButton = ButtonWidget.builder(Text.literal("Town Hall"), button ->
 		{
 			blueprint = Blueprint.TOWNHALL;
-			priceText = Blueprint.TOWNHALL.getText();
+			priceText = getBlueprintPriceText(Blueprint.TOWNHALL);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		warehouseButton = ButtonWidget.builder(Text.literal("Warehouse"), button ->
 		{
 			blueprint = Blueprint.WAREHOUSE;
-			priceText = Blueprint.WAREHOUSE.getText();
+			priceText = getBlueprintPriceText(Blueprint.WAREHOUSE);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		houseButton = ButtonWidget.builder(Text.literal("House"), button ->
 		{
 			blueprint = Blueprint.HOUSE;
-			priceText = Blueprint.HOUSE.getText();
+			priceText = getBlueprintPriceText(Blueprint.HOUSE);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		roadButton = ButtonWidget.builder(Text.literal("Road"), button ->
 		{
 			blueprint = Blueprint.ROAD;
-			priceText = Blueprint.ROAD.getText();
+			priceText = getBlueprintPriceText(Blueprint.ROAD);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 		
 		bridgeButton = ButtonWidget.builder(Text.literal("Bridge"), button ->
 		{
 			blueprint = Blueprint.BRIDGE;
-			priceText = Blueprint.BRIDGE.getText();
+			priceText = getBlueprintPriceText(Blueprint.BRIDGE);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
 		
 		addDrawableChild(townhallButton);
@@ -520,25 +566,25 @@ public class ArchitectScreen extends Screen
 		barracksButton = ButtonWidget.builder(Text.literal("Barracks"), button ->
 		{
 			blueprint = Blueprint.BARRACKS;
-			priceText = Blueprint.BARRACKS.getText();
+			priceText = getBlueprintPriceText(Blueprint.BARRACKS);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		watchTowerButton = ButtonWidget.builder(Text.literal("Watch Tower"), button ->
 		{
 			blueprint = Blueprint.WATCHTOWER;
-			priceText = Blueprint.WATCHTOWER.getText();
+			priceText = getBlueprintPriceText(Blueprint.WATCHTOWER);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		bountyHallButton = ButtonWidget.builder(Text.literal("Bounty Hall"), button ->
 		{
 			blueprint = Blueprint.BOUNTYHALL;
-			priceText = Blueprint.BOUNTYHALL.getText();
+			priceText = getBlueprintPriceText(Blueprint.BOUNTYHALL);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		wallButton = ButtonWidget.builder(Text.literal("Wall"), button ->
 		{
 			blueprint = Blueprint.WALL;
-			priceText = Blueprint.WALL.getText();
+			priceText = getBlueprintPriceText(Blueprint.WALL);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 
 		addDrawableChild(barracksButton);
@@ -555,31 +601,31 @@ public class ArchitectScreen extends Screen
 		farmButton = ButtonWidget.builder(Text.literal("Farm"), button ->
 		{
 			blueprint = Blueprint.FARM;
-			priceText = Blueprint.FARM.getText();
+			priceText = getBlueprintPriceText(Blueprint.FARM);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		groveButton = ButtonWidget.builder(Text.literal("Grove"), button ->
 		{
 			blueprint = Blueprint.GROVE;
-			priceText = Blueprint.GROVE.getText();
+			priceText = getBlueprintPriceText(Blueprint.GROVE);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		mineButton = ButtonWidget.builder(Text.literal("Mine"), button ->
 		{
 			blueprint = Blueprint.MINE;
-			priceText = Blueprint.MINE.getText();
+			priceText = getBlueprintPriceText(Blueprint.MINE);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		fisheryButton = ButtonWidget.builder(Text.literal("Fishery"), button ->
 		{
 			blueprint = Blueprint.FISHERY;
-			priceText = Blueprint.FISHERY.getText();
+			priceText = getBlueprintPriceText(Blueprint.FISHERY);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
 		
 		lodgeButton = ButtonWidget.builder(Text.literal("Lodge"), button ->
 		{
 			blueprint = Blueprint.LODGE;
-			priceText = Blueprint.LODGE.getText();
+			priceText = getBlueprintPriceText(Blueprint.LODGE);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 		
 		addDrawableChild(farmButton);
@@ -597,37 +643,37 @@ public class ArchitectScreen extends Screen
 		alchemyLabButton = ButtonWidget.builder(Text.literal("Alchemy Lab"), button ->
 		{
 			blueprint = Blueprint.ALCHEMYLAB;
-			priceText = Blueprint.ALCHEMYLAB.getText();
+			priceText = getBlueprintPriceText(Blueprint.ALCHEMYLAB);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		arcanumButton = ButtonWidget.builder(Text.literal("Arcanum"), button ->
 		{
 			blueprint = Blueprint.ARCANUM;
-			priceText = Blueprint.ARCANUM.getText();
+			priceText = getBlueprintPriceText(Blueprint.ARCANUM);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		blacksmithButton = ButtonWidget.builder(Text.literal("Blacksmith"), button ->
 		{
 			blueprint = Blueprint.BLACKSMITH;
-			priceText = Blueprint.BLACKSMITH.getText();
+			priceText = getBlueprintPriceText(Blueprint.BLACKSMITH);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		cartographyButton = ButtonWidget.builder(Text.literal("Cartography"), button ->
 		{
 			blueprint = Blueprint.CARTOGRAPHY;
-			priceText = Blueprint.CARTOGRAPHY.getText();
+			priceText = getBlueprintPriceText(Blueprint.CARTOGRAPHY);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 		
 		fletcheryButton = ButtonWidget.builder(Text.literal("Fletchery"), button ->
 		{
 			blueprint = Blueprint.FLETCHERY;
-			priceText = Blueprint.FLETCHERY.getText();
+			priceText = getBlueprintPriceText(Blueprint.FLETCHERY);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
 
 		tanneryButton = ButtonWidget.builder(Text.literal("Tannery"), button ->
 		{
 			blueprint = Blueprint.TANNERY;
-			priceText = Blueprint.TANNERY.getText();
+			priceText = getBlueprintPriceText(Blueprint.TANNERY);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 155, 65, 20).build();
 		
 		addDrawableChild(alchemyLabButton);
@@ -646,37 +692,37 @@ public class ArchitectScreen extends Screen
 		apiaryButton = ButtonWidget.builder(Text.literal("Apiary"), button ->
 		{
 			blueprint = Blueprint.APIARY;
-			priceText = Blueprint.APIARY.getText();
+			priceText = getBlueprintPriceText(Blueprint.APIARY);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		cowBarnButton = ButtonWidget.builder(Text.literal("Cow Barn"), button ->
 		{
 			blueprint = Blueprint.COWBARN;
-			priceText = Blueprint.COWBARN.getText();
+			priceText = getBlueprintPriceText(Blueprint.COWBARN);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		chickenCoopButton = ButtonWidget.builder(Text.literal("Chicken Coop"), button ->
 		{
 			blueprint = Blueprint.CHICKENCOOP;
-			priceText = Blueprint.CHICKENCOOP.getText();
+			priceText = getBlueprintPriceText(Blueprint.CHICKENCOOP);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		sheepPastureButton = ButtonWidget.builder(Text.literal("Sheep Pasture"), button ->
 		{
 			blueprint = Blueprint.SHEEPPASTURE;
-			priceText = Blueprint.SHEEPPASTURE.getText();
+			priceText = getBlueprintPriceText(Blueprint.SHEEPPASTURE);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 		
 		stableButton = ButtonWidget.builder(Text.literal("Stable"), button ->
 		{
 			blueprint = Blueprint.STABLE;
-			priceText = Blueprint.STABLE.getText();
+			priceText = getBlueprintPriceText(Blueprint.STABLE);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
 		
 		pigPenButton = ButtonWidget.builder(Text.literal("Pig Pen"), button ->
 		{
 			blueprint = Blueprint.PIGPEN;
-			priceText = Blueprint.PIGPEN.getText();
+			priceText = getBlueprintPriceText(Blueprint.PIGPEN);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 155, 65, 20).build();
 		
 		addDrawableChild(apiaryButton);
@@ -695,31 +741,31 @@ public class ArchitectScreen extends Screen
 		bakeryButton = ButtonWidget.builder(Text.literal("Bakery"), button ->
 		{
 			blueprint = Blueprint.BAKERY;
-			priceText = Blueprint.BAKERY.getText();
+			priceText = getBlueprintPriceText(Blueprint.BAKERY);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		abattoirButton = ButtonWidget.builder(Text.literal("Abattoir"), button ->
 		{
 			blueprint = Blueprint.ABATTOIR;
-			priceText = Blueprint.ABATTOIR.getText();
+			priceText = getBlueprintPriceText(Blueprint.ABATTOIR);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		greengroceryButton = ButtonWidget.builder(Text.literal("Greengrocery"), button ->
 		{
 			blueprint = Blueprint.GREENGROCERY;
-			priceText = Blueprint.GREENGROCERY.getText();
+			priceText = getBlueprintPriceText(Blueprint.GREENGROCERY);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		woodshopButton = ButtonWidget.builder(Text.literal("Woodshop"), button ->
 		{
 			blueprint = Blueprint.WOODSHOP;
-			priceText = Blueprint.WOODSHOP.getText();
+			priceText = getBlueprintPriceText(Blueprint.WOODSHOP);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 		
 		masonryButton = ButtonWidget.builder(Text.literal("Masonry"), button ->
 		{
 			blueprint = Blueprint.MASONRY;
-			priceText = Blueprint.MASONRY.getText();
+			priceText = getBlueprintPriceText(Blueprint.MASONRY);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
 		
 		addDrawableChild(bakeryButton);
@@ -737,13 +783,13 @@ public class ArchitectScreen extends Screen
 		marketplaceButton = ButtonWidget.builder(Text.literal("Marketplace"), button ->
 		{
 			blueprint = Blueprint.MARKETPLACE;
-			priceText = Blueprint.MARKETPLACE.getText();
+			priceText = getBlueprintPriceText(Blueprint.MARKETPLACE);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		tavernButton = ButtonWidget.builder(Text.literal("Tavern"), button ->
 		{
 			blueprint = Blueprint.TAVERN;
-			priceText = Blueprint.TAVERN.getText();
+			priceText = getBlueprintPriceText(Blueprint.TAVERN);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		addDrawableChild(marketplaceButton);
@@ -758,31 +804,31 @@ public class ArchitectScreen extends Screen
 		churchButton = ButtonWidget.builder(Text.literal("Church"), button ->
 		{
 			blueprint = Blueprint.CHURCH;
-			priceText = Blueprint.CHURCH.getText();
+			priceText = getBlueprintPriceText(Blueprint.CHURCH);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 125, 65, 20).build();
 		
 		cemeteryButton = ButtonWidget.builder(Text.literal("Cemetery"), button ->
 		{
 			blueprint = Blueprint.CEMETERY;
-			priceText = Blueprint.CEMETERY.getText();
+			priceText = getBlueprintPriceText(Blueprint.CEMETERY);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
 		libraryButton = ButtonWidget.builder(Text.literal("Library"), button ->
 		{
 			blueprint = Blueprint.LIBRARY;
-			priceText = Blueprint.LIBRARY.getText();
+			priceText = getBlueprintPriceText(Blueprint.LIBRARY);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
 		
 		wellButton = ButtonWidget.builder(Text.literal("Well"), button ->
 		{
 			blueprint = Blueprint.WELL;
-			priceText = Blueprint.WELL.getText();
+			priceText = getBlueprintPriceText(Blueprint.WELL);
 		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
 		
 		fountainButton = ButtonWidget.builder(Text.literal("Fountain"), button ->
 		{
 			blueprint = Blueprint.FOUNTAIN;
-			priceText = Blueprint.FOUNTAIN.getText();
+			priceText = getBlueprintPriceText(Blueprint.FOUNTAIN);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
 		
 		addDrawableChild(churchButton);
@@ -802,7 +848,7 @@ public class ArchitectScreen extends Screen
 		else
 			buyButton.visible = true;
 
-		if (blueprint != Blueprint.NONE && this.playerEmeralds >= blueprint.getValue())
+		if (blueprint != Blueprint.NONE && this.playerEmeralds >= getEffectiveBlueprintCost(blueprint))
 			buyButton.active = true;
 		else
 			buyButton.active = false;
@@ -929,7 +975,7 @@ public class ArchitectScreen extends Screen
 			for (int i = scrollOffset * ITEMS_PER_ROW; i < Math.min(totalItems, (scrollOffset + MAX_VISIBLE_ROWS) * ITEMS_PER_ROW); i++)
 			{
 				ItemStack itemStack = filteredInventory.get(i);
-				if (itemStack != null)
+				if (itemStack != null && !itemStack.isEmpty())
 				{
 					context.drawItem(itemStack, x, y);
 
@@ -940,6 +986,9 @@ public class ArchitectScreen extends Screen
 					context.getMatrices().translate(0, 0, 200);
 					context.drawText(this.textRenderer, countString, x + ITEM_SIZE - this.textRenderer.getWidth(countString), y + ITEM_SIZE - this.textRenderer.fontHeight, Colors.WHITE, true);
 					context.getMatrices().pop();
+
+					if (mouseX >= x && mouseX < x + ITEM_SIZE && mouseY >= y && mouseY < y + ITEM_SIZE)
+						context.drawItemTooltip(this.textRenderer, itemStack, mouseX, mouseY);
 				}
 				x += ITEM_SIZE + 3;
 				if ((i + 1) % ITEMS_PER_ROW == 0)
@@ -958,7 +1007,8 @@ public class ArchitectScreen extends Screen
 		TextUtil.drawText(context, this.textRenderer, upgradeText1, backgroundPosX + 76, backgroundPosY + 22, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.LEFT);
 		TextUtil.drawText(context, this.textRenderer, upgradeText2, backgroundPosX + 125, backgroundPosY + 50, new Color(255, 255, 255).getRGB(), true, true, 225, TextAlign.CENTER);
 		
-		context.drawTexture(SEPARATOR_TEXTURE, (backgroundPosX + 10), (backgroundPosY + 95), 0, 0, 225, 2, 32, 2);
+		context.drawTexture(SEPARATOR_TEXTURE, (backgroundPosX + 10), (backgroundPosY + 78), 0, 0, 225, 2, 32, 2);
+		context.drawTexture(SEPARATOR_TEXTURE, (backgroundPosX + 10), (backgroundPosY + 302), 0, 0, 225, 2, 32, 2);
 
         for (TextureElement element : rectTextures)
 		{
@@ -981,6 +1031,42 @@ public class ArchitectScreen extends Screen
 			if (element.isMouseOver(mouseX, mouseY))
 				TextUtil.renderTooltip(context, this.textRenderer, element.getToolTip(), mouseX, mouseY);
 		}
+		
+		if (visibleUpgradeStructures.isEmpty())
+		{
+			TextUtil.drawText(context, this.textRenderer, Text.literal("No constructed structures available."), backgroundPosX + 125, backgroundPosY + 146, new Color(200, 200, 200).getRGB(), true, true, 225, TextAlign.CENTER);
+			return;
+		}
+		
+		int badgeX = backgroundPosX + UPGRADE_BADGE_X;
+		int badgeSize = UPGRADE_BADGE_SIZE;
+		int startY = backgroundPosY + UPGRADE_LIST_START_Y + ((UPGRADE_BUTTON_HEIGHT - badgeSize) / 2);
+		for (int i = 0; i < visibleUpgradeStructures.size(); i++)
+		{
+			Structure structure = visibleUpgradeStructures.get(i);
+			int badgeY = startY + (i * UPGRADE_ROW_SPACING);
+			int badgeColor = getTierColor(structure.getTier());
+			context.fill(badgeX, badgeY, badgeX + badgeSize, badgeY + badgeSize, 0xFF202020);
+			context.fill(badgeX + 1, badgeY + 1, badgeX + badgeSize - 1, badgeY + badgeSize - 1, badgeColor);
+
+			int repairButtonX = getRepairButtonX();
+			int repairButtonY = getRepairButtonY(i);
+			boolean repairEnabled = canRepairStructure(structure);
+			boolean repairHovered = mouseX >= repairButtonX && mouseX < repairButtonX + UPGRADE_REPAIR_BUTTON_SIZE && mouseY >= repairButtonY && mouseY < repairButtonY + UPGRADE_REPAIR_BUTTON_SIZE;
+			int textureV = !repairEnabled ? UPGRADE_REPAIR_BUTTON_SIZE * 2 : (repairHovered ? UPGRADE_REPAIR_BUTTON_SIZE : 0);
+			context.drawTexture(REPAIR_BUTTON_TEXTURE, repairButtonX, repairButtonY, 0, textureV, UPGRADE_REPAIR_BUTTON_SIZE, UPGRADE_REPAIR_BUTTON_SIZE, UPGRADE_REPAIR_BUTTON_TEXTURE_SIZE, UPGRADE_REPAIR_BUTTON_TEXTURE_SIZE);
+			
+			boolean squareHovered = mouseX >= badgeX && mouseX < badgeX + badgeSize && mouseY >= badgeY && mouseY < badgeY + badgeSize;
+			boolean buttonHovered = i < upgradeStructureButtons.size() && upgradeStructureButtons.get(i).isMouseOver(mouseX, mouseY);
+			if (squareHovered)
+				TextUtil.renderTooltip(context, this.textRenderer, getTierTooltip(structure), mouseX, mouseY);
+			else if (buttonHovered && !canUpgradeStructure(structure))
+				TextUtil.renderTooltip(context, this.textRenderer, getUpgradeTooltip(structure), mouseX, mouseY);
+			else if (repairHovered)
+				TextUtil.renderTooltip(context, this.textRenderer, getRepairTooltip(structure), mouseX, mouseY);
+		}
+
+		renderUpgradeScrollbar(context);
 	}
 
 	private void renderCorePage(DrawContext context, int mouseX, int mouseY)
@@ -1002,7 +1088,7 @@ public class ArchitectScreen extends Screen
 		else if (bridgeButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Blueprint.BRIDGE);
 		else
-		    priceText = blueprint.getText();
+		    priceText = getBlueprintPriceText(blueprint);
 
 		for (TextureElement element : coreTextures)
 		{
@@ -1030,7 +1116,7 @@ public class ArchitectScreen extends Screen
 		else if (wallButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Blueprint.WALL);
 		else
-			priceText = blueprint.getText();
+			priceText = getBlueprintPriceText(blueprint);
 
 		for (TextureElement element : militaryTextures)
 		{
@@ -1061,7 +1147,7 @@ public class ArchitectScreen extends Screen
 		else if (mineButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Blueprint.MINE);
 		else
-			priceText = blueprint.getText();
+			priceText = getBlueprintPriceText(blueprint);
 
 		for (TextureElement element : laboringTextures)
 		{
@@ -1095,7 +1181,7 @@ public class ArchitectScreen extends Screen
 		else if (tanneryButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Blueprint.TANNERY);
 		else
-			priceText = blueprint.getText();
+			priceText = getBlueprintPriceText(blueprint);
 
 		for (TextureElement element : craftingTextures)
 		{
@@ -1129,7 +1215,7 @@ public class ArchitectScreen extends Screen
 		else if (pigPenButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Blueprint.PIGPEN);
 		else
-			priceText = blueprint.getText();
+			priceText = getBlueprintPriceText(blueprint);
 
 		for (TextureElement element : ranchingTextures)
 		{
@@ -1160,7 +1246,7 @@ public class ArchitectScreen extends Screen
 		else if (masonryButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Blueprint.MASONRY);
 		else
-			priceText = blueprint.getText();
+			priceText = getBlueprintPriceText(blueprint);
 
 		for (TextureElement element : artisanTextures)
 		{
@@ -1182,7 +1268,7 @@ public class ArchitectScreen extends Screen
 		else if (tavernButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Blueprint.TAVERN);
 		else
-			priceText = blueprint.getText();
+			priceText = getBlueprintPriceText(blueprint);
 
 		for (TextureElement element : customsTextures)
 		{
@@ -1213,7 +1299,7 @@ public class ArchitectScreen extends Screen
 		else if (fountainButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Blueprint.FOUNTAIN);
 		else
-			priceText = blueprint.getText();
+			priceText = getBlueprintPriceText(blueprint);
 
 		for (TextureElement element : miscTextures)
 		{
@@ -1239,10 +1325,25 @@ public class ArchitectScreen extends Screen
 			context.fill(scrollbarX, scrollbarY, scrollbarX + SCROLLBAR_WIDTH, scrollbarY + scrollbarHeight, new Color(145, 145, 145).getRGB());
 		}
 	}
+
+    private void renderUpgradeScrollbar(DrawContext context)
+	{
+		int totalStructures = upgradeStructures.size();
+		int visibleStructures = UPGRADE_LIST_VISIBLE_ROWS;
+		int maxScroll = Math.max(0, totalStructures - visibleStructures);
+
+		if (totalStructures > visibleStructures)
+		{
+			int scrollbarHeight = Math.max(UPGRADE_SCROLLBAR_HEIGHT * visibleStructures / totalStructures, 10);
+			int scrollbarX = backgroundPosX + UPGRADE_SCROLLBAR_X;
+			int scrollbarY = backgroundPosY + UPGRADE_LIST_START_Y + (UPGRADE_SCROLLBAR_HEIGHT - scrollbarHeight) * upgradeScrollOffset / maxScroll;
+			context.fill(scrollbarX, scrollbarY, scrollbarX + SCROLLBAR_WIDTH, scrollbarY + scrollbarHeight, new Color(145, 145, 145).getRGB());
+		}
+	}
     
     private  void drawPriceText(DrawContext context)
     {
-    	if (this.playerEmeralds < blueprint.getValue())
+    	if (this.playerEmeralds < getEffectiveBlueprintCost(blueprint))
 			TextUtil.drawText(context, textRenderer, priceText, backgroundPosX + 201, backgroundPosY + 34, new Color(235, 50, 30).getRGB(), true, true, 200, TextAlign.RIGHT);
 		else
 			TextUtil.drawText(context, textRenderer, priceText, backgroundPosX + 201, backgroundPosY + 34, new Color(255, 255, 255).getRGB(), true, true, 200, TextAlign.RIGHT);
@@ -1578,10 +1679,20 @@ public class ArchitectScreen extends Screen
     
     private Text getFormattedPriceText(Blueprint build)
     {
-        if (this.playerEmeralds >= build.getValue())
-            return build.getText().formatted(Formatting.GRAY);
+        if (this.playerEmeralds >= getEffectiveBlueprintCost(build))
+            return getBlueprintPriceText(build).formatted(Formatting.GRAY);
         else 
-            return build.getText().formatted(Formatting.RED);
+            return getBlueprintPriceText(build).formatted(Formatting.RED);
+    }
+
+    private int getEffectiveBlueprintCost(Blueprint build)
+    {
+    	return this.player != null && this.player.isCreative() ? 0 : build.getValue();
+    }
+
+    private MutableText getBlueprintPriceText(Blueprint build)
+    {
+    	return Text.literal(String.valueOf(getEffectiveBlueprintCost(build)));
     }
     
     private void resetTexturesArrays()
@@ -1597,6 +1708,102 @@ public class ArchitectScreen extends Screen
 	    artisanTextures.clear();
 	    customsTextures.clear();
 	    miscTextures.clear();
+    }
+    
+    private void refreshUpgradeStructures()
+    {
+    	upgradeStructures.clear();
+    	visibleUpgradeStructures.clear();
+    	
+    	Settlement settlement = architect != null ? architect.getSettlement() : null;
+    	if (settlement == null)
+    	{
+    		upgradeScrollOffset = 0;
+    		return;
+    	}
+    	
+    	for (Structure structure : settlement.getStructures())
+    		if (structure.isConstructed())
+    			upgradeStructures.add(structure);
+    	
+    	int maxScroll = Math.max(0, upgradeStructures.size() - UPGRADE_LIST_VISIBLE_ROWS);
+    	upgradeScrollOffset = Math.min(upgradeScrollOffset, maxScroll);
+    	
+    	int startIndex = upgradeScrollOffset;
+    	int endIndex = Math.min(startIndex + UPGRADE_LIST_VISIBLE_ROWS, upgradeStructures.size());
+    	for (int i = startIndex; i < endIndex; i++)
+    		visibleUpgradeStructures.add(upgradeStructures.get(i));
+    }
+    
+    private boolean canUpgradeStructure(Structure structure)
+    {
+    	return structure != null && structure.isConstructed() && structure.upgradeAvailable() && !structure.requiresRepair() && !structure.isUpgrading();
+    }
+    
+    private boolean canRepairStructure(Structure structure)
+    {
+    	return structure != null && structure.isConstructed() && structure.requiresRepair() && !structure.isUpgrading();
+    }
+    
+    private String getUpgradeTooltip(Structure structure)
+    {
+    	if (structure == null)
+    		return "";
+    	if (structure.isUpgrading())
+    		return "Upgrade in progress!";
+    	if (structure.requiresRepair())
+    		return "Requires repairs!";
+    	if (structure.getUpgradeManager().isBlockedByTownHallTier())
+    		return "Town Hall tier too low!";
+    	if (!structure.upgradeAvailable())
+    		return "Max tier achieved!";
+    	
+    	return getTierTooltip(structure);
+    }
+    
+    private String getTierTooltip(Structure structure)
+    {
+    	if (structure == null)
+    		return "";
+    	
+    	BlockPos pos = structure.getPosition();
+    	return "Tier " + structure.getTier() + "   [" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "]";
+    }
+    
+    private String getRepairTooltip(Structure structure)
+    {
+    	if (canRepairStructure(structure))
+    		return "Repair " + structure.getName();
+    	return structure != null && structure.isUpgrading() ? "Cannot repair while upgrading!" : "Structure is not damaged!";
+    }
+    
+    private int getTierColor(int tier)
+    {
+    	switch (tier)
+    	{
+    		case 0:
+    			return 0xFF7F7F7F;
+    		case 1:
+    			return 0xFF55AA55;
+    		case 2:
+    			return 0xFF4F7CFF;
+    		case 3:
+    			return 0xFFAA55FF;
+    		case 4:
+    			return 0xFFFFAA00;
+    		default:
+    			return 0xFFFFFFFF;
+    	}
+    }
+    
+    private int getRepairButtonX()
+    {
+    	return backgroundPosX + UPGRADE_LIST_START_X + UPGRADE_BUTTON_WIDTH + UPGRADE_REPAIR_BUTTON_GAP;
+    }
+    
+    private int getRepairButtonY(int rowIndex)
+    {
+    	return backgroundPosY + UPGRADE_LIST_START_Y + (rowIndex * UPGRADE_ROW_SPACING) + ((UPGRADE_BUTTON_HEIGHT - UPGRADE_REPAIR_BUTTON_SIZE) / 2);
     }
     
     private void saveCheckboxStates()
@@ -1619,9 +1826,25 @@ public class ArchitectScreen extends Screen
         scrollOffset = Math.min(scrollOffset, maxScroll);
     }
     
-    @Override
+	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double amount)
 	{
+		if (page == Page.UPGRADE)
+		{
+			int maxScroll = Math.max(0, upgradeStructures.size() - UPGRADE_LIST_VISIBLE_ROWS);
+			int previousOffset = upgradeScrollOffset;
+
+			if (amount > 0)
+				upgradeScrollOffset = Math.max(0, upgradeScrollOffset - 1);
+			else if (amount < 0)
+				upgradeScrollOffset = Math.min(maxScroll, upgradeScrollOffset + 1);
+			
+			if (previousOffset != upgradeScrollOffset)
+				updateButtons();
+			
+			return true;
+		}
+		
 		int totalItems = filteredInventory.size();
 		int maxScroll = Math.max(0, (int) Math.ceil((double) totalItems / ITEMS_PER_ROW) - MAX_VISIBLE_ROWS);
 
@@ -1635,6 +1858,30 @@ public class ArchitectScreen extends Screen
 	@Override
 	public boolean mouseClicked(double mouseX, double mouseY, int button)
 	{
+		if (page == Page.UPGRADE)
+		{
+			int repairButtonX = getRepairButtonX();
+			for (int i = 0; i < visibleUpgradeStructures.size(); i++)
+			{
+				Structure structure = visibleUpgradeStructures.get(i);
+				int repairButtonY = getRepairButtonY(i);
+				boolean repairClicked = mouseX >= repairButtonX && mouseX < repairButtonX + UPGRADE_REPAIR_BUTTON_SIZE
+					&& mouseY >= repairButtonY && mouseY < repairButtonY + UPGRADE_REPAIR_BUTTON_SIZE;
+				if (repairClicked)
+				{
+					if (!canRepairStructure(structure))
+						return true;
+					
+					PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
+					passedData.writeUuid(structure.getUUID());
+					passedData.writeUuid(architect.getUuid());
+					ClientPlayNetworking.send(FrontierPacketsServer.REPAIR_STRUCTURE_ID, passedData);
+					MinecraftClient.getInstance().setScreen(null);
+					return true;
+				}
+			}
+		}
+		
 		for (CheckboxElement checkbox : checkboxes)
 		{
 			if (checkbox.isMouseOver((int) mouseX, (int) mouseY))
@@ -1656,9 +1903,11 @@ public class ArchitectScreen extends Screen
 	}
 	
 	@Override
-    public void tick()
+	public void tick()
     {
         super.tick();
+        if (this.architect != null && this.architect.isAlive() && this.architect.age % 20 == 0)
+        	sendGuiFocusState(true);
         if (this.architect.isDead() || !this.architect.isAlive() || this.architect.isRemoved())
         	MinecraftClient.getInstance().setScreen(null);
     }
@@ -1667,5 +1916,23 @@ public class ArchitectScreen extends Screen
     public boolean shouldPause() 
     {
     	return false;
+    }
+    
+    @Override
+    public void removed()
+    {
+    	sendGuiFocusState(false);
+    	super.removed();
+    }
+    
+    private void sendGuiFocusState(boolean isOpen)
+    {
+    	if (this.client == null || this.client.player == null || this.architect == null)
+    		return;
+    	
+    	PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
+    	passedData.writeUuid(this.architect.getUuid());
+    	passedData.writeBoolean(isOpen);
+    	ClientPlayNetworking.send(FrontierPacketsServer.SETTLER_GUI_FOCUS_ID, passedData);
     }
 }

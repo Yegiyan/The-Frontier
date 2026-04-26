@@ -77,6 +77,7 @@ public class FrontierManager
 		ServerLifecycleEvents.SERVER_STARTED.register(server ->
 		{
 			SettlementManager.loadSettlements(server);
+			SettlementManager.synchronizeLiveSettlers(server);
 
 			for (Settlement settlement : SettlementManager.getSettlements().values())
 			{
