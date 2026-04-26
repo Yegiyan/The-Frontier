@@ -15,9 +15,11 @@ import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
 
 import net.minecraft.block.BellBlock;
+import net.minecraft.block.BarrelBlock;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.ChestBlock;
 import net.minecraft.block.DoorBlock;
 import net.minecraft.block.FenceGateBlock;
 import net.minecraft.item.BlockItem;
@@ -75,7 +77,7 @@ public class StructureRepairManager
 			}
 
 			// for certain block types, we need special property comparison
-			if (expectedState.getBlock() instanceof FenceGateBlock || expectedState.getBlock() instanceof DoorBlock || expectedState.getBlock() instanceof BellBlock || expectedState.isOf(Blocks.FURNACE))
+			if (usesRelevantPropertyComparison(expectedState))
 			{
 
 				if (!areRelevantPropertiesEqual(currentState, expectedState))
@@ -124,7 +126,7 @@ public class StructureRepairManager
 				return;
 			}
 
-			if (expectedState.getBlock() instanceof FenceGateBlock || expectedState.getBlock() instanceof DoorBlock|| expectedState.getBlock() instanceof BellBlock || expectedState.isOf(Blocks.FURNACE))
+			if (usesRelevantPropertyComparison(expectedState))
 			{
 
 				if (!areRelevantPropertiesEqual(currentState, expectedState))
@@ -141,6 +143,17 @@ public class StructureRepairManager
 		});
 
 		return missingBlocks;
+	}
+
+	private boolean usesRelevantPropertyComparison(BlockState expectedState)
+	{
+		Block expectedBlock = expectedState.getBlock();
+		return expectedBlock instanceof FenceGateBlock
+			|| expectedBlock instanceof DoorBlock
+			|| expectedBlock instanceof BellBlock
+			|| expectedBlock instanceof ChestBlock
+			|| expectedBlock instanceof BarrelBlock
+			|| expectedState.isOf(Blocks.FURNACE);
 	}
 
 	public Map<Item, Integer> getRemainingMaterialRequirements(ServerWorld world)
@@ -606,6 +619,13 @@ public class StructureRepairManager
 
 	public void setRepair(boolean requiresRepair) {
 		this.requiresRepair = requiresRepair;
+	}
+
+	public void clearRepair()
+	{
+		this.requiresRepair = false;
+		this.repairQueue.clear();
+		this.repairTicksElapsed = 0;
 	}
 
 	public Queue<Map.Entry<BlockPos, BlockState>> getRepairQueue() {
