@@ -12,6 +12,8 @@ import com.frontier.settlements.SettlementManager;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.BedBlock;
+import net.minecraft.block.enums.BedPart;
 import net.minecraft.item.Item;
 import net.minecraft.item.Items;
 import net.minecraft.server.world.ServerWorld;
@@ -405,10 +407,20 @@ public class StructureConstructionManager
 		if (isFreeBuildBlock(blockState))
 			return;
 
+		if (isBedHead(blockState))
+			return;
+
 		Item item = blockState.getBlock().asItem();
 		if (item == Items.AIR)
 			return;
 
 		requirements.merge(item, 1, Integer::sum);
+	}
+
+	private boolean isBedHead(BlockState blockState)
+	{
+		return blockState.getBlock() instanceof BedBlock
+			&& blockState.contains(BedBlock.PART)
+			&& blockState.get(BedBlock.PART) == BedPart.HEAD;
 	}
 }

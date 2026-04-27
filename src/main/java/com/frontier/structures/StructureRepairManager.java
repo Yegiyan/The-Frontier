@@ -16,12 +16,14 @@ import com.frontier.settlements.SettlementManager;
 
 import net.minecraft.block.BellBlock;
 import net.minecraft.block.BarrelBlock;
+import net.minecraft.block.BedBlock;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.ChestBlock;
 import net.minecraft.block.DoorBlock;
 import net.minecraft.block.FenceGateBlock;
+import net.minecraft.block.enums.BedPart;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -36,7 +38,7 @@ public class StructureRepairManager
 	private boolean requiresRepair;
 	private Queue<Map.Entry<BlockPos, BlockState>> repairQueue = new LinkedList<>();
 
-	private static final int BLOCK_REPAIR_TICKS = 20;
+	private static final int BLOCK_REPAIR_TICKS = 1;
 	private int repairTicksElapsed = 0;
 
 	// ignore these properties when comparing block states for repair
@@ -324,7 +326,17 @@ public class StructureRepairManager
 		if (blockState == null || blockState.isOf(Blocks.AIR))
 			return false;
 
+		if (isBedHead(blockState))
+			return false;
+
 		return !structure.getConstructionManager().isFreeBuildBlock(blockState);
+	}
+
+	private boolean isBedHead(BlockState blockState)
+	{
+		return blockState.getBlock() instanceof BedBlock
+			&& blockState.contains(BedBlock.PART)
+			&& blockState.get(BedBlock.PART) == BedPart.HEAD;
 	}
 
 	// gets all available resources from storage containers in the settlement

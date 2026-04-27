@@ -31,7 +31,7 @@ public class SelfDefenseGoal extends TrackTargetGoal
     public boolean canStart() 
     {
         this.attacker = this.settler.getAttacker();
-        if (this.attacker != null && this.attacker.isAlive() && !isSameFaction(this.attacker)) 
+        if (this.attacker != null && this.attacker.isAlive() && !isSameFaction(this.attacker))
         {
             this.lastAttackedTime = this.settler.getWorld().getTime();
             return true;

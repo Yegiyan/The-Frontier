@@ -171,4 +171,18 @@ public class StructureSerializer
 		catch (IOException e) { e.printStackTrace(); }
 		return size;
 	}
+
+	public static boolean structureExists(String typeName, int tier)
+	{
+		String path = String.format("data/frontier/structures/settlement/%s_%d.nbt", typeName, tier);
+		try (InputStream inputStream = StructureSerializer.class.getClassLoader().getResourceAsStream(path))
+		{
+			return inputStream != null;
+		}
+		catch (IOException e)
+		{
+			e.printStackTrace();
+			return false;
+		}
+	}
 }

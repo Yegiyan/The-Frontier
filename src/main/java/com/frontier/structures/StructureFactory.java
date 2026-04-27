@@ -36,6 +36,10 @@ public class StructureFactory
 					registerStructureType(typeName, Warehouse.class);
 					break;
 				case HOUSE:
+				case HOUSE_TINY:
+				case HOUSE_SMALL:
+				case HOUSE_MEDIUM:
+				case HOUSE_LARGE:
 					registerStructureType(typeName, House.class);
 					break;
 				default:

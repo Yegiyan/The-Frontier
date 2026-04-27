@@ -7,6 +7,10 @@ public enum StructureType
 	TOWNHALL(StructureCategory.CORE),
 	WAREHOUSE(StructureCategory.CORE),
 	HOUSE(StructureCategory.CORE),
+	HOUSE_TINY(StructureCategory.CORE),
+	HOUSE_SMALL(StructureCategory.CORE),
+	HOUSE_MEDIUM(StructureCategory.CORE),
+	HOUSE_LARGE(StructureCategory.CORE),
 	
 	ROAD(StructureCategory.FOUNDATION),
 	BRIDGE(StructureCategory.FOUNDATION),

@@ -178,8 +178,20 @@ public class FrontierPacketsServer
 	                    	item = new ItemStack(FrontierItems.BLUEPRINT_WAREHOUSE);
 	                    	FrontierUtil.addItemToPlayerInventory(player.getInventory(), item);
 	                        break;
-	                    case HOUSE:
-	                    	item = new ItemStack(FrontierItems.BLUEPRINT_HOUSE);
+	                    case HOUSE_TINY:
+	                    	item = new ItemStack(FrontierItems.BLUEPRINT_HOUSE_TINY);
+	                    	FrontierUtil.addItemToPlayerInventory(player.getInventory(), item);
+	                        break;
+	                    case HOUSE_SMALL:
+	                    	item = new ItemStack(FrontierItems.BLUEPRINT_HOUSE_SMALL);
+	                    	FrontierUtil.addItemToPlayerInventory(player.getInventory(), item);
+	                        break;
+	                    case HOUSE_MEDIUM:
+	                    	item = new ItemStack(FrontierItems.BLUEPRINT_HOUSE_MEDIUM);
+	                    	FrontierUtil.addItemToPlayerInventory(player.getInventory(), item);
+	                        break;
+	                    case HOUSE_LARGE:
+	                    	item = new ItemStack(FrontierItems.BLUEPRINT_HOUSE_LARGE);
 	                    	FrontierUtil.addItemToPlayerInventory(player.getInventory(), item);
 	                        break;
 	                    default:
@@ -463,6 +475,10 @@ public class FrontierPacketsServer
 		                        structure = new Warehouse(blueprintName, faction, placementPos, facing);
 		                        break;
 		                    case "HOUSE":
+		                    case "HOUSE_TINY":
+		                    case "HOUSE_SMALL":
+		                    case "HOUSE_MEDIUM":
+		                    case "HOUSE_LARGE":
 		                        structure = new House(blueprintName, faction, placementPos, facing);
 		                        break;
 		                    default:

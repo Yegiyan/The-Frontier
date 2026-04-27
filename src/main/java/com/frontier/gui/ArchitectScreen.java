@@ -194,7 +194,7 @@ public class ArchitectScreen extends Screen
     private ButtonWidget architectButton, blueprintPageButton, resourcesPageButton, upgradePageButton;
     private ButtonWidget coreButton, militiaButton, laboringButton, craftingButton, ranchingButton, artisanButton, customsButton, miscButton;
     private ButtonWidget barracksButton, watchTowerButton, bountyHallButton;
-    private ButtonWidget townhallButton, warehouseButton, houseButton, roadButton, bridgeButton, wallButton;
+    private ButtonWidget townhallButton, warehouseButton, houseTinyButton, houseSmallButton, houseMediumButton, houseLargeButton, roadButton, bridgeButton, wallButton;
     private ButtonWidget farmButton, fisheryButton, lodgeButton, groveButton, mineButton;
     private ButtonWidget alchemyLabButton, arcanumButton, blacksmithButton, cartographyButton, fletcheryButton, tanneryButton;
     private ButtonWidget apiaryButton, cowBarnButton, chickenCoopButton, sheepPastureButton, stableButton, pigPenButton;
@@ -533,27 +533,48 @@ public class ArchitectScreen extends Screen
 			priceText = getBlueprintPriceText(Blueprint.WAREHOUSE);
 		}).dimensions(backgroundPosX + 90, backgroundPosY + 125, 65, 20).build();
 		
-		houseButton = ButtonWidget.builder(Text.literal("House"), button ->
+		houseTinyButton = ButtonWidget.builder(Text.literal("House (1)"), button ->
 		{
-			blueprint = Blueprint.HOUSE;
-			priceText = getBlueprintPriceText(Blueprint.HOUSE);
+			blueprint = Blueprint.HOUSE_TINY;
+			priceText = getBlueprintPriceText(Blueprint.HOUSE_TINY);
 		}).dimensions(backgroundPosX + 170, backgroundPosY + 125, 65, 20).build();
+		
+		houseSmallButton = ButtonWidget.builder(Text.literal("House (2)"), button ->
+		{
+			blueprint = Blueprint.HOUSE_SMALL;
+			priceText = getBlueprintPriceText(Blueprint.HOUSE_SMALL);
+		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
+		
+		houseMediumButton = ButtonWidget.builder(Text.literal("House (4)"), button ->
+		{
+			blueprint = Blueprint.HOUSE_MEDIUM;
+			priceText = getBlueprintPriceText(Blueprint.HOUSE_MEDIUM);
+		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
+		
+		houseLargeButton = ButtonWidget.builder(Text.literal("House (6)"), button ->
+		{
+			blueprint = Blueprint.HOUSE_LARGE;
+			priceText = getBlueprintPriceText(Blueprint.HOUSE_LARGE);
+		}).dimensions(backgroundPosX + 170, backgroundPosY + 155, 65, 20).build();
 		
 		roadButton = ButtonWidget.builder(Text.literal("Road"), button ->
 		{
 			blueprint = Blueprint.ROAD;
 			priceText = getBlueprintPriceText(Blueprint.ROAD);
-		}).dimensions(backgroundPosX + 10, backgroundPosY + 155, 65, 20).build();
+		}).dimensions(backgroundPosX + 10, backgroundPosY + 185, 65, 20).build();
 		
 		bridgeButton = ButtonWidget.builder(Text.literal("Bridge"), button ->
 		{
 			blueprint = Blueprint.BRIDGE;
 			priceText = getBlueprintPriceText(Blueprint.BRIDGE);
-		}).dimensions(backgroundPosX + 90, backgroundPosY + 155, 65, 20).build();
+		}).dimensions(backgroundPosX + 90, backgroundPosY + 185, 65, 20).build();
 		
 		addDrawableChild(townhallButton);
 		addDrawableChild(warehouseButton);
-		addDrawableChild(houseButton);
+		addDrawableChild(houseTinyButton);
+		addDrawableChild(houseSmallButton);
+		addDrawableChild(houseMediumButton);
+		addDrawableChild(houseLargeButton);
 		addDrawableChild(roadButton);
 		addDrawableChild(bridgeButton);
 	}
@@ -1073,7 +1094,10 @@ public class ArchitectScreen extends Screen
 	{
 		townhallButton.active = (blueprint != Blueprint.TOWNHALL);
 		warehouseButton.active = (blueprint != Blueprint.WAREHOUSE);
-		houseButton.active = (blueprint != Blueprint.HOUSE);
+		houseTinyButton.active = (blueprint != Blueprint.HOUSE_TINY);
+		houseSmallButton.active = (blueprint != Blueprint.HOUSE_SMALL);
+		houseMediumButton.active = (blueprint != Blueprint.HOUSE_MEDIUM);
+		houseLargeButton.active = (blueprint != Blueprint.HOUSE_LARGE);
 		roadButton.active = (blueprint != Blueprint.ROAD);
 		bridgeButton.active = (blueprint != Blueprint.BRIDGE);
 		
@@ -1081,8 +1105,14 @@ public class ArchitectScreen extends Screen
 		    priceText = getFormattedPriceText(Blueprint.TOWNHALL);
 		else if (warehouseButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Blueprint.WAREHOUSE);
-		else if (houseButton.isMouseOver(mouseX, mouseY))
-		    priceText = getFormattedPriceText(Blueprint.HOUSE);
+		else if (houseTinyButton.isMouseOver(mouseX, mouseY))
+		    priceText = getFormattedPriceText(Blueprint.HOUSE_TINY);
+		else if (houseSmallButton.isMouseOver(mouseX, mouseY))
+		    priceText = getFormattedPriceText(Blueprint.HOUSE_SMALL);
+		else if (houseMediumButton.isMouseOver(mouseX, mouseY))
+		    priceText = getFormattedPriceText(Blueprint.HOUSE_MEDIUM);
+		else if (houseLargeButton.isMouseOver(mouseX, mouseY))
+		    priceText = getFormattedPriceText(Blueprint.HOUSE_LARGE);
 		else if (roadButton.isMouseOver(mouseX, mouseY))
 		    priceText = getFormattedPriceText(Blueprint.ROAD);
 		else if (bridgeButton.isMouseOver(mouseX, mouseY))
@@ -1363,8 +1393,17 @@ public class ArchitectScreen extends Screen
             case WAREHOUSE:
                 textureElement = new TextureElement(WAREHOUSE_TEXTURE, (backgroundPosX + posX), (backgroundPosY + posY), 16, 16, "Stores all resources for your settlement to utilize", 0.75f, 0.75f);
                 break;
-            case HOUSE:
-                textureElement = new TextureElement(HOUSE_TEXTURE, (backgroundPosX + posX), (backgroundPosY + posY), 16, 16, "The required living space for your settlers", 0.75f, 0.75f);
+            case HOUSE_TINY:
+                textureElement = new TextureElement(HOUSE_TEXTURE, (backgroundPosX + posX), (backgroundPosY + posY), 16, 16, "Living space for a single settler", 0.75f, 0.75f);
+                break;
+            case HOUSE_SMALL:
+                textureElement = new TextureElement(HOUSE_TEXTURE, (backgroundPosX + posX), (backgroundPosY + posY), 16, 16, "Living space for two settlers", 0.75f, 0.75f);
+                break;
+            case HOUSE_MEDIUM:
+                textureElement = new TextureElement(HOUSE_TEXTURE, (backgroundPosX + posX), (backgroundPosY + posY), 16, 16, "Living space for four settlers", 0.75f, 0.75f);
+                break;
+            case HOUSE_LARGE:
+                textureElement = new TextureElement(HOUSE_TEXTURE, (backgroundPosX + posX), (backgroundPosY + posY), 16, 16, "Living space for six settlers", 0.75f, 0.75f);
                 break;
             case ROAD:
                 textureElement = new TextureElement(ROAD_TEXTURE, (backgroundPosX + posX), (backgroundPosY + posY), 16, 16, "Connects you to other settlements and creates traffic", 0.75f, 0.75f);

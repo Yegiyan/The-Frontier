@@ -57,7 +57,6 @@ import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.Heightmap;
 import net.minecraft.world.LocalDifficulty;
 import net.minecraft.world.ServerWorldAccess;
 import net.minecraft.world.World;
@@ -514,6 +513,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	private BlockPos findSafeTeleportPos(BlockPos center, int horizontalRadius)
 	{
+		int verticalRadius = 4;
+
 		for (int radius = 0; radius <= horizontalRadius; radius++)
 		{
 			for (int xOffset = -radius; xOffset <= radius; xOffset++)
@@ -525,17 +526,19 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 					int x = center.getX() + xOffset;
 					int z = center.getZ() + zOffset;
-					int surfaceY = this.getWorld().getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
-					BlockPos surfacePos = new BlockPos(x, surfaceY, z);
 
-					if (isSafeStandingPos(surfacePos))
-						return surfacePos;
-
-					for (int yOffset = 1; yOffset <= 3; yOffset++)
+					for (int yOffset = 0; yOffset <= verticalRadius; yOffset++)
 					{
-						BlockPos belowSurface = surfacePos.down(yOffset);
-						if (isSafeStandingPos(belowSurface))
-							return belowSurface;
+						BlockPos abovePos = new BlockPos(x, center.getY() + yOffset, z);
+						if (isSafeStandingPos(abovePos))
+							return abovePos;
+
+						if (yOffset == 0)
+							continue;
+
+						BlockPos belowPos = new BlockPos(x, center.getY() - yOffset, z);
+						if (isSafeStandingPos(belowPos))
+							return belowPos;
 					}
 				}
 			}

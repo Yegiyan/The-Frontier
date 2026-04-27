@@ -43,7 +43,10 @@ public class BlueprintItem extends Item
 		super(settings);
 		blueprintNameMap.put("Blueprint: Town Hall", "TOWNHALL");
 		blueprintNameMap.put("Blueprint: Warehouse", "WAREHOUSE");
-		blueprintNameMap.put("Blueprint: House", "HOUSE");
+		blueprintNameMap.put("Blueprint: House Tiny", "HOUSE_TINY");
+		blueprintNameMap.put("Blueprint: House Small", "HOUSE_SMALL");
+		blueprintNameMap.put("Blueprint: House Medium", "HOUSE_MEDIUM");
+		blueprintNameMap.put("Blueprint: House Large", "HOUSE_LARGE");
 	}
 
 	public static void register()
@@ -169,14 +172,21 @@ public class BlueprintItem extends Item
 					return ActionResult.FAIL;
 				}
 
-				// set active blueprint when placing
-				blueprintState.setActiveBlueprint(blueprintItem);
-
 				BlockPos blockPos = context.getBlockPos();
 				Direction facing = player.getHorizontalFacing().getOpposite();
 				blueprintState.setFacing(facing);
 
-				applyCenteredPlacement(itemStackInHand.getName().getString(), blockPos, facing, blueprintState);
+				String structureName = getStructureName(itemStackInHand.getName().getString());
+				if (structureName == null || !StructureSerializer.structureExists(structureName, 0))
+				{
+					if (!context.getWorld().isClient && player instanceof ServerPlayerEntity serverPlayer)
+						Frontier.sendMessage(serverPlayer, "That blueprint does not have a structure file yet!", Formatting.RED);
+					return ActionResult.FAIL;
+				}
+
+				// set active blueprint when placing
+				blueprintState.setActiveBlueprint(blueprintItem);
+				applyCenteredPlacement(structureName, blockPos, facing, blueprintState);
 
 				blueprintState.setInspecting(false);
 				blueprintState.setPlacing(true);
@@ -187,9 +197,8 @@ public class BlueprintItem extends Item
 		return ActionResult.FAIL;
 	}
 
-	private void applyCenteredPlacement(String itemName, BlockPos centerPos, Direction facing, BlueprintState blueprintState)
+	private void applyCenteredPlacement(String structureName, BlockPos centerPos, Direction facing, BlueprintState blueprintState)
 	{
-		String structureName = getStructureName(itemName);
 		if (structureName == null)
 		{
 			Frontier.LOGGER.error("No structure size found for blueprint!");
@@ -220,8 +229,14 @@ public class BlueprintItem extends Item
 				return "townhall";
 			case "Blueprint: Warehouse":
 				return "warehouse";
-			case "Blueprint: House":
-				return "house";
+			case "Blueprint: House Tiny":
+				return "house_tiny";
+			case "Blueprint: House Small":
+				return "house_small";
+			case "Blueprint: House Medium":
+				return "house_medium";
+			case "Blueprint: House Large":
+				return "house_large";
 			default:
 				return null;
 		}

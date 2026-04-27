@@ -21,6 +21,8 @@ import com.frontier.structures.StructureType;
 
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.BedBlock;
+import net.minecraft.block.enums.BedPart;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ItemEntity;
@@ -343,6 +345,9 @@ public class ArchitectEntity extends SettlerEntity
 		if (assignedStructure != null && isRepairAssignment(assignedStructure) && assignedStructure.getConstructionManager().isFreeBuildBlock(blockState))
 			return true;
 
+		if (isBedHead(blockState))
+			return true;
+
 		Item requiredItem = blockState.getBlock().asItem();
 		if (requiredItem == Items.AIR)
 			return true;
@@ -363,6 +368,14 @@ public class ArchitectEntity extends SettlerEntity
 		}
 
 		return false;
+	}
+
+	private boolean isBedHead(BlockState blockState)
+	{
+		return blockState != null
+			&& blockState.getBlock() instanceof BedBlock
+			&& blockState.contains(BedBlock.PART)
+			&& blockState.get(BedBlock.PART) == BedPart.HEAD;
 	}
 
 	public Structure findNearestStorageWithMissingMaterials(ServerWorld world, Structure buildTarget)
