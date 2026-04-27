@@ -2,11 +2,13 @@ package com.frontier.goals;
 
 import java.util.EnumSet;
 
+import com.frontier.PlayerData;
 import com.frontier.entities.settler.SettlerEntity;
 
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.entity.ai.goal.TrackTargetGoal;
+import net.minecraft.entity.player.PlayerEntity;
 
 public class SelfDefenseGoal extends TrackTargetGoal 
 {
@@ -29,7 +31,7 @@ public class SelfDefenseGoal extends TrackTargetGoal
     public boolean canStart() 
     {
         this.attacker = this.settler.getAttacker();
-        if (this.attacker != null && this.attacker.isAlive()) 
+        if (this.attacker != null && this.attacker.isAlive() && !isSameFaction(this.attacker)) 
         {
             this.lastAttackedTime = this.settler.getWorld().getTime();
             return true;
@@ -69,5 +71,23 @@ public class SelfDefenseGoal extends TrackTargetGoal
     {
         if (this.settler.getWorld().getTime() - this.lastAttackedTime > (20 * ATTACK_TIME))
             this.settler.setTarget(null);
+    }
+
+    private boolean isSameFaction(LivingEntity entity)
+    {
+        String settlerFaction = this.settler.getSettlerFaction();
+        if (settlerFaction == null || settlerFaction.isEmpty())
+            return false;
+
+        if (entity instanceof SettlerEntity otherSettler)
+            return settlerFaction.equals(otherSettler.getSettlerFaction());
+
+        if (entity instanceof PlayerEntity player)
+        {
+            PlayerData playerData = PlayerData.players.get(player.getUuid());
+            return playerData != null && settlerFaction.equals(playerData.getFaction());
+        }
+
+        return false;
     }
 }

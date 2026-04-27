@@ -6,6 +6,8 @@ import java.util.Random;
 import java.util.UUID;
 
 import com.frontier.entities.settler.ArchitectEntity;
+import com.frontier.entities.settler.FarmerEntity;
+import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.settlements.SettlementManager;
 
 import net.minecraft.entity.EntityData;
@@ -63,39 +65,48 @@ public class HireSettler
 
 	public static void architect(ArchitectEntity architect, String firstName, String lastName, String name, String faction, String profession, String expertise, int hunger, int morale, int skill, UUID uuid, String gender, World world)
 	{
-		LocalDifficulty difficulty = world.getLocalDifficulty(architect.getBlockPos());
+		hire(architect, firstName, lastName, name, faction, profession, expertise, hunger, morale, skill, uuid, gender, world);
+	}
+
+	public static void farmer(FarmerEntity farmer, String firstName, String lastName, String name, String faction, String profession, String expertise, int hunger, int morale, int skill, UUID uuid, String gender, World world)
+	{
+		hire(farmer, firstName, lastName, name, faction, profession, expertise, hunger, morale, skill, uuid, gender, world);
+	}
+
+	private static void hire(SettlerEntity settler, String firstName, String lastName, String name, String faction, String profession, String expertise, int hunger, int morale, int skill, UUID uuid, String gender, World world)
+	{
+		LocalDifficulty difficulty = world.getLocalDifficulty(settler.getBlockPos());
 	    SpawnReason spawnReason = SpawnReason.NATURAL;
 	    EntityData entityData = null;
 	    NbtCompound entityNbt = new NbtCompound();
 	    
 	    Random rand = new Random();
 
-	    architect.setSettlerFirstName(firstName);
-	    architect.setSettlerLastName(lastName);
-	    architect.setSettlerName(name);
-	    architect.setSettlerGender(gender);
-	    architect.setSettlerProfession(profession);
-	    architect.setSettlerFaction(faction);
-	    architect.setSettlerExpertise(expertise);
-	    architect.setSettlerHunger(hunger);
-	    architect.setSettlerMorale(morale);
-	    architect.setUuid(uuid);
+	    settler.setSettlerFirstName(firstName);
+	    settler.setSettlerLastName(lastName);
+	    settler.setSettlerName(name);
+	    settler.setSettlerGender(gender);
+	    settler.setSettlerProfession(profession);
+	    settler.setSettlerFaction(faction);
+	    settler.setSettlerExpertise(expertise);
+	    settler.setSettlerHunger(hunger);
+	    settler.setSettlerMorale(morale);
+	    settler.setUuid(uuid);
 	    
 	    int settlerSkill = expertise.equals(SKILL_TRANSFERS.get(profession.toUpperCase())) ? skill : 0;
-	    architect.setSettlerSkill(settlerSkill);
+	    settler.setSettlerSkill(settlerSkill);
 
-	    // choose random texture depending on gender
 	    int textureIdx;
-	    if (gender.equals("MALE")) 
-	    	textureIdx = rand.nextInt(ArchitectEntity.ARCHITECT_TEXTURES_MALE.length);
+	    if (gender.equalsIgnoreCase("Male")) 
+	    	textureIdx = rand.nextInt(settler.getTextures(true).length);
 	    else 
-	    	textureIdx = rand.nextInt(ArchitectEntity.ARCHITECT_TEXTURES_FEMALE.length);
-	    architect.setSettlerTexture(textureIdx);
+	    	textureIdx = rand.nextInt(settler.getTextures(false).length);
+	    settler.setSettlerTexture(textureIdx);
 	    
-	    architect.initialize((ServerWorldAccess) world, difficulty, spawnReason, entityData, entityNbt);
-	    SettlementManager.getSettlement(faction).addSettler(architect);
+	    settler.initialize((ServerWorldAccess) world, difficulty, spawnReason, entityData, entityNbt);
+	    SettlementManager.getSettlement(faction).addSettler(settler);
 	    SettlementManager.saveSettlements(world.getServer());
-	    ArchitectEntity.saveEntityData(architect, world);
-	    world.spawnEntity(architect);
+	    SettlerEntity.saveEntityData(settler, world);
+	    world.spawnEntity(settler);
 	}
 }

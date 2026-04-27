@@ -66,6 +66,11 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
                     return new Identifier("frontier", "textures/entity/architect/architect_male_" + index + ".png");
                 else
                     return new Identifier("frontier", "textures/entity/architect/architect_female_" + index + ".png");
+        	case "Farmer":
+        		if (gender.equals("Male"))
+                    return new Identifier("frontier", "textures/entity/farmer/farmer_male_" + index + ".png");
+                else
+                    return new Identifier("frontier", "textures/entity/farmer/farmer_female_" + index + ".png");
         } 
         return null;
     }

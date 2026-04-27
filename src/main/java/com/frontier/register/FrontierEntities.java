@@ -2,6 +2,7 @@ package com.frontier.register;
 
 import com.frontier.Frontier;
 import com.frontier.entities.settler.ArchitectEntity;
+import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.renderers.SettlerEntityRenderer;
@@ -26,6 +27,9 @@ public class FrontierEntities
 	public static final EntityType<ArchitectEntity> ARCHITECT_ENTITY = Registry.register(Registries.ENTITY_TYPE, new Identifier("settlers", "architect"),
             FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, ArchitectEntity::new).dimensions(EntityDimensions.fixed(0.6F, 1.95F)).trackRangeBlocks(128).build());
 	
+	public static final EntityType<FarmerEntity> FARMER_ENTITY = Registry.register(Registries.ENTITY_TYPE, new Identifier("settlers", "farmer"),
+            FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, FarmerEntity::new).dimensions(EntityDimensions.fixed(0.6F, 1.95F)).trackRangeBlocks(128).build());
+	
 	public static void register()
 	{
 		EntityRendererRegistry.register(NOMAD_ENTITY,(EntityRendererFactory.Context context) -> new SettlerEntityRenderer(context));
@@ -33,6 +37,9 @@ public class FrontierEntities
 		
 		EntityRendererRegistry.register(ARCHITECT_ENTITY,(EntityRendererFactory.Context context) -> new SettlerEntityRenderer(context));
 		FabricDefaultAttributeRegistry.register(ARCHITECT_ENTITY, SettlerEntity.createMobAttributes().add(EntityAttributes.GENERIC_MAX_HEALTH, 20).add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 1));
+
+		EntityRendererRegistry.register(FARMER_ENTITY,(EntityRendererFactory.Context context) -> new SettlerEntityRenderer(context));
+		FabricDefaultAttributeRegistry.register(FARMER_ENTITY, SettlerEntity.createMobAttributes().add(EntityAttributes.GENERIC_MAX_HEALTH, 20).add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 1));
 	}
 	
 	public static EntityType<? extends SettlerEntity> getEntityType(String profession)
@@ -41,6 +48,8 @@ public class FrontierEntities
         {
             case "Architect":
                 return ARCHITECT_ENTITY;
+            case "Farmer":
+            	return FARMER_ENTITY;
             case "Nomad":
             	return NOMAD_ENTITY;
             default:

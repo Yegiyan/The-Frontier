@@ -2,8 +2,6 @@ package com.frontier.items;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
-
 import org.lwjgl.glfw.GLFW;
 
 import com.frontier.Frontier;
@@ -14,7 +12,9 @@ import com.frontier.gui.BlueprintScreen;
 import com.frontier.renderers.ForcefieldRenderer;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
+import com.frontier.structures.BlockStateHelper;
 import com.frontier.structures.Structure;
+import com.frontier.structures.StructureSerializer;
 import com.frontier.structures.StructureType;
 
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
@@ -25,17 +25,13 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemUsageContext;
 import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.structure.StructureTemplate;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3i;
 import net.minecraft.world.World;
 
 public class BlueprintItem extends Item
@@ -81,7 +77,7 @@ public class BlueprintItem extends Item
 
 					if (blueprintState.isPlacing())
 					{
-						BlockPos placementPos = blueprintState.getPlacementPos();
+						BlockPos placementPos = blueprintState.getPreviewPos();
 						int minSizeX = blueprintState.getMinSizeX();
 						int minSizeY = blueprintState.getMinSizeY();
 						int minSizeZ = blueprintState.getMinSizeZ();
@@ -177,20 +173,10 @@ public class BlueprintItem extends Item
 				blueprintState.setActiveBlueprint(blueprintItem);
 
 				BlockPos blockPos = context.getBlockPos();
-				blueprintState.setPlacementPos(blockPos);
-
-				Direction facing = player.getHorizontalFacing();
+				Direction facing = player.getHorizontalFacing().getOpposite();
 				blueprintState.setFacing(facing);
 
-				if (!context.getWorld().isClient)
-				{
-					Vec3i structureSize = getBlueprintNbt(context.getWorld(), this.getName().getString(), blockPos);
-					System.out.println("Structure size: " + structureSize);
-					blueprintState.setMinSizeX(structureSize.getX());
-					blueprintState.setMinSizeY(structureSize.getY());
-					blueprintState.setMinSizeZ(structureSize.getZ());
-					adjustPositionForFacing(facing, blockPos, blueprintState);
-				}
+				applyCenteredPlacement(itemStackInHand.getName().getString(), blockPos, facing, blueprintState);
 
 				blueprintState.setInspecting(false);
 				blueprintState.setPlacing(true);
@@ -201,99 +187,96 @@ public class BlueprintItem extends Item
 		return ActionResult.FAIL;
 	}
 
-	private void adjustPositionForFacing(Direction facing, BlockPos blockPos, BlueprintState blueprintState)
+	private void applyCenteredPlacement(String itemName, BlockPos centerPos, Direction facing, BlueprintState blueprintState)
 	{
-		int minSizeX = blueprintState.getMinSizeX();
-		int minSizeZ = blueprintState.getMinSizeZ();
-		int placementPosX = blueprintState.getPlacementPos().getX();
-		int placementPosY = blueprintState.getPlacementPos().getY();
-		int placementPosZ = blueprintState.getPlacementPos().getZ();
-
-		switch (facing)
+		String structureName = getStructureName(itemName);
+		if (structureName == null)
 		{
-			case EAST:
-				adjustPosition(blockPos, blueprintState, 1, -blueprintState.getMinSizeZ() / 2 - 1);
-				break;
-			case WEST:
-				if (blueprintState.getMinSizeZ() % 2 == 0)
-					adjustPosition(blockPos, blueprintState, -minSizeX + 3, -minSizeZ / 2 - 1);
-				else
-					adjustPosition(blockPos, blueprintState, -minSizeX + 2, -minSizeZ / 2 - 1);
-				break;
-			case NORTH:
-				blueprintState.setPlacementPos(new BlockPos(placementPosX - minSizeX / 2, placementPosY, placementPosZ - minSizeZ));
-				break;
-			case SOUTH:
-				blueprintState.setPlacementPos(new BlockPos(placementPosX - minSizeX / 2, placementPosY, placementPosZ + 1));
-				break;
-			default:
-				break;
+			Frontier.LOGGER.error("No structure size found for blueprint!");
+			blueprintState.setPlacementPos(centerPos);
+			blueprintState.setPreviewPos(centerPos);
+			return;
 		}
+
+		int[] structureSize = StructureSerializer.getStructureSize(structureName, 0);
+		int centerX = structureSize[0] / 2;
+		int centerZ = structureSize[2] / 2;
+		BlockPos centerOffset = BlockStateHelper.rotateAroundCenter(new BlockPos(centerX, 0, centerZ), facing, centerX, centerZ);
+		BlockPos origin = centerPos.subtract(centerOffset);
+		RotatedFootprint footprint = getRotatedFootprint(structureSize[0], structureSize[2], facing);
+
+		blueprintState.setPlacementPos(origin);
+		blueprintState.setPreviewPos(origin.add(footprint.minX, 0, footprint.minZ));
+		blueprintState.setMinSizeX(footprint.sizeX());
+		blueprintState.setMinSizeY(structureSize[1]);
+		blueprintState.setMinSizeZ(footprint.sizeZ());
 	}
 
-	private void adjustPosition(BlockPos blockPos, BlueprintState blueprintState, int xAdjustment, int zAdjustment)
+	private static String getStructureName(String itemName)
 	{
-		int placementPosX = blueprintState.getPlacementPos().getX();
-		int placementPosY = blueprintState.getPlacementPos().getY();
-		int placementPosZ = blueprintState.getPlacementPos().getZ();
-
-		blueprintState.setPlacementPos(rotatePosition90Degrees(blueprintState.getPlacementPos(), blockPos));
-		swapSizes(blueprintState);
-		blueprintState.setPlacementPos(new BlockPos(placementPosX + xAdjustment, placementPosY, placementPosZ + zAdjustment));
-	}
-
-	private static BlockPos rotatePosition90Degrees(BlockPos pos, BlockPos pivot)
-	{
-		int x = pos.getX() - pivot.getX();
-		int z = pos.getZ() - pivot.getZ();
-		int newX = -z;
-		int newZ = x;
-		return new BlockPos(newX + pivot.getX(), pos.getY(), newZ + pivot.getZ());
-	}
-
-	private void swapSizes(BlueprintState blueprintState)
-	{
-		int minSizeX = blueprintState.getMinSizeX();
-		int minSizeZ = blueprintState.getMinSizeZ();
-
-		int temp = minSizeX;
-		blueprintState.setMinSizeX(minSizeZ);
-		blueprintState.setMinSizeZ(temp);
-	}
-
-	private Vec3i getBlueprintNbt(World world, String itemName, BlockPos blockPos)
-	{
-		String nbtPath = null;
-
 		switch (itemName)
 		{
 			case "Blueprint: Town Hall":
-				nbtPath = "frontier:settlement/townhall_0";
-				break;
+				return "townhall";
 			case "Blueprint: Warehouse":
-				nbtPath = "frontier:settlement/warehouse_0";
-				break;
+				return "warehouse";
 			case "Blueprint: House":
-				nbtPath = "frontier:settlement/house_0";
-				break;
+				return "house";
 			default:
-				Frontier.LOGGER.error("No structure size found for blueprint!");
-				break;
+				return null;
 		}
-
-		return (nbtPath != null) ? getStructureSize(world, nbtPath) : BlockPos.ORIGIN;
 	}
 
-	private static Vec3i getStructureSize(World world, String nbtPath)
+	private static RotatedFootprint getRotatedFootprint(int sizeX, int sizeZ, Direction facing)
 	{
-		Identifier structureId = new Identifier(nbtPath);
-		Optional<StructureTemplate> structureTemplateOptional = ((ServerWorld) world).getStructureTemplateManager().getTemplate(structureId);
+		int centerX = sizeX / 2;
+		int centerZ = sizeZ / 2;
+		int minX = Integer.MAX_VALUE;
+		int minZ = Integer.MAX_VALUE;
+		int maxX = Integer.MIN_VALUE;
+		int maxZ = Integer.MIN_VALUE;
 
-		return structureTemplateOptional.map(StructureTemplate::getSize).orElseGet(() ->
+		int[] xValues = { 0, sizeX - 1 };
+		int[] zValues = { 0, sizeZ - 1 };
+		for (int x : xValues)
 		{
-			System.out.println("Failed to load structure: " + nbtPath);
-			return BlockPos.ORIGIN;
-		});
+			for (int z : zValues)
+			{
+				BlockPos rotatedPos = BlockStateHelper.rotateAroundCenter(new BlockPos(x, 0, z), facing, centerX, centerZ);
+				minX = Math.min(minX, rotatedPos.getX());
+				minZ = Math.min(minZ, rotatedPos.getZ());
+				maxX = Math.max(maxX, rotatedPos.getX());
+				maxZ = Math.max(maxZ, rotatedPos.getZ());
+			}
+		}
+
+		return new RotatedFootprint(minX, minZ, maxX, maxZ);
+	}
+
+	private static class RotatedFootprint
+	{
+		private final int minX;
+		private final int minZ;
+		private final int maxX;
+		private final int maxZ;
+
+		private RotatedFootprint(int minX, int minZ, int maxX, int maxZ)
+		{
+			this.minX = minX;
+			this.minZ = minZ;
+			this.maxX = maxX;
+			this.maxZ = maxZ;
+		}
+
+		private int sizeX()
+		{
+			return maxX - minX + 1;
+		}
+
+		private int sizeZ()
+		{
+			return maxZ - minZ + 1;
+		}
 	}
 	
 	public boolean hasTownHall(String settlementName)

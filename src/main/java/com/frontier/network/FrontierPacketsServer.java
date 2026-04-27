@@ -7,6 +7,7 @@ import java.util.UUID;
 import com.frontier.Frontier;
 import com.frontier.PlayerData;
 import com.frontier.entities.settler.ArchitectEntity;
+import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.HireSettler;
@@ -416,6 +417,12 @@ public class FrontierPacketsServer
 		                        ArchitectEntity architect = FrontierEntities.ARCHITECT_ENTITY.create(world);
 		                        architect.refreshPositionAndAngles(settlerPos, 0, 0);
 		                        HireSettler.architect(architect, settlerFirstName, settlerLastName, settlerName, settlerFaction, "Architect", settlerExpertise, settlerHunger, settlerMorale, settlerSkill, settlerUUID, settlerGender, world);
+		                        break;
+		                    case "FARMER":
+		                        nomad.remove(RemovalReason.DISCARDED);
+		                        FarmerEntity farmer = FrontierEntities.FARMER_ENTITY.create(world);
+		                        farmer.refreshPositionAndAngles(settlerPos, 0, 0);
+		                        HireSettler.farmer(farmer, settlerFirstName, settlerLastName, settlerName, settlerFaction, "Farmer", settlerExpertise, settlerHunger, settlerMorale, settlerSkill, settlerUUID, settlerGender, world);
 		                        break;
 		                    default:
 		                    	Frontier.LOGGER.error("FrontierPacketsServer() - No settler profession found!");

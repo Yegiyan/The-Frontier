@@ -7,6 +7,7 @@ import net.minecraft.util.math.Direction;
 public class BlueprintState
 {
 	private BlockPos placementPos = BlockPos.ORIGIN;
+	private BlockPos previewPos = BlockPos.ORIGIN;
 	private int minSizeX = 0, minSizeY = 0, minSizeZ = 0;
 	private boolean isPlacing = false, isInspecting = false;
 	private Item activeBlueprint;
@@ -16,6 +17,7 @@ public class BlueprintState
 	public void reset()
 	{
 	    this.setPlacementPos(BlockPos.ORIGIN);
+	    this.setPreviewPos(BlockPos.ORIGIN);
 	    this.setMinSizeX(0);
 	    this.setMinSizeY(0);
 	    this.setMinSizeZ(0);
@@ -32,6 +34,14 @@ public class BlueprintState
 
 	public void setPlacementPos(BlockPos placementPos) {
 		this.placementPos = placementPos;
+	}
+
+	public BlockPos getPreviewPos() {
+		return previewPos;
+	}
+
+	public void setPreviewPos(BlockPos previewPos) {
+		this.previewPos = previewPos;
 	}
 
 	public boolean isPlacing() {
