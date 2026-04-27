@@ -10,8 +10,7 @@ import net.minecraft.server.world.ServerWorld;
 
 public class StructureManager
 {
-	private static final int SECONDS = 1; // update interval in seconds
-	private int tickCounter = 0;
+	private static final int REPAIR_CHECK_INTERVAL_TICKS = 20 * 5;
 
 	public void register()
 	{
@@ -21,15 +20,10 @@ public class StructureManager
 
 	private void onServerTick(MinecraftServer server)
 	{
-		tickCounter++;
-		if (tickCounter >= 1 * SECONDS)
-		{
-			tickCounter = 0;
-			updateActivities(server);
-		}
+		updateActivities(server, server.getTicks() % REPAIR_CHECK_INTERVAL_TICKS == 0);
 	}
 
-	private void updateActivities(MinecraftServer server)
+	private void updateActivities(MinecraftServer server, boolean shouldCheckRepairState)
 	{
 		ServerWorld world = server.getOverworld();
 		int totalSettlements = SettlementManager.getSettlements().size();
@@ -41,16 +35,33 @@ public class StructureManager
 			// auto flag damaged structures for repair
 			for (Structure structure : settlement.getStructures())
 			{
-				if (structure.isConstructed() && structure.isDamaged(world) && !structure.isUpgrading() && !structure.isConstructing() && !structure.requiresRepair())
-				{
-					Frontier.LOGGER.info("Structure " + structure.getName() + " is damaged, flagging for repair");
-					structure.getRepairManager().setRepair(true);
-				}
+				if (shouldCheckRepairState)
+					updateRepairState(server, world, structure);
 			}
 			
 			// update all structures
 			for (Structure structure : settlement.getStructures())
 				structure.update(world);
+		}
+	}
+
+	private void updateRepairState(MinecraftServer server, ServerWorld world, Structure structure)
+	{
+		if (!structure.isConstructed() || structure.isUpgrading() || structure.isConstructing())
+			return;
+
+		boolean isDamaged = structure.isDamaged(world);
+		if (isDamaged && !structure.requiresRepair())
+		{
+			Frontier.LOGGER.info("Structure " + structure.getName() + " is damaged, flagging for repair");
+			structure.getRepairManager().setRepair(true);
+			SettlementManager.saveSettlements(server);
+		}
+		else if (!isDamaged && structure.requiresRepair())
+		{
+			Frontier.LOGGER.info("Structure " + structure.getName() + " has been repaired, clearing repair flag");
+			structure.getRepairManager().clearRepair();
+			SettlementManager.saveSettlements(server);
 		}
 	}
 }

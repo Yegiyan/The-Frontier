@@ -15,6 +15,7 @@ import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextUtil.TextAlign;
 import com.frontier.gui.util.TextureElement;
 import com.frontier.regions.RegionManager;
+import com.frontier.register.FrontierKeyBindings;
 import com.frontier.settlements.SettlementManager;
 import com.mojang.authlib.minecraft.MinecraftProfileTexture;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -608,6 +609,18 @@ public class PlayerCardScreen extends Screen
 		else if (amount < 0)
 			scrollOffset = Math.min(maxScroll, scrollOffset + 1);
 		return super.mouseScrolled(mouseX, mouseY, amount);
+	}
+    
+    @Override
+	public boolean keyPressed(int keyCode, int scanCode, int modifiers)
+	{
+		if (FrontierKeyBindings.keyCharacterSheet.matchesKey(keyCode, scanCode))
+		{
+			this.close();
+			return true;
+		}
+
+		return super.keyPressed(keyCode, scanCode, modifiers);
 	}
     
     @Override
