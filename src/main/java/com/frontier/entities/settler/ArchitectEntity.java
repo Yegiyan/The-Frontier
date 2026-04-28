@@ -236,6 +236,10 @@ public class ArchitectEntity extends SettlerEntity
     }
 	
 	public ArchitectState getState() {
+		int stateIndex = this.dataTracker.get(ARCHITECT_STATE);
+		if (stateIndex >= 0 && stateIndex < ArchitectState.values().length)
+			this.currentState = ArchitectState.values()[stateIndex];
+
 	    return this.currentState;
 	}
 

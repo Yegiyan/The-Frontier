@@ -23,10 +23,7 @@ public class Frontier implements ModInitializer
 	// ability to choose structure style with architect
 	// implement custom structure activation with blueprints/item frames
 
-	// add commands for settlers
-	// architect can repair any damaged structures if idle or discard dirt blocks
-	// guard can follow player or protect a certain spot
-	// etc...
+	// showcase required materials to player
 	
 	public static String MOD_ID = "frontier";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
