@@ -27,7 +27,8 @@ public class House extends Structure
     @Override
     protected void onConstruction(ServerWorld world)
     {
-    	this.setName(getDisplayName());
+    	if (isBlueprintTypeName(this.getName()))
+    		this.setName(getDisplayName());
     	setActive(true);
     	SettlementManager.saveSettlements(world.getServer());
     	Frontier.LOGGER.info("Constructed " + this.getName() + " at (" + position + ")");
@@ -45,6 +46,18 @@ public class House extends Structure
     		case "HOUSE_LARGE" -> StructureType.HOUSE_LARGE;
     		case "HOUSE", "HOUSE_TINY" -> StructureType.HOUSE_TINY;
     		default -> StructureType.HOUSE_TINY;
+    	};
+    }
+
+    private boolean isBlueprintTypeName(String name)
+    {
+    	if (name == null)
+    		return false;
+
+    	return switch (name.toUpperCase())
+    	{
+    		case "HOUSE", "HOUSE_TINY", "HOUSE_SMALL", "HOUSE_MEDIUM", "HOUSE_LARGE" -> true;
+    		default -> false;
     	};
     }
 

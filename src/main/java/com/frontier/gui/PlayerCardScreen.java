@@ -16,6 +16,7 @@ import com.frontier.gui.util.TextUtil.TextAlign;
 import com.frontier.gui.util.TextureElement;
 import com.frontier.regions.RegionManager;
 import com.frontier.register.FrontierKeyBindings;
+import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
 import com.mojang.authlib.minecraft.MinecraftProfileTexture;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -148,6 +149,7 @@ public class PlayerCardScreen extends Screen
     private Page page;
     
     public enum Tab { RELATIONS, RESOURCES, STATISTICS }
+    private static Tab lastFactionTab = Tab.RELATIONS;
     private Tab tab;
     
     private List<TextureElement> textures = new ArrayList<>();
@@ -167,6 +169,7 @@ public class PlayerCardScreen extends Screen
 	
 	private Text resourcesText1;
     private Text resourcesText2;
+	private Text statisticsText;
 	
 	private ButtonWidget playerButton;
 	private ButtonWidget bountyButton;
@@ -197,7 +200,7 @@ public class PlayerCardScreen extends Screen
 		playerData = PlayerData.players.get(player.getUuid());
 		this.structureInventory = structureInventory;
 		page = Page.PLAYER;
-		tab = Tab.RELATIONS;
+		tab = lastFactionTab;
 	}
 
 	@Override
@@ -295,7 +298,7 @@ public class PlayerCardScreen extends Screen
 		if (sideButtonStates == null)
 	    {
 			sideButtonStates = new boolean[sideButtons.size()];
-	    	sideButtonStates[0] = true;
+	    	saveCurrentTabToSideButtonStates();
 	    }
 		
 		//initializeRelationsButtons();
@@ -308,6 +311,7 @@ public class PlayerCardScreen extends Screen
 	{
 		resourcesText1 = Text.literal("AVAILABLE RESOURCES").formatted(Formatting.BOLD);
 	    resourcesText2 = Text.literal("(Town Hall / Warehouse / Barracks)");
+	    statisticsText = Text.literal("FACTION STATISTICS").formatted(Formatting.BOLD);
 	    
 		float scale = 0.75f;
 		checkboxes.clear();
@@ -415,6 +419,7 @@ public class PlayerCardScreen extends Screen
 				renderResourcesPage(context, mouseX, mouseY);
 				break;
 			case STATISTICS:
+				renderStatisticsPage(context);
 				break;
 			default:
 				break;
@@ -488,6 +493,41 @@ public class PlayerCardScreen extends Screen
 	private void renderBountiesPage(DrawContext context, int mouseX, int mouseY)
 	{
 		bountyButton.active = false;
+	}
+
+	private void renderStatisticsPage(DrawContext context)
+	{
+		Settlement settlement = SettlementManager.getSettlement(playerData.getFaction());
+		TextUtil.drawText(context, textRenderer, statisticsText, backgroundPosX + 67, backgroundPosY + 20, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.LEFT);
+		context.drawTexture(SEPARATOR_TEXTURE, (backgroundPosX + 10), (backgroundPosY + 44), 0, 0, 225, 2, 32, 2);
+
+		if (settlement == null)
+		{
+			TextUtil.drawText(context, textRenderer, Text.literal("No faction statistics available."), backgroundPosX + 26, backgroundPosY + 60, new Color(255, 255, 255).getRGB(), true, true, 200, TextAlign.LEFT);
+			return;
+		}
+
+		Map<String, Integer> statistics = settlement.getStatistics() == null ? Map.of() : settlement.getStatistics();
+		int leftX = backgroundPosX + 25;
+		int rightX = backgroundPosX + 138;
+		int topY = backgroundPosY + 58;
+
+		drawStatisticColumn(context, "Population", new String[] { "Players", "Settlers", "Visitors", "Merchants" }, statistics, leftX, topY);
+		drawStatisticColumn(context, "Infrastructure", new String[] { "Structures", "Housing", "Roads", "Graves" }, statistics, rightX, topY);
+		drawStatisticColumn(context, "Economy", new String[] { "Trades", "Patrons", "Festivals", "Influence" }, statistics, leftX, topY + 80);
+		drawStatisticColumn(context, "Security", new String[] { "Militia", "Towers", "Bounties", "Bandits" }, statistics, rightX, topY + 80);
+	}
+
+	private void drawStatisticColumn(DrawContext context, String title, String[] keys, Map<String, Integer> statistics, int x, int y)
+	{
+		TextUtil.drawText(context, textRenderer, Text.literal(title).formatted(Formatting.BOLD), x, y, new Color(255, 255, 255).getRGB(), true, true, 95, TextAlign.LEFT);
+
+		for (int i = 0; i < keys.length; i++)
+		{
+			String key = keys[i];
+			int rowY = y + 14 + i * 11;
+			TextUtil.drawText(context, textRenderer, Text.literal(key + ": " + statistics.getOrDefault(key, 0)), x, rowY, new Color(255, 255, 255).getRGB(), true, true, 95, TextAlign.LEFT);
+		}
 	}
 	
 	private void renderScrollbar(DrawContext context)
@@ -577,6 +617,12 @@ public class PlayerCardScreen extends Screen
             for (int i = 0; i < sideButtons.size(); i++)
             	sideButtons.get(i).setFocused(sideButtonStates[i]);
     }
+
+	private void saveCurrentTabToSideButtonStates()
+	{
+		for (int i = 0; i < sideButtons.size(); i++)
+			sideButtonStates[i] = sideButtons.get(i).getTab() == tab;
+	}
     
     private void saveCheckboxStates()
     {
@@ -635,6 +681,7 @@ public class PlayerCardScreen extends Screen
 
 				sideButton.setFocused(true);
 				tab = sideButton.getTab();
+				lastFactionTab = tab;
 				
 				saveSideButtonStates();
 				return true;

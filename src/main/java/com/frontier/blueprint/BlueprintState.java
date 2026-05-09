@@ -12,6 +12,7 @@ public class BlueprintState
 	private boolean isPlacing = false, isInspecting = false;
 	private Item activeBlueprint;
 	private String name = "NULL";
+	private String structureName = "";
 	private Direction facing = Direction.NORTH;
 
 	public void reset()
@@ -25,6 +26,7 @@ public class BlueprintState
 	    this.setInspecting(false);
 	    this.activeBlueprint = null;
 	    this.setName("NULL");
+	    this.setStructureName("");
 	    this.setFacing(Direction.NORTH);
 	}
 	
@@ -98,6 +100,14 @@ public class BlueprintState
 
 	public void setName(String name) {
 		this.name = name;
+	}
+
+	public String getStructureName() {
+		return structureName;
+	}
+
+	public void setStructureName(String structureName) {
+		this.structureName = structureName;
 	}
 	
 	public Direction getFacing() {

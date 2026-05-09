@@ -524,6 +524,7 @@ public class FrontierPacketsServer
 		{
 		    String faction = buf.readString(32767);
 		    String blueprintName = buf.readString(32767);
+		    String structureName = buf.readString(16);
 		    BlockPos placementPos = buf.readBlockPos();
 		    Direction facing = buf.readEnumConstant(Direction.class);
 		    
@@ -558,6 +559,7 @@ public class FrontierPacketsServer
 		                
 		                if (structure != null)
 		                {
+		                	structure.setName(structureName);
 		                	if (!structure.getPosition().equals(placementPos))
 		                        structure.setPosition(placementPos);
 		                	

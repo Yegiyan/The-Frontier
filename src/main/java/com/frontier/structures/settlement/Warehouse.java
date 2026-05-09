@@ -27,7 +27,8 @@ public class Warehouse extends Structure
     @Override
     protected void onConstruction(ServerWorld world)
     {
-    	this.setName("Warehouse");
+    	if ("WAREHOUSE".equals(this.getName()))
+    		this.setName("Warehouse");
     	setActive(true);
     	SettlementManager.saveSettlements(world.getServer());
     	Frontier.LOGGER.info("Constructed " + this.getName() + " at (" + position + ")");

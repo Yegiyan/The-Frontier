@@ -33,7 +33,8 @@ public class TownHall extends Structure
 	@Override
 	protected void onConstruction(ServerWorld world)
 	{
-		this.setName("Town Hall");
+		if ("TOWNHALL".equals(this.getName()))
+			this.setName("Town Hall");
 		setActive(true);
 		SettlementManager.saveSettlements(world.getServer());
 		Frontier.LOGGER.info("Constructed " + this.getName() + " at (" + position + ")");
