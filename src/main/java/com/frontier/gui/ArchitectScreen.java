@@ -1066,7 +1066,7 @@ public class ArchitectScreen extends Screen
 		{
 			Structure structure = visibleUpgradeStructures.get(i);
 			int badgeY = startY + (i * UPGRADE_ROW_SPACING);
-			int badgeColor = getTierColor(structure.getTier());
+			int badgeColor = structure.isCustom() ? 0xFFFFFFFF : getTierColor(structure.getTier());
 			context.fill(badgeX, badgeY, badgeX + badgeSize, badgeY + badgeSize, 0xFF202020);
 			context.fill(badgeX + 1, badgeY + 1, badgeX + badgeSize - 1, badgeY + badgeSize - 1, badgeColor);
 
@@ -1074,16 +1074,19 @@ public class ArchitectScreen extends Screen
 			int repairButtonY = getRepairButtonY(i);
 			boolean repairEnabled = canRepairStructure(structure);
 			boolean repairHovered = mouseX >= repairButtonX && mouseX < repairButtonX + UPGRADE_REPAIR_BUTTON_SIZE && mouseY >= repairButtonY && mouseY < repairButtonY + UPGRADE_REPAIR_BUTTON_SIZE;
-			int textureV = !repairEnabled ? UPGRADE_REPAIR_BUTTON_SIZE * 2 : (repairHovered ? UPGRADE_REPAIR_BUTTON_SIZE : 0);
-			context.drawTexture(REPAIR_BUTTON_TEXTURE, repairButtonX, repairButtonY, 0, textureV, UPGRADE_REPAIR_BUTTON_SIZE, UPGRADE_REPAIR_BUTTON_SIZE, UPGRADE_REPAIR_BUTTON_TEXTURE_SIZE, UPGRADE_REPAIR_BUTTON_TEXTURE_SIZE);
+			if (!structure.isCustom())
+			{
+				int textureV = !repairEnabled ? UPGRADE_REPAIR_BUTTON_SIZE * 2 : (repairHovered ? UPGRADE_REPAIR_BUTTON_SIZE : 0);
+				context.drawTexture(REPAIR_BUTTON_TEXTURE, repairButtonX, repairButtonY, 0, textureV, UPGRADE_REPAIR_BUTTON_SIZE, UPGRADE_REPAIR_BUTTON_SIZE, UPGRADE_REPAIR_BUTTON_TEXTURE_SIZE, UPGRADE_REPAIR_BUTTON_TEXTURE_SIZE);
+			}
 			
 			boolean squareHovered = mouseX >= badgeX && mouseX < badgeX + badgeSize && mouseY >= badgeY && mouseY < badgeY + badgeSize;
 			boolean buttonHovered = i < upgradeStructureButtons.size() && upgradeStructureButtons.get(i).isMouseOver(mouseX, mouseY);
-			if (squareHovered)
+			if (squareHovered && !structure.isCustom())
 				TextUtil.renderTooltip(context, this.textRenderer, getTierTooltip(structure), mouseX, mouseY);
 			else if (buttonHovered && !canUpgradeStructure(structure))
 				TextUtil.renderTooltip(context, this.textRenderer, getUpgradeTooltip(structure), mouseX, mouseY);
-			else if (repairHovered)
+			else if (repairHovered && !structure.isCustom())
 				TextUtil.renderTooltip(context, this.textRenderer, getRepairTooltip(structure), mouseX, mouseY);
 		}
 
@@ -1788,6 +1791,8 @@ public class ArchitectScreen extends Screen
     {
     	if (structure == null)
     		return "";
+        if (structure.isCustom())
+            return "Cannot upgrade custom structure!";
     	if (structure.isUpgrading())
     		return "Upgrade in progress!";
     	if (structure.requiresRepair())
@@ -1908,7 +1913,7 @@ public class ArchitectScreen extends Screen
 					&& mouseY >= repairButtonY && mouseY < repairButtonY + UPGRADE_REPAIR_BUTTON_SIZE;
 				if (repairClicked)
 				{
-					if (!canRepairStructure(structure))
+					if (structure.isCustom() || !canRepairStructure(structure))
 						return true;
 					
 					PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());

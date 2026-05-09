@@ -2,8 +2,11 @@ package com.frontier.structures;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BarrelBlockEntity;
@@ -110,6 +113,9 @@ public class StructureInventoryManager
 
 	public List<BlockPos> findChests(ServerWorld world)
 	{
+		if (structure.hasCustomGeometry())
+			return findCustomBlocks(world, blockState -> blockState.isOf(Blocks.CHEST));
+
 		List<BlockPos> chestPositions = new ArrayList<>();
 		StructureSerializer.processStructure(structure, world, (blockPos, blockState) ->
 		{
@@ -121,6 +127,9 @@ public class StructureInventoryManager
 
 	public List<BlockPos> findBarrels(ServerWorld world)
 	{
+		if (structure.hasCustomGeometry())
+			return findCustomBlocks(world, blockState -> blockState.isOf(Blocks.BARREL));
+
 		List<BlockPos> barrelPositions = new ArrayList<>();
 		StructureSerializer.processStructure(structure, world, (blockPos, blockState) ->
 		{
@@ -132,6 +141,9 @@ public class StructureInventoryManager
 
 	public List<BlockPos> findFurnaces(ServerWorld world)
 	{
+		if (structure.hasCustomGeometry())
+			return findCustomBlocks(world, blockState -> blockState.isOf(Blocks.FURNACE));
+
 		List<BlockPos> furnacePositions = new ArrayList<>();
 		StructureSerializer.processStructure(structure, world, (blockPos, blockState) ->
 		{
@@ -139,6 +151,39 @@ public class StructureInventoryManager
 				furnacePositions.add(blockPos);
 		});
 		return furnacePositions;
+	}
+
+	private List<BlockPos> findCustomBlocks(ServerWorld world, Predicate<net.minecraft.block.BlockState> predicate)
+	{
+		List<BlockPos> positions = new ArrayList<>();
+		if (!structure.isActive() || !structure.isConstructed())
+			return positions;
+
+		List<BlockPos> interiorPositions = structure.getCustomInteriorPositions();
+		List<BlockPos> ceilingPositions = structure.getCustomCeilingPositions();
+		if (interiorPositions.isEmpty() || ceilingPositions.isEmpty())
+			return positions;
+
+		Set<BlockPos> visited = new HashSet<>();
+		int columnCount = Math.min(interiorPositions.size(), ceilingPositions.size());
+		for (int i = 0; i < columnCount; i++)
+		{
+			BlockPos floorPos = interiorPositions.get(i);
+			BlockPos ceilingPos = ceilingPositions.get(i);
+			int minY = Math.min(floorPos.getY(), ceilingPos.getY());
+			int maxY = Math.max(floorPos.getY(), ceilingPos.getY());
+			for (int y = minY; y <= maxY; y++)
+			{
+				BlockPos pos = new BlockPos(floorPos.getX(), y, floorPos.getZ());
+				if (!visited.add(pos))
+					continue;
+
+				if (predicate.test(world.getBlockState(pos)))
+					positions.add(pos);
+			}
+		}
+
+		return positions;
 	}
 
 	public List<ItemStack> getStructureInventory(ServerWorld world)

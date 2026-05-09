@@ -13,6 +13,8 @@ import com.frontier.structures.settlement.TownHall;
 import com.frontier.structures.settlement.Warehouse;
 
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtLong;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
@@ -91,6 +93,7 @@ public class StructureFactory
 			structureNbt.putUuid("AssignedArchitectUuid", structure.getAssignedArchitectUuid());
 		structureNbt.putBoolean("IsActive", structure.isActive());
 		structureNbt.putBoolean("IsConstructed", structure.isConstructed());
+		structureNbt.putBoolean("IsCustom", structure.isCustom());
 
 		structureNbt.putBoolean("RequiresRepair", structure.getRepairManager().requiresRepair());
 		structureNbt.putBoolean("CanConstruct", structure.getConstructionManager().canConstruct());
@@ -109,6 +112,22 @@ public class StructureFactory
 
 		structureNbt.put("ConstructionMap", SettlementManager.serializeMap(structure.getConstructionManager().getConstructionMap()));
 		structureNbt.put("UpgradeMap", SettlementManager.serializeMap(structure.getUpgradeManager().getUpgradeMap()));
+
+		if (structure.hasCustomGeometry())
+		{
+			NbtCompound customGeometryNbt = new NbtCompound();
+			customGeometryNbt.put("InteriorPositions", serializeBlockPosList(structure.getCustomInteriorPositions()));
+			customGeometryNbt.put("CeilingPositions", serializeBlockPosList(structure.getCustomCeilingPositions()));
+			if (structure.getCustomEntrancePos() != null)
+				customGeometryNbt.putLong("EntrancePos", structure.getCustomEntrancePos().asLong());
+			if (structure.getCustomItemFramePos() != null)
+				customGeometryNbt.putLong("ItemFramePos", structure.getCustomItemFramePos().asLong());
+			if (structure.getCustomMinPos() != null)
+				customGeometryNbt.putLong("MinPos", structure.getCustomMinPos().asLong());
+			if (structure.getCustomMaxPos() != null)
+				customGeometryNbt.putLong("MaxPos", structure.getCustomMaxPos().asLong());
+			structureNbt.put("CustomGeometry", customGeometryNbt);
+		}
 	}
 
 	public static Structure loadStructureFromNbt(NbtCompound structureNbt, ServerWorld world)
@@ -141,6 +160,7 @@ public class StructureFactory
 				structure.setAssignedArchitectUuid(structureNbt.getUuid("AssignedArchitectUuid"));
 			structure.setActive(structureNbt.getBoolean("IsActive"));
 			structure.setConstructed(structureNbt.getBoolean("IsConstructed"));
+			structure.setCustom(structureNbt.getBoolean("IsCustom"));
 
 			structure.getRepairManager().setRepair(structureNbt.getBoolean("RequiresRepair"));
 			structure.getConstructionManager().setCanConstruct(!structureNbt.contains("CanConstruct") || structureNbt.getBoolean("CanConstruct"));
@@ -160,6 +180,19 @@ public class StructureFactory
 			structure.getConstructionManager().setConstructionMap(SettlementManager.deserializeMap(structureNbt.getList("ConstructionMap", 10)));
 			structure.getUpgradeManager().setUpgradeMap(SettlementManager.deserializeMap(structureNbt.getList("UpgradeMap", 10)));
 
+			if (structureNbt.contains("CustomGeometry"))
+			{
+				NbtCompound customGeometryNbt = structureNbt.getCompound("CustomGeometry");
+				structure.setCustomGeometry(
+					deserializeBlockPosList(customGeometryNbt.getList("InteriorPositions", 4)),
+					deserializeBlockPosList(customGeometryNbt.getList("CeilingPositions", 4)),
+					customGeometryNbt.contains("EntrancePos") ? BlockPos.fromLong(customGeometryNbt.getLong("EntrancePos")) : null,
+					customGeometryNbt.contains("ItemFramePos") ? BlockPos.fromLong(customGeometryNbt.getLong("ItemFramePos")) : null,
+					customGeometryNbt.contains("MinPos") ? BlockPos.fromLong(customGeometryNbt.getLong("MinPos")) : null,
+					customGeometryNbt.contains("MaxPos") ? BlockPos.fromLong(customGeometryNbt.getLong("MaxPos")) : null
+				);
+			}
+
 			// resume structure's operation if needed
 			if (structure.isConstructing() || structure.isUpgrading() || structure.requiresRepair())
 				structure.resume(world);
@@ -171,5 +204,20 @@ public class StructureFactory
 			Frontier.LOGGER.error("StructureFactory() - Failed to load structure from NBT", e);
 			return null;
 		}
+	}
+
+	private static NbtList serializeBlockPosList(java.util.List<BlockPos> positions)
+	{
+		NbtList list = new NbtList();
+		for (BlockPos pos : positions)
+			list.add(NbtLong.of(pos.asLong()));
+		return list;
+	}
+
+	private static java.util.List<BlockPos> deserializeBlockPosList(NbtList list)
+	{
+		java.util.List<BlockPos> positions = new java.util.ArrayList<>();
+		list.forEach(item -> positions.add(BlockPos.fromLong(((NbtLong) item).longValue())));
+		return positions;
 	}
 }

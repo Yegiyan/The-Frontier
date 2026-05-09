@@ -38,6 +38,9 @@ public class StructureUpgradeManager
 
     public void upgrade(ServerWorld world)
     {
+        if (structure.isPlayerManaged())
+            return;
+
         if (!upgradeAvailable())
         {
             Frontier.LOGGER.info("Structure " + structure.getName() + " cannot upgrade beyond tier " + getUpgradeTierCap() + " while the Town Hall is tier " + getConstructedTownHallTier());
@@ -50,12 +53,18 @@ public class StructureUpgradeManager
 
     public void resume(ServerWorld world)
     {
+        if (structure.isPlayerManaged())
+            return;
+
         if (isUpgrading && (upgradeQueue.isEmpty() || upgradeMap.isEmpty()))
             startArchitectUpgrade(world);
     }
 
     public Map<Item, Integer> getRemainingMaterialRequirements(ServerWorld world)
     {
+        if (structure.isPlayerManaged())
+            return new HashMap<>();
+
         Map<Item, Integer> requirements = new HashMap<>();
         Map<BlockPos, BlockState> blocksToUpgrade = upgradeQueue.isEmpty() ? detectBlocksToUpgrade(world) : getUpgradeQueueMap();
 
@@ -67,6 +76,9 @@ public class StructureUpgradeManager
 
     public void startArchitectUpgrade(ServerWorld world)
     {
+        if (structure.isPlayerManaged())
+            return;
+
         if (!structure.isConstructed() || !upgradeAvailable())
             return;
 
@@ -202,6 +214,9 @@ public class StructureUpgradeManager
 
     public boolean upgradeAvailable()
     {
+        if (structure.isPlayerManaged())
+            return false;
+
         return structure.getTier() < getUpgradeTierCap();
     }
     

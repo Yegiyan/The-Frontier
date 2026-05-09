@@ -61,6 +61,9 @@ public class StructureRepairManager
 	// checks if the structure is damaged by comparing block states, ignores certain properties for specific block types
 	public boolean isDamaged(ServerWorld world)
 	{
+		if (structure.isPlayerManaged())
+			return false;
+
 		final boolean[] isDamaged = { false };
 
 		StructureSerializer.processStructure(structure, world, (blockPos, expectedState) ->
@@ -160,6 +163,9 @@ public class StructureRepairManager
 
 	public Map<Item, Integer> getRemainingMaterialRequirements(ServerWorld world)
 	{
+		if (structure.isPlayerManaged())
+			return new HashMap<>();
+
 		Map<Item, Integer> requirements = new HashMap<>();
 		Map<BlockPos, BlockState> missingBlocks = repairQueue.isEmpty() ? detectMissingBlocks(world) : getRepairQueueMap();
 
@@ -171,6 +177,9 @@ public class StructureRepairManager
 
 	public void startArchitectRepair(ServerWorld world)
 	{
+		if (structure.isPlayerManaged())
+			return;
+
 		if (!structure.isConstructed())
 			return;
 
@@ -236,6 +245,9 @@ public class StructureRepairManager
 	// checks if repair can be performed based on available resources
 	public boolean canRepair(ServerWorld world)
 	{
+		if (structure.isPlayerManaged())
+			return false;
+
 		if (!structure.isConstructed())
 			return false;
 
@@ -389,6 +401,9 @@ public class StructureRepairManager
 	// initiates structure repair, consuming resources and setting up repair queue
 	public void repairStructure(ServerWorld world)
 	{
+		if (structure.isPlayerManaged())
+			return;
+
 		if (!structure.isConstructed())
 			return;
 

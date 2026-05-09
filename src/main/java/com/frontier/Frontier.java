@@ -12,6 +12,7 @@ import com.frontier.regions.RegionManager;
 import com.frontier.register.FrontierCommands;
 import com.frontier.register.FrontierEntities;
 import com.frontier.settlements.SettlementManager;
+import com.frontier.structures.CustomStructureDesignator;
 
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -42,6 +43,7 @@ public class Frontier implements ModInitializer
 
         RegionManager.registerCallback();
         SettlementManager.registerCallback();
+        CustomStructureDesignator.register();
         RequestNomads.registerCallback();
 
         FrontierCalendarManager.initialize();

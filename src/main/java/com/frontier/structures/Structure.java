@@ -2,6 +2,7 @@ package com.frontier.structures;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,14 @@ public abstract class Structure
 
 	protected boolean isActive;
 	protected boolean isConstructed;
+	protected boolean isCustom;
+
+	protected List<BlockPos> customInteriorPositions;
+	protected List<BlockPos> customCeilingPositions;
+	protected BlockPos customEntrancePos;
+	protected BlockPos customItemFramePos;
+	protected BlockPos customMinPos;
+	protected BlockPos customMaxPos;
 
 	protected Map<String, Integer> resourceRequirements = new HashMap<>();
 
@@ -83,6 +92,13 @@ public abstract class Structure
 		this.assignedArchitectUuid = null;
 		this.isActive = false;
 		this.isConstructed = false;
+		this.isCustom = false;
+		this.customInteriorPositions = new ArrayList<>();
+		this.customCeilingPositions = new ArrayList<>();
+		this.customEntrancePos = null;
+		this.customItemFramePos = null;
+		this.customMinPos = null;
+		this.customMaxPos = null;
 
 		this.constructionManager = new StructureConstructionManager(this);
 		this.upgradeManager = new StructureUpgradeManager(this);
@@ -111,8 +127,11 @@ public abstract class Structure
         upgradeManager.upgrade(world);
     }
     
-    protected void loadResourceRequirements()
+	protected void loadResourceRequirements()
 	{
+		if (isCustom)
+			return;
+
 		String path = String.format("data/frontier/structures/settlement/%s_%d.nbt", this.getType(), tier);
 		try (InputStream inputStream = getClass().getClassLoader().getResourceAsStream(path))
 		{
@@ -197,6 +216,13 @@ public abstract class Structure
     }
     
     public int[] getStructureSize() {
+        if (isCustom && customMinPos != null && customMaxPos != null)
+            return new int[] {
+                customMaxPos.getX() - customMinPos.getX() + 1,
+                customMaxPos.getY() - customMinPos.getY() + 1,
+                customMaxPos.getZ() - customMinPos.getZ() + 1
+            };
+
         return StructureSerializer.getStructureSize(this.type.toString().toLowerCase(), tier);
     }
     
@@ -337,6 +363,79 @@ public abstract class Structure
     public void setConstructed(boolean isConstructed) {
         this.isConstructed = isConstructed;
     }
+
+    public boolean isCustom() {
+        return isCustom;
+    }
+
+    public void setCustom(boolean isCustom) {
+        this.isCustom = isCustom;
+    }
+
+    public boolean hasCustomGeometry() {
+        return isCustom && !customInteriorPositions.isEmpty() && !customCeilingPositions.isEmpty();
+    }
+
+    public List<BlockPos> getCustomInteriorPositions() {
+        return customInteriorPositions;
+    }
+
+    public void setCustomInteriorPositions(List<BlockPos> customInteriorPositions) {
+        this.customInteriorPositions = customInteriorPositions != null ? new ArrayList<>(customInteriorPositions) : new ArrayList<>();
+    }
+
+    public List<BlockPos> getCustomCeilingPositions() {
+        return customCeilingPositions;
+    }
+
+    public void setCustomCeilingPositions(List<BlockPos> customCeilingPositions) {
+        this.customCeilingPositions = customCeilingPositions != null ? new ArrayList<>(customCeilingPositions) : new ArrayList<>();
+    }
+
+    public BlockPos getCustomEntrancePos() {
+        return customEntrancePos;
+    }
+
+    public void setCustomEntrancePos(BlockPos customEntrancePos) {
+        this.customEntrancePos = customEntrancePos;
+    }
+
+    public BlockPos getCustomItemFramePos() {
+        return customItemFramePos;
+    }
+
+    public void setCustomItemFramePos(BlockPos customItemFramePos) {
+        this.customItemFramePos = customItemFramePos;
+    }
+
+    public BlockPos getCustomMinPos() {
+        return customMinPos;
+    }
+
+    public void setCustomMinPos(BlockPos customMinPos) {
+        this.customMinPos = customMinPos;
+    }
+
+    public BlockPos getCustomMaxPos() {
+        return customMaxPos;
+    }
+
+    public void setCustomMaxPos(BlockPos customMaxPos) {
+        this.customMaxPos = customMaxPos;
+    }
+
+    public void setCustomGeometry(List<BlockPos> interiorPositions, List<BlockPos> ceilingPositions, BlockPos entrancePos, BlockPos itemFramePos, BlockPos minPos, BlockPos maxPos)
+    {
+        setCustom(true);
+        setManagementMode(StructureManagementMode.PLAYER_MANAGED);
+        setCustomInteriorPositions(interiorPositions);
+        setCustomCeilingPositions(ceilingPositions);
+        setCustomEntrancePos(entrancePos);
+        setCustomItemFramePos(itemFramePos);
+        setCustomMinPos(minPos);
+        setCustomMaxPos(maxPos);
+        resourceRequirements.clear();
+    }
     
     public boolean canConstruct() {
         return constructionManager.canConstruct();
@@ -415,6 +514,9 @@ public abstract class Structure
     }
     
     public boolean isDamaged(ServerWorld world) {
+        if (isPlayerManaged())
+            return false;
+
         return repairManager.isDamaged(world);
     }
     
@@ -427,6 +529,9 @@ public abstract class Structure
     }
     
     public boolean upgradeAvailable() {
+        if (isPlayerManaged())
+            return false;
+
         return upgradeManager.upgradeAvailable();
     }
 }
