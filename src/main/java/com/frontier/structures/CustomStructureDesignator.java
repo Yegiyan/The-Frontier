@@ -19,6 +19,7 @@ import com.frontier.settlements.SettlementManager;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.BedBlock;
 import net.minecraft.block.Block;
 import net.minecraft.block.DoorBlock;
 import net.minecraft.block.FenceGateBlock;
@@ -376,7 +377,7 @@ public class CustomStructureDesignator
 		}
 
 		if (traversalState.ceilingPositions.size() < MIN_CEILING_BLOCKS)
-			return ValidationResult.failure("Custom structures need at least " + MIN_CEILING_BLOCKS + " valid ceiling blocks.");
+			return ValidationResult.failure("Custom structures need at least " + MIN_CEILING_BLOCKS + " valid blocks.");
 
 		return ValidationResult.success(traversalState.interiorPositions, traversalState.ceilingPositions, traversalState.minPos, traversalState.maxPos);
 	}
@@ -400,7 +401,7 @@ public class CustomStructureDesignator
 		traversalState.maxPos = traversalState.maxPos == null ? ceilingPos : max(traversalState.maxPos, ceilingPos);
 
 		if (traversalState.interiorPositions.size() > MAX_FLOOD_FILL_CELLS)
-			return "That custom structure is too large. Maximum reachable footprint is " + MAX_FLOOD_FILL_CELLS + " floor blocks.";
+			return "That custom structure is too large. Maximum reachable footprint is " + MAX_FLOOD_FILL_CELLS + " valid blocks.";
 
 		queue.add(pos);
 		return null;
@@ -573,7 +574,8 @@ public class CustomStructureDesignator
 
 	private static boolean isIgnoredInteriorFixture(Block block)
 	{
-		return block == Blocks.CHEST
+		return block instanceof BedBlock
+			|| block == Blocks.CHEST
 			|| block == Blocks.TRAPPED_CHEST
 			|| block == Blocks.BARREL
 			|| block == Blocks.ENDER_CHEST
