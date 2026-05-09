@@ -115,11 +115,11 @@ public class BlueprintScreen extends Screen
         this.renderBackground(context);
         context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 
+        context.drawText(this.textRenderer, Text.literal("Name:"), (backgroundPosX + 59), (backgroundPosY + 35), new Color(80, 80, 80).getRGB(), false);
         context.drawText(this.textRenderer, titleText, (backgroundPosX + 68), (backgroundPosY + 10), new Color(255, 255, 255).getRGB(), true);
         context.drawText(this.textRenderer, tip1Text, (backgroundPosX + 16), (backgroundPosY + 55), new Color(80, 80, 80).getRGB(), false);
         context.drawText(this.textRenderer, tip2Text, (backgroundPosX + 31), (backgroundPosY + 70), new Color(80, 80, 80).getRGB(), false);
         context.drawText(this.textRenderer, tip3Text, (backgroundPosX + 23), (backgroundPosY + 85), new Color(80, 80, 80).getRGB(), false);
-        context.drawText(this.textRenderer, Text.literal("Name:"), (backgroundPosX + 59), (backgroundPosY + 35), new Color(80, 80, 80).getRGB(), false);
         
         super.render(context, mouseX, mouseY, delta);
     }
@@ -148,8 +148,7 @@ public class BlueprintScreen extends Screen
         {
             case "TOWNHALL" -> "Town Hall";
             case "WAREHOUSE" -> "Warehouse";
-            case "HOUSE", "HOUSE_TINY" -> "House Tiny";
-            case "HOUSE_SMALL" -> "House Small";
+            case "HOUSE", "HOUSE_TINY", "HOUSE_SMALL" -> "House Small";
             case "HOUSE_MEDIUM" -> "House Medium";
             case "HOUSE_LARGE" -> "House Large";
             default -> formatStructureName(blueprintName);

@@ -26,7 +26,6 @@ public class FrontierItemGroup
 			itemGroup.add(FrontierItems.SETTLEMENT_CHARTER);
 			itemGroup.add(FrontierItems.BLUEPRINT_TOWNHALL);
 			itemGroup.add(FrontierItems.BLUEPRINT_WAREHOUSE);
-			itemGroup.add(FrontierItems.BLUEPRINT_HOUSE_TINY);
 			itemGroup.add(FrontierItems.BLUEPRINT_HOUSE_SMALL);
 			itemGroup.add(FrontierItems.BLUEPRINT_HOUSE_MEDIUM);
 			itemGroup.add(FrontierItems.BLUEPRINT_HOUSE_LARGE);

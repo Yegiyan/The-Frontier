@@ -43,7 +43,6 @@ public class BlueprintItem extends Item
 		super(settings);
 		blueprintNameMap.put("Blueprint: Town Hall", "TOWNHALL");
 		blueprintNameMap.put("Blueprint: Warehouse", "WAREHOUSE");
-		blueprintNameMap.put("Blueprint: House Tiny", "HOUSE_TINY");
 		blueprintNameMap.put("Blueprint: House Small", "HOUSE_SMALL");
 		blueprintNameMap.put("Blueprint: House Medium", "HOUSE_MEDIUM");
 		blueprintNameMap.put("Blueprint: House Large", "HOUSE_LARGE");
@@ -229,8 +228,6 @@ public class BlueprintItem extends Item
 				return "townhall";
 			case "Blueprint: Warehouse":
 				return "warehouse";
-			case "Blueprint: House Tiny":
-				return "house_tiny";
 			case "Blueprint: House Small":
 				return "house_small";
 			case "Blueprint: House Medium":

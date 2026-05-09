@@ -771,8 +771,6 @@ public class CustomStructureDesignator
 			return StructureType.TOWNHALL;
 		if (item == FrontierItems.BLUEPRINT_WAREHOUSE)
 			return StructureType.WAREHOUSE;
-		if (item == FrontierItems.BLUEPRINT_HOUSE_TINY)
-			return StructureType.HOUSE_TINY;
 		if (item == FrontierItems.BLUEPRINT_HOUSE_SMALL)
 			return StructureType.HOUSE_SMALL;
 		if (item == FrontierItems.BLUEPRINT_HOUSE_MEDIUM)
@@ -789,10 +787,9 @@ public class CustomStructureDesignator
 		{
 			case TOWNHALL -> "Town Hall";
 			case WAREHOUSE -> "Warehouse";
-			case HOUSE_SMALL -> "House Small";
+			case HOUSE, HOUSE_TINY, HOUSE_SMALL -> "House Small";
 			case HOUSE_MEDIUM -> "House Medium";
 			case HOUSE_LARGE -> "House Large";
-			case HOUSE, HOUSE_TINY -> "House Tiny";
 			default -> type.toString();
 		};
 	}

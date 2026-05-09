@@ -248,10 +248,6 @@ public class FrontierPacketsServer
 	                    	item = new ItemStack(FrontierItems.BLUEPRINT_WAREHOUSE);
 	                    	FrontierUtil.addItemToPlayerInventory(player.getInventory(), item);
 	                        break;
-	                    case HOUSE_TINY:
-	                    	item = new ItemStack(FrontierItems.BLUEPRINT_HOUSE_TINY);
-	                    	FrontierUtil.addItemToPlayerInventory(player.getInventory(), item);
-	                        break;
 	                    case HOUSE_SMALL:
 	                    	item = new ItemStack(FrontierItems.BLUEPRINT_HOUSE_SMALL);
 	                    	FrontierUtil.addItemToPlayerInventory(player.getInventory(), item);
@@ -626,8 +622,7 @@ public class FrontierPacketsServer
 		{
 			case TOWNHALL -> "Town Hall";
 			case WAREHOUSE -> "Warehouse";
-			case HOUSE, HOUSE_TINY -> "House Tiny";
-			case HOUSE_SMALL -> "House Small";
+			case HOUSE, HOUSE_TINY, HOUSE_SMALL -> "House Small";
 			case HOUSE_MEDIUM -> "House Medium";
 			case HOUSE_LARGE -> "House Large";
 			case BOUNTYHALL -> "Bounty Hall";

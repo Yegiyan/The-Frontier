@@ -37,15 +37,14 @@ public class House extends Structure
     private static StructureType getHouseType(String name)
     {
     	if (name == null)
-    		return StructureType.HOUSE_TINY;
+    		return StructureType.HOUSE_SMALL;
 
     	return switch (name.toUpperCase())
     	{
-    		case "HOUSE_SMALL" -> StructureType.HOUSE_SMALL;
+    		case "HOUSE", "HOUSE_TINY", "HOUSE_SMALL" -> StructureType.HOUSE_SMALL;
     		case "HOUSE_MEDIUM" -> StructureType.HOUSE_MEDIUM;
     		case "HOUSE_LARGE" -> StructureType.HOUSE_LARGE;
-    		case "HOUSE", "HOUSE_TINY" -> StructureType.HOUSE_TINY;
-    		default -> StructureType.HOUSE_TINY;
+    		default -> StructureType.HOUSE_SMALL;
     	};
     }
 
@@ -65,10 +64,9 @@ public class House extends Structure
     {
     	return switch (getType())
     	{
-    		case HOUSE_SMALL -> "House Small";
+    		case HOUSE, HOUSE_TINY, HOUSE_SMALL -> "House Small";
     		case HOUSE_MEDIUM -> "House Medium";
     		case HOUSE_LARGE -> "House Large";
-    		case HOUSE, HOUSE_TINY -> "House Tiny";
     		default -> "House";
     	};
     }
