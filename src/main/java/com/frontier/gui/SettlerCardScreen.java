@@ -7,6 +7,7 @@ import java.util.List;
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.gui.util.CheckboxElement;
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.goals.architect.ArchitectState;
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextureElement;
 import com.frontier.gui.util.TextUtil.TextAlign;
@@ -58,6 +59,7 @@ public class SettlerCardScreen extends Screen
     private ButtonWidget taskButton;
     private ButtonWidget architectButton;
     private CheckboxElement autoRepairCheckbox;
+    private TextureElement notificationTexture;
     private boolean toggleMenu = false;
 
     MinecraftProfileTexture portrait;
@@ -89,11 +91,13 @@ public class SettlerCardScreen extends Screen
         backgroundPosX = ((this.width - BACKGROUND_WIDTH) / 2) + UI_OFFSET_X;
         backgroundPosY = ((this.height - BACKGROUND_HEIGHT) / 2) + UI_OFFSET_Y;
         sendGuiFocusState(true);
+        textures.clear();
+        barTextures.clear();
 
         barTextures.add(new TextureElement(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, 0, 0, 256, 256, null, 1.0f, 1.0f));
         
         textures.add(new TextureElement(PROFESSION_TEXTURE, (backgroundPosX + 216), (backgroundPosY + 20), 12, 12, "Profession", 1.0f, 1.0f));
-        textures.add(new TextureElement(NOTIFICATION_TEXTURE, (backgroundPosX + 197), (backgroundPosY + 114), 12, 12, notificationText, 2.0f, 2.0f));
+        notificationTexture = new TextureElement(NOTIFICATION_TEXTURE, (backgroundPosX + 197), (backgroundPosY + 114), 12, 12, notificationText, 2.0f, 2.0f);
         
         barTextures.add(new TextureElement(HEALTH_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 48), 9, 9, 53, 0, 256, 256, "Health (" + (int) settler.getHealth() + " / 20)", 1.0f, 1.0f));
         barTextures.add(new TextureElement(HUNGER_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 59), 9, 8, 53, 28, 256, 256, "Hunger", 1.0f, 1.0f));
@@ -186,6 +190,13 @@ public class SettlerCardScreen extends Screen
                 if (element.isMouseOver(mouseX, mouseY))
                 	TextUtil.renderTooltip(context, this.textRenderer, element.getToolTip(), mouseX, mouseY);
             }
+
+            if (hasUnmetNeed())
+            {
+            	notificationTexture.draw(context);
+            	if (notificationTexture.isMouseOver(mouseX, mouseY))
+            		TextUtil.renderTooltip(context, this.textRenderer, notificationTexture.getToolTip(), mouseX, mouseY);
+            }
             
             context.drawTexture(skinTexture, (backgroundPosX + 20), (backgroundPosY + 22), 8, 8, 8, 8, 64, 64);
 
@@ -253,6 +264,12 @@ public class SettlerCardScreen extends Screen
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button)
     {
+    	if (!toggleMenu && hasUnmetNeed() && notificationTexture != null && notificationTexture.isMouseOver((int) mouseX, (int) mouseY))
+    	{
+    		MinecraftClient.getInstance().setScreen(new SettlerNeedsScreen(settler));
+    		return true;
+    	}
+
     	if (toggleMenu && autoRepairCheckbox != null && settler instanceof ArchitectEntity architect && autoRepairCheckbox.isMouseOver((int) mouseX, (int) mouseY))
     	{
     		boolean autoRepairEnabled = !architect.isAutoRepairEnabled();
@@ -268,6 +285,11 @@ public class SettlerCardScreen extends Screen
     	}
 
     	return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private boolean hasUnmetNeed()
+    {
+    	return settler instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS;
     }
     
     private void sendGuiFocusState(boolean isOpen)

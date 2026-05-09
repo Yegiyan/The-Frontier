@@ -10,6 +10,7 @@ import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.ArchitectScreen;
 import com.frontier.gui.PlayerCardScreen;
+import com.frontier.gui.SettlerNeedsScreen;
 import com.frontier.settlements.SettlementManager;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -23,6 +24,7 @@ public class FrontierPacketsClient
 {
 	public static final Identifier SETTLEMENT_RESOURCES_RESPONSE_ARCHITECT_ID = new Identifier(Frontier.MOD_ID, "settlement_resources_response_architect");
 	public static final Identifier SETTLEMENT_RESOURCES_RESPONSE_PLAYER_ID = new Identifier(Frontier.MOD_ID, "settlement_resources_response_player");
+	public static final Identifier SETTLER_NEEDS_RESPONSE_ID = new Identifier(Frontier.MOD_ID, "settler_needs_response");
 	
 	public static void registerClientPacketHandlers()
 	{
@@ -84,6 +86,32 @@ public class FrontierPacketsClient
 		    {
 		        MinecraftClient.getInstance().setScreen(new PlayerCardScreen(structureInventory));
 		    });
+		});
+
+		ClientPlayNetworking.registerGlobalReceiver(SETTLER_NEEDS_RESPONSE_ID, (client, handler, buf, responseSender) ->
+		{
+			UUID settlerUUID = buf.readUuid();
+			String structureName = buf.readString(32767);
+			String structureCoords = buf.readString(32767);
+			String structureState = buf.readString(32767);
+			int size = buf.readInt();
+			List<ItemStack> missingMaterials = new ArrayList<>();
+
+			for (int i = 0; i < size; i++)
+			{
+				ItemStack itemStack = buf.readItemStack();
+				int count = buf.readInt();
+				int neededCount = buf.readInt();
+				itemStack.setCount(count);
+				itemStack.getOrCreateNbt().putInt("FrontierNeededCount", neededCount);
+				missingMaterials.add(itemStack);
+			}
+
+			client.execute(() ->
+			{
+				if (MinecraftClient.getInstance().currentScreen instanceof SettlerNeedsScreen needsScreen)
+					needsScreen.setMissingMaterials(settlerUUID, missingMaterials, structureName, structureCoords, structureState);
+			});
 		});
 	}
 }

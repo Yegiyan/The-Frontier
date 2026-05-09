@@ -2,6 +2,7 @@ package com.frontier.network;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.frontier.Frontier;
@@ -29,6 +30,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.Entity.RemovalReason;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.text.Text;
@@ -46,6 +48,7 @@ public class FrontierPacketsServer
 	
 	public static final Identifier SETTLEMENT_RESOURCES_REQUEST_ARCHITECT_ID = new Identifier(Frontier.MOD_ID, "settlement_resources_request_architect");
 	public static final Identifier SETTLEMENT_RESOURCES_REQUEST_PLAYER_ID = new Identifier(Frontier.MOD_ID, "settlement_resources_request_player");
+	public static final Identifier SETTLER_NEEDS_REQUEST_ID = new Identifier(Frontier.MOD_ID, "settler_needs_request");
 	
 	public static final Identifier BUY_BLUEPRINT_ID = new Identifier(Frontier.MOD_ID, "build_structure");
 	public static final Identifier UPGRADE_STRUCTURE_ID = new Identifier(Frontier.MOD_ID, "upgrade_structure");
@@ -154,6 +157,73 @@ public class FrontierPacketsServer
 
 					ServerPlayNetworking.send(player, FrontierPacketsClient.SETTLEMENT_RESOURCES_RESPONSE_PLAYER_ID, buffer);
 				}
+			});
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(SETTLER_NEEDS_REQUEST_ID, (server, player, handler, buf, responseSender) ->
+		{
+			UUID settlerUUID = buf.readUuid();
+			String settlerFaction = buf.readString(32767);
+
+			server.execute(() ->
+			{
+				List<ItemStack> missingMaterials = new ArrayList<>();
+				Settlement settlement = SettlementManager.getSettlement(settlerFaction);
+				ServerWorld world = player.getServerWorld();
+				String structureName = "";
+				String structureCoords = "";
+				String structureState = "";
+
+				if (settlement != null)
+				{
+					SettlerEntity settler = settlement.getSettlerByUUID(settlerUUID);
+					if (world.getEntity(settlerUUID) instanceof ArchitectEntity liveArchitect)
+						settler = liveArchitect;
+
+					if (settler instanceof ArchitectEntity architect)
+					{
+						Structure assignedStructure = architect.getAssignedStructure();
+						if (assignedStructure != null)
+						{
+							structureName = getStructureDisplayName(assignedStructure);
+							BlockPos structurePos = assignedStructure.getPosition();
+							structureCoords = "[" + structurePos.getX() + ", " + structurePos.getY() + ", " + structurePos.getZ() + "]";
+							structureState = getArchitectStructureState(architect, assignedStructure);
+
+							Map<Item, Integer> requiredMaterials = architect.isUpgradeAssignment(assignedStructure)
+								? assignedStructure.getUpgradeManager().getRemainingMaterialRequirements(world)
+								: architect.isRepairAssignment(assignedStructure)
+									? assignedStructure.getRepairManager().getRemainingMaterialRequirements(world)
+									: assignedStructure.getConstructionManager().getRemainingMaterialRequirements(world);
+
+							for (Map.Entry<Item, Integer> entry : architect.getMissingMaterials(world, assignedStructure).entrySet())
+							{
+								ItemStack stack = new ItemStack(entry.getKey());
+								stack.setCount(entry.getValue());
+								stack.getOrCreateNbt().putInt("FrontierNeededCount", requiredMaterials.getOrDefault(entry.getKey(), entry.getValue()));
+								missingMaterials.add(stack);
+							}
+						}
+					}
+				}
+
+				missingMaterials.sort((itemStack1, itemStack2) -> Integer.compare(itemStack2.getCount(), itemStack1.getCount()));
+
+				PacketByteBuf buffer = new PacketByteBuf(Unpooled.buffer());
+				buffer.writeUuid(settlerUUID);
+				buffer.writeString(structureName);
+				buffer.writeString(structureCoords);
+				buffer.writeString(structureState);
+				buffer.writeInt(missingMaterials.size());
+				for (ItemStack itemStack : missingMaterials)
+				{
+					int neededCount = itemStack.getOrCreateNbt().getInt("FrontierNeededCount");
+					buffer.writeItemStack(itemStack);
+					buffer.writeInt(itemStack.getCount());
+					buffer.writeInt(neededCount);
+				}
+
+				ServerPlayNetworking.send(player, FrontierPacketsClient.SETTLER_NEEDS_RESPONSE_ID, buffer);
 			});
 		});
 		
@@ -529,6 +599,58 @@ public class FrontierPacketsServer
 			return null;
 
 		return canTakeManualRepairJob(preferredArchitect, structure) ? preferredArchitect : null;
+	}
+
+	private static String getArchitectStructureState(ArchitectEntity architect, Structure structure)
+	{
+		if (structure == null)
+			return "";
+		if (structure.isUpgrading() || architect.isUpgradeAssignment(structure))
+			return "Upgrading";
+		if (structure.requiresRepair() || architect.isRepairAssignment(structure))
+			return "Repairing";
+		if (!structure.isConstructed() || structure.isConstructing())
+			return "Constructing";
+
+		return "Assigned";
+	}
+
+	private static String getStructureDisplayName(Structure structure)
+	{
+		if (structure == null)
+			return "";
+
+		return switch (structure.getType())
+		{
+			case TOWNHALL -> "Town Hall";
+			case WAREHOUSE -> "Warehouse";
+			case HOUSE, HOUSE_TINY -> "House Tiny";
+			case HOUSE_SMALL -> "House Small";
+			case HOUSE_MEDIUM -> "House Medium";
+			case HOUSE_LARGE -> "House Large";
+			case BOUNTYHALL -> "Bounty Hall";
+			case WATCHTOWER -> "Watch Tower";
+			case ALCHEMYLAB -> "Alchemy Lab";
+			case COWBARN -> "Cow Barn";
+			case CHICKENCOOP -> "Chicken Coop";
+			case SHEEPPASTURE -> "Sheep Pasture";
+			default -> formatStructureName(structure.getType().name());
+		};
+	}
+
+	private static String formatStructureName(String name)
+	{
+		String[] words = name.toLowerCase().split("_");
+		StringBuilder displayName = new StringBuilder();
+		for (String word : words)
+		{
+			if (word.isEmpty())
+				continue;
+			if (displayName.length() > 0)
+				displayName.append(" ");
+			displayName.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+		}
+		return displayName.toString();
 	}
 	
 	private static ArchitectEntity findAnyAvailableArchitect(ServerWorld world, Settlement settlement, Structure structure, UUID excludedArchitectUuid)
