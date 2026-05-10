@@ -128,6 +128,9 @@ public class StructureFactory
 				customGeometryNbt.putLong("MaxPos", structure.getCustomMaxPos().asLong());
 			structureNbt.put("CustomGeometry", customGeometryNbt);
 		}
+
+		if (structure instanceof House house)
+			structureNbt.put("BedClaims", house.writeBedClaimsToNbt());
 	}
 
 	public static Structure loadStructureFromNbt(NbtCompound structureNbt, ServerWorld world)
@@ -192,6 +195,9 @@ public class StructureFactory
 					customGeometryNbt.contains("MaxPos") ? BlockPos.fromLong(customGeometryNbt.getLong("MaxPos")) : null
 				);
 			}
+
+			if (structure instanceof House house && structureNbt.contains("BedClaims"))
+				house.readBedClaimsFromNbt(structureNbt.getList("BedClaims", 10));
 
 			// resume structure's operation if needed
 			if (structure.isConstructing() || structure.isUpgrading() || structure.requiresRepair())

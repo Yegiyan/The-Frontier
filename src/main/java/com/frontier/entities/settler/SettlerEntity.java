@@ -18,6 +18,8 @@ import com.frontier.network.FrontierPacketsServer;
 import com.frontier.settlements.Grave;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
+import com.frontier.structures.Structure;
+import com.frontier.structures.settlement.House;
 
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
@@ -48,6 +50,7 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
@@ -81,8 +84,9 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private SimpleInventory inventory;
 	private UUID guiViewerUuid;
 	private int guiViewerTicksRemaining;
+
 	private static final int GUI_VIEWER_TIMEOUT_TICKS = 40;
-	
+	private static final int BED_CLAIM_CHECK_INTERVAL_TICKS = 20 * 10;
 	private double moveSpeed = 0.5D;
 	
 	public SettlerEntity(EntityType<? extends PathAwareEntity> entityType, World world)
@@ -611,6 +615,66 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    LivingEntity target = this.getTarget();
 	    if (target != null) 
 	        this.getLookControl().lookAt(target, 30.0F, 30.0F);
+
+	    if (!this.getWorld().isClient && shouldCheckForClaimedBed())
+	    	claimAvailableBedIfNeeded();
+	}
+
+	private boolean shouldCheckForClaimedBed()
+	{
+		if (isNomad() || this instanceof ArchitectEntity || getSettlerFaction().isBlank())
+			return false;
+
+		return this.age % BED_CLAIM_CHECK_INTERVAL_TICKS == Math.floorMod(getUuid().hashCode(), BED_CLAIM_CHECK_INTERVAL_TICKS);
+	}
+
+	private void claimAvailableBedIfNeeded()
+	{
+		if (!(getWorld() instanceof ServerWorld world))
+			return;
+
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+			return;
+
+		House nearestHouse = null;
+		BlockPos nearestBed = null;
+		double nearestDistance = Double.MAX_VALUE;
+
+		for (Structure structure : settlement.getStructures())
+		{
+			if (!(structure instanceof House house) || !house.isActive() || !house.isConstructed())
+				continue;
+
+			if (house.hasBedClaim(getUuid()))
+				return;
+
+			BlockPos availableBed = house.findNearestUnclaimedBed(world, getBlockPos());
+			if (availableBed == null)
+				continue;
+
+			double distance = getSquaredDistance(getBlockPos(), availableBed);
+			if (distance < nearestDistance)
+			{
+				nearestDistance = distance;
+				nearestHouse = house;
+				nearestBed = availableBed;
+			}
+		}
+
+		if (nearestHouse != null)
+			nearestHouse.claimBed(world, nearestBed, getUuid());
+	}
+
+	private double getSquaredDistance(BlockPos a, BlockPos b)
+	{
+		if (a == null || b == null)
+			return Double.MAX_VALUE;
+
+		double dx = a.getX() - b.getX();
+		double dy = a.getY() - b.getY();
+		double dz = a.getZ() - b.getZ();
+		return dx * dx + dy * dy + dz * dz;
 	}
 	
 	@Override

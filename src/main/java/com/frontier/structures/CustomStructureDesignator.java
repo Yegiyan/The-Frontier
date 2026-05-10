@@ -15,6 +15,7 @@ import com.frontier.items.BlueprintItem;
 import com.frontier.items.FrontierItems;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
+import com.frontier.structures.settlement.House;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -199,6 +200,8 @@ public class CustomStructureDesignator
 		structure.setUpgrading(false);
 		structure.getConstructionManager().setCanConstruct(false);
 		structure.setCustomGeometry(validation.interiorPositions, validation.ceilingPositions, entrance.pos, itemFramePos, validation.minPos, validation.maxPos);
+		if (structure instanceof House house)
+			house.refreshBedClaims(world);
 
 		if (!settlement.getStructures().contains(structure))
 			settlement.addStructure(structure);
