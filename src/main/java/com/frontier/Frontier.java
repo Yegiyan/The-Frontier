@@ -22,10 +22,11 @@ import net.minecraft.util.Formatting;
 
 public class Frontier implements ModInitializer
 {
-	// ability to choose structure style with architect
-	// implement custom structure activation with blueprints/item frames
+    // settlers without beds will idle in townhall and not do their jobs - should lose morale or have timer until they leave settlement if not housed in time
 
-	// showcase required materials to player
+    // begin implementing farmer gameplay mechanics
+    // test the notification system, have a farmer require hoe and not have a claimed bed
+    // also implement their interactivity with their house
 	
 	public static String MOD_ID = "frontier";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);

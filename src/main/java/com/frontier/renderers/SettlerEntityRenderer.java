@@ -49,8 +49,9 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
         double distance = client.player.distanceTo(entity);
         if (distance <= SHOW_NAME_DISTANCE)
         {
-        	int goalColor = hasNotification(entity) ? LIGHT_RED : Colors.WHITE;
-        	renderText(getGoalText(entity), goalColor, 0.80D, entity, matrices, vertexConsumers, light);
+        	String alertText = getAlertText(entity);
+        	int goalColor = alertText != null ? LIGHT_RED : Colors.WHITE;
+        	renderText(Text.literal(alertText != null ? alertText : getGoalText(entity)), goalColor, 0.80D, entity, matrices, vertexConsumers, light);
         	renderText(entity.getName(), new Color(255, 255, 255, 255).getRGB(), 0.50D, entity, matrices, vertexConsumers, light);
         }
     }
@@ -83,32 +84,48 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
         return null;
     }
 
-    private Text getGoalText(SettlerEntity entity)
+    private String getGoalText(SettlerEntity entity)
     {
-    	if (hasNotification(entity))
-    		return Text.literal(entity.needsClaimedBed() ? "Needs Bed" : "Requires Attention");
-
     	if (entity.isMovementPausedForInteraction())
-    		return Text.literal("Talking");
+    		return "Talking";
 
     	if (entity.getTarget() != null)
-    		return Text.literal("Defending Self");
+    		return "Defending Self";
 
     	if (entity instanceof ArchitectEntity architect)
-    		return Text.literal(getArchitectGoalText(architect));
+    		return getArchitectGoalText(architect);
 
     	if (entity instanceof NomadEntity)
-    		return Text.literal(isNight() ? "Leaving Settlement" : "Visiting Settlement");
+    		return isNight() ? "Leaving Settlement" : "Visiting Settlement";
 
     	if (entity.shouldIdleInTownHall())
-    		return Text.literal(entity.getNavigation().isIdle() ? "Waiting in Town Hall" : "Going to Town Hall");
+    		return entity.getNavigation().isIdle() ? "Waiting in Town Hall" : "Going to Town Hall";
 
-    	return Text.literal("Idle");
+    	return "Idle";
     }
 
-    private boolean hasNotification(SettlerEntity entity)
+    private String getAlertText(SettlerEntity entity)
     {
-    	return entity.needsClaimedBed() || entity instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS;
+    	int alertCount = 0;
+    	String firstAlert = null;
+
+    	if (entity.needsClaimedBed())
+    	{
+    		alertCount++;
+    		firstAlert = "Needs Housing";
+    	}
+
+    	if (entity instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS)
+    	{
+    		alertCount++;
+    		if (firstAlert == null)
+    			firstAlert = "Needs Materials";
+    	}
+
+    	if (alertCount == 0)
+    		return null;
+
+    	return alertCount == 1 ? firstAlert : "Requires Attention";
     }
 
     private String getArchitectGoalText(ArchitectEntity architect)

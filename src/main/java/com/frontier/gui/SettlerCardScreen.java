@@ -294,11 +294,6 @@ public class SettlerCardScreen extends Screen
     	return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    private boolean hasUnmetNeed()
-    {
-    	return hasMaterialNeed() || hasBedNeed();
-    }
-
     private boolean hasMaterialNeed()
     {
     	return settler instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS;
@@ -331,7 +326,7 @@ public class SettlerCardScreen extends Screen
     	if (hasMaterialNeed())
     		return notificationTooltip;
 
-    	return "Needs attention";
+    	return "Needs attention!";
     }
 
     public void setNotificationNeed(UUID settlerUUID, String structureName, String structureState)
