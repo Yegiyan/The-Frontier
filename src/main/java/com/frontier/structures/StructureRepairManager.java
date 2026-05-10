@@ -24,6 +24,7 @@ import net.minecraft.block.ChestBlock;
 import net.minecraft.block.DoorBlock;
 import net.minecraft.block.FenceGateBlock;
 import net.minecraft.block.enums.BedPart;
+import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -360,7 +361,7 @@ public class StructureRepairManager
 		if (blockState == null || blockState.isOf(Blocks.AIR))
 			return false;
 
-		if (isBedHead(blockState))
+		if (isBedHead(blockState) || isDoorUpperHalf(blockState))
 			return false;
 
 		return !structure.getConstructionManager().isFreeBuildBlock(blockState);
@@ -371,6 +372,13 @@ public class StructureRepairManager
 		return blockState.getBlock() instanceof BedBlock
 			&& blockState.contains(BedBlock.PART)
 			&& blockState.get(BedBlock.PART) == BedPart.HEAD;
+	}
+
+	private boolean isDoorUpperHalf(BlockState blockState)
+	{
+		return blockState.getBlock() instanceof DoorBlock
+			&& blockState.contains(DoorBlock.HALF)
+			&& blockState.get(DoorBlock.HALF) == DoubleBlockHalf.UPPER;
 	}
 
 	// gets all available resources from storage containers in the settlement

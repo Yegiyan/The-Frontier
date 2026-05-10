@@ -1,6 +1,5 @@
 package com.frontier.renderers;
 
-import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.SettlerEntity;
 
 import net.minecraft.client.model.ModelPart;
@@ -20,13 +19,10 @@ public class SettlerEntityModel extends PlayerEntityModel<SettlerEntity>
 	{
 		super.setAngles(entity, limbAngle, limbDistance, animationProgress, headYaw, headPitch);
 
-		if (entity instanceof ArchitectEntity architect)
-		{
-			float tickDelta = MathHelper.clamp(animationProgress - entity.age, 0.0F, 1.0F);
-			float workSwingProgress = architect.getWorkSwingProgress(tickDelta);
-			if (workSwingProgress > 0.0F)
-				animateWorkSwing(entity, workSwingProgress);
-		}
+		float tickDelta = MathHelper.clamp(animationProgress - entity.age, 0.0F, 1.0F);
+		float workSwingProgress = entity.getWorkSwingProgress(tickDelta);
+		if (workSwingProgress > 0.0F)
+			animateWorkSwing(entity, workSwingProgress);
 	}
 
 	private void animateWorkSwing(SettlerEntity entity, float progress)

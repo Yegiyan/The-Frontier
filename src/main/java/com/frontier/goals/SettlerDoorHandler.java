@@ -289,6 +289,7 @@ public class SettlerDoorHandler
 
 				world.syncWorldEvent(null, 1005, barrierPos, Block.getRawIdFromState(state));
 				world.playSound(null, barrierPos, SoundEvents.BLOCK_WOODEN_DOOR_OPEN, SoundCategory.BLOCKS, 1.0F, world.random.nextFloat() * 0.1F + 0.9F);
+				settler.triggerWorkSwing();
 				return true;
 			}
 
@@ -300,6 +301,7 @@ public class SettlerDoorHandler
 				world.setBlockState(barrierPos, state.with(FenceGateBlock.OPEN, true), 10);
 				world.syncWorldEvent(null, 1008, barrierPos, Block.getRawIdFromState(state));
 				world.playSound(null, barrierPos, SoundEvents.BLOCK_FENCE_GATE_OPEN, SoundCategory.BLOCKS, 1.0F, world.random.nextFloat() * 0.1F + 0.9F);
+				settler.triggerWorkSwing();
 				return true;
 			}
 		}
@@ -376,6 +378,7 @@ public class SettlerDoorHandler
 
 				world.syncWorldEvent(null, 1006, barrierPos, Block.getRawIdFromState(state));
 				world.playSound(null, barrierPos, SoundEvents.BLOCK_WOODEN_DOOR_CLOSE, SoundCategory.BLOCKS, 1.0F, world.random.nextFloat() * 0.1F + 0.9F);
+				settler.triggerWorkSwing();
 				return;
 			}
 
@@ -387,6 +390,7 @@ public class SettlerDoorHandler
 				world.setBlockState(barrierPos, state.with(FenceGateBlock.OPEN, false), 10);
 				world.syncWorldEvent(null, 1014, barrierPos, Block.getRawIdFromState(state));
 				world.playSound(null, barrierPos, SoundEvents.BLOCK_FENCE_GATE_CLOSE, SoundCategory.BLOCKS, 1.0F, world.random.nextFloat() * 0.1F + 0.9F);
+				settler.triggerWorkSwing();
 			}
 		}
 		catch (Exception e)

@@ -23,6 +23,8 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.BedBlock;
 import net.minecraft.block.enums.BedPart;
+import net.minecraft.block.DoorBlock;
+import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ItemEntity;
@@ -46,7 +48,6 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.LocalDifficulty;
 import net.minecraft.world.ServerWorldAccess;
@@ -56,8 +57,6 @@ public class ArchitectEntity extends SettlerEntity
 {
 	private static final TrackedData<Integer> ARCHITECT_STATE = DataTracker.registerData(ArchitectEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Boolean> AUTO_REPAIR_ENABLED = DataTracker.registerData(ArchitectEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
-	private static final int WORK_SWING_DURATION = 6;
-	private static final byte WORK_SWING_STATUS = 61;
 
 	public static final Identifier[] ARCHITECT_TEXTURES_MALE = new Identifier[]
 	{
@@ -75,7 +74,6 @@ public class ArchitectEntity extends SettlerEntity
 	
 	private ArchitectState currentState = ArchitectState.GOING_TO_TOWNHALL;
 	private UUID assignedStructureUuid;
-	private int clientWorkSwingStartAge = -WORK_SWING_DURATION;
 	private boolean forceUpgradeMaterialGather;
 	
 	public ArchitectEntity(EntityType<? extends PathAwareEntity> entityType, World world)
@@ -158,18 +156,6 @@ public class ArchitectEntity extends SettlerEntity
 	    return super.interactAt(player, hitPos, hand);
 	}
 
-	@Override
-	public void handleStatus(byte status)
-	{
-		if (status == WORK_SWING_STATUS)
-		{
-			clientWorkSwingStartAge = this.age;
-			return;
-		}
-
-		super.handleStatus(status);
-	}
-	
 	private void pickUpNearbyItems()
 	{
         List<ItemEntity> items = this.getWorld().getEntitiesByClass(ItemEntity.class, this.getBoundingBox().expand(2.0D, 1.0D, 2.0D), itemEntity -> !itemEntity.cannotPickup());
@@ -349,7 +335,7 @@ public class ArchitectEntity extends SettlerEntity
 		if (assignedStructure != null && isRepairAssignment(assignedStructure) && assignedStructure.getConstructionManager().isFreeBuildBlock(blockState))
 			return true;
 
-		if (isBedHead(blockState))
+		if (isBedHead(blockState) || isDoorUpperHalf(blockState))
 			return true;
 
 		Item requiredItem = blockState.getBlock().asItem();
@@ -380,6 +366,14 @@ public class ArchitectEntity extends SettlerEntity
 			&& blockState.getBlock() instanceof BedBlock
 			&& blockState.contains(BedBlock.PART)
 			&& blockState.get(BedBlock.PART) == BedPart.HEAD;
+	}
+
+	private boolean isDoorUpperHalf(BlockState blockState)
+	{
+		return blockState != null
+			&& blockState.getBlock() instanceof DoorBlock
+			&& blockState.contains(DoorBlock.HALF)
+			&& blockState.get(DoorBlock.HALF) == DoubleBlockHalf.UPPER;
 	}
 
 	public Structure findNearestStorageWithMissingMaterials(ServerWorld world, Structure buildTarget)
@@ -914,13 +908,6 @@ public class ArchitectEntity extends SettlerEntity
 			|| getState() == ArchitectState.UPGRADE_STRUCTURE;
 	}
 
-	public void triggerWorkSwing()
-	{
-		swingHand(Hand.MAIN_HAND);
-		if (!getWorld().isClient)
-			getWorld().sendEntityStatus(this, WORK_SWING_STATUS);
-	}
-
 	public void playBlockPlaceSound(ServerWorld world, BlockPos pos, BlockState blockState)
 	{
 		if (world == null || pos == null || blockState == null)
@@ -965,15 +952,6 @@ public class ArchitectEntity extends SettlerEntity
 			return;
 
 		equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-	}
-
-	public float getWorkSwingProgress(float tickDelta)
-	{
-		float elapsedTicks = this.age + MathHelper.clamp(tickDelta, 0.0F, 1.0F) - clientWorkSwingStartAge;
-		if (elapsedTicks < 0.0F || elapsedTicks > WORK_SWING_DURATION)
-			return 0.0F;
-
-		return elapsedTicks / (float) WORK_SWING_DURATION;
 	}
 
 	public boolean isBuildAnimating()

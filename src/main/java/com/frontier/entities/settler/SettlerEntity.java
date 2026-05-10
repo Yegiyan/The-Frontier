@@ -61,6 +61,7 @@ import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.LocalDifficulty;
 import net.minecraft.world.ServerWorldAccess;
@@ -87,8 +88,11 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private SimpleInventory inventory;
 	private UUID guiViewerUuid;
 	private int guiViewerTicksRemaining;
+	private int clientWorkSwingStartAge = -WORK_SWING_DURATION;
 
 	private static final int GUI_VIEWER_TIMEOUT_TICKS = 40;
+	private static final int WORK_SWING_DURATION = 6;
+	private static final byte WORK_SWING_STATUS = 61;
 	private static final int BED_CLAIM_CHECK_INTERVAL_TICKS = 20 * 10;
 	private double moveSpeed = 0.5D;
 	
@@ -151,11 +155,40 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	        }
 	    }
 
-	    if (player.getWorld().isClient && playerData.isLeader() && hand.equals(Hand.MAIN_HAND) && !isNomad())
+	    boolean isUsingLead = itemStack.getItem() == Items.LEAD;
+	    if (player.getWorld().isClient && playerData.isLeader() && hand.equals(Hand.MAIN_HAND) && !isNomad() && (!isUsingLead || player.shouldCancelInteraction()))
 	    	MinecraftClient.getInstance().setScreen(new SettlerCardScreen(this));
 	    
 	    //printEntityInfo(player, hand);
 	    return super.interactAt(player, hitPos, hand);
+	}
+
+	@Override
+	public void handleStatus(byte status)
+	{
+		if (status == WORK_SWING_STATUS)
+		{
+			clientWorkSwingStartAge = this.age;
+			return;
+		}
+
+		super.handleStatus(status);
+	}
+
+	public void triggerWorkSwing()
+	{
+		swingHand(Hand.MAIN_HAND);
+		if (!getWorld().isClient)
+			getWorld().sendEntityStatus(this, WORK_SWING_STATUS);
+	}
+
+	public float getWorkSwingProgress(float tickDelta)
+	{
+		float elapsedTicks = this.age + MathHelper.clamp(tickDelta, 0.0F, 1.0F) - clientWorkSwingStartAge;
+		if (elapsedTicks < 0.0F || elapsedTicks > WORK_SWING_DURATION)
+			return 0.0F;
+
+		return elapsedTicks / (float) WORK_SWING_DURATION;
 	}
 	
 	@Override

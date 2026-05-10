@@ -17,6 +17,7 @@ public class SettlerGoToTownHallGoal extends Goal
 
 	private final SettlerEntity settler;
 	private final double speed;
+	private final SettlerDoorHandler doorHandler;
 	private Structure townHall;
 	private BlockPos targetPos;
 
@@ -24,6 +25,7 @@ public class SettlerGoToTownHallGoal extends Goal
 	{
 		this.settler = settler;
 		this.speed = speed;
+		this.doorHandler = new SettlerDoorHandler(settler);
 		this.setControls(EnumSet.of(Goal.Control.MOVE));
 	}
 
@@ -54,8 +56,15 @@ public class SettlerGoToTownHallGoal extends Goal
 	}
 
 	@Override
+	public void tick()
+	{
+		doorHandler.tick(targetPos, speed);
+	}
+
+	@Override
 	public void stop()
 	{
+		doorHandler.stop();
 		settler.getNavigation().stop();
 	}
 
