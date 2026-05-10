@@ -229,6 +229,8 @@ public class CustomStructureDesignator
 
 				if (!hasMatchingBlueprintFrame(world, structure))
 				{
+					if (structure instanceof House house)
+						house.clearBedClaimsAndRestoreBeds(world);
 					structure.setActive(false);
 					structure.setConstructed(false);
 					structure.setRepair(false);

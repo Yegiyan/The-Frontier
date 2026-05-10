@@ -22,9 +22,13 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.enums.BedPart;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 
@@ -33,6 +37,7 @@ public class House extends Structure
 	private static final int BED_REFRESH_INTERVAL_TICKS = 100;
 
 	private final Map<BlockPos, UUID> bedClaims = new HashMap<>();
+	private final Map<BlockPos, Block> originalBedBlocks = new HashMap<>();
 
     public House(String name, String faction, BlockPos position, Direction facing)
     {
@@ -69,10 +74,11 @@ public class House extends Structure
     public boolean refreshBedClaims(ServerWorld world)
     {
     	List<BlockPos> currentBeds = sortBedsByClaimPriority(scanBedFootPositions(world));
-    	Set<BlockPos> claimableBeds = new HashSet<>(currentBeds.subList(0, Math.min(getMaxClaimableBeds(), currentBeds.size())));
+    	rememberOriginalBedBlocks(world, currentBeds);
+    	boolean changed = clearStaleClaims();
+    	Set<BlockPos> claimableBeds = selectClaimableBeds(currentBeds);
     	Set<BlockPos> invalidBeds = new HashSet<>(currentBeds);
     	invalidBeds.removeAll(claimableBeds);
-    	boolean changed = false;
 
     	Set<BlockPos> knownBeds = new HashSet<>(bedClaims.keySet());
     	for (BlockPos bedPos : knownBeds)
@@ -95,12 +101,6 @@ public class House extends Structure
 
     	for (Map.Entry<BlockPos, UUID> entry : bedClaims.entrySet())
     	{
-    		if (isStaleClaim(entry.getValue()))
-    		{
-    			entry.setValue(null);
-    			changed = true;
-    		}
-
     		applyBedClaimColor(world, entry.getKey(), entry.getValue() != null);
     	}
 
@@ -108,6 +108,96 @@ public class House extends Structure
     		applyBedColor(world, bedPos, Blocks.RED_BED);
 
     	return changed;
+    }
+
+    private boolean clearStaleClaims()
+    {
+    	boolean changed = false;
+    	for (Map.Entry<BlockPos, UUID> entry : bedClaims.entrySet())
+    	{
+    		if (isStaleClaim(entry.getValue()))
+    		{
+    			entry.setValue(null);
+    			changed = true;
+    		}
+    	}
+    	return changed;
+    }
+
+    private Set<BlockPos> selectClaimableBeds(List<BlockPos> currentBeds)
+    {
+    	Set<BlockPos> claimableBeds = new HashSet<>();
+    	int maxClaimableBeds = getMaxClaimableBeds();
+    	if (maxClaimableBeds <= 0)
+    		return claimableBeds;
+
+    	for (BlockPos bedPos : currentBeds)
+    	{
+    		if (bedClaims.get(bedPos) == null)
+    			continue;
+
+    		claimableBeds.add(bedPos);
+    		if (claimableBeds.size() >= maxClaimableBeds)
+    			return claimableBeds;
+    	}
+
+    	for (BlockPos bedPos : currentBeds)
+    	{
+    		claimableBeds.add(bedPos);
+    		if (claimableBeds.size() >= maxClaimableBeds)
+    			break;
+    	}
+
+    	return claimableBeds;
+    }
+
+    public void clearBedClaimsAndRestoreBeds(ServerWorld world)
+    {
+    	Set<BlockPos> bedPositions = new HashSet<>(scanBedFootPositions(world));
+    	bedPositions.addAll(originalBedBlocks.keySet());
+    	bedPositions.addAll(bedClaims.keySet());
+
+    	for (BlockPos bedPos : bedPositions)
+    	{
+    		Block originalBedBlock = originalBedBlocks.get(bedPos);
+    		if (originalBedBlock != null)
+    			applyBedColor(world, bedPos, originalBedBlock);
+    	}
+
+    	bedClaims.clear();
+    	originalBedBlocks.clear();
+    }
+
+    public boolean breakBedWithOriginalDrop(ServerWorld world, BlockPos brokenPos, BlockState brokenState, boolean dropItem)
+    {
+    	BlockPos footPos = normalizeBedFootPos(world, brokenPos);
+    	if (footPos == null)
+    		return false;
+
+    	Block originalBedBlock = originalBedBlocks.get(footPos);
+    	if (originalBedBlock == null)
+    		return false;
+
+    	Direction facing = getBedFacing(world, footPos, brokenState);
+    	if (facing == null)
+    		return false;
+
+    	if (dropItem && originalBedBlock.asItem() != Items.AIR)
+    		Block.dropStack(world, footPos, new ItemStack(originalBedBlock.asItem()));
+
+    	BlockPos headPos = footPos.offset(facing);
+    	int flags = Block.NOTIFY_LISTENERS | Block.FORCE_STATE;
+    	world.setBlockState(footPos, Blocks.AIR.getDefaultState(), flags);
+    	world.setBlockState(headPos, Blocks.AIR.getDefaultState(), flags);
+    	bedClaims.remove(footPos);
+    	originalBedBlocks.remove(footPos);
+    	return true;
+    }
+
+    public boolean hasRememberedOriginalBed(ServerWorld world, BlockPos pos)
+    {
+    	BlockPos footPos = normalizeBedFootPos(world, pos);
+    	return footPos != null && originalBedBlocks.containsKey(footPos);
     }
 
     public boolean hasBedClaim(UUID settlerUuid)
@@ -191,6 +281,19 @@ public class House extends Structure
     	return list;
     }
 
+    public NbtList writeOriginalBedBlocksToNbt()
+    {
+    	NbtList list = new NbtList();
+    	for (Map.Entry<BlockPos, Block> entry : originalBedBlocks.entrySet())
+    	{
+    		NbtCompound bedNbt = new NbtCompound();
+    		bedNbt.putLong("Position", entry.getKey().asLong());
+    		bedNbt.putString("Block", Registries.BLOCK.getId(entry.getValue()).toString());
+    		list.add(bedNbt);
+    	}
+    	return list;
+    }
+
     public void readBedClaimsFromNbt(NbtList list)
     {
     	bedClaims.clear();
@@ -200,6 +303,19 @@ public class House extends Structure
     		BlockPos bedPos = BlockPos.fromLong(bedNbt.getLong("Position"));
     		UUID settlerUuid = bedNbt.containsUuid("SettlerUuid") ? bedNbt.getUuid("SettlerUuid") : null;
     		bedClaims.put(bedPos, settlerUuid);
+    	}
+    }
+
+    public void readOriginalBedBlocksFromNbt(NbtList list)
+    {
+    	originalBedBlocks.clear();
+    	for (int i = 0; i < list.size(); i++)
+    	{
+    		NbtCompound bedNbt = list.getCompound(i);
+    		BlockPos bedPos = BlockPos.fromLong(bedNbt.getLong("Position"));
+    		Block block = Registries.BLOCK.get(new Identifier(bedNbt.getString("Block")));
+    		if (block instanceof BedBlock)
+    			originalBedBlocks.put(bedPos, block);
     	}
     }
 
@@ -232,6 +348,22 @@ public class House extends Structure
     	return sortedBeds;
     }
 
+    private void rememberOriginalBedBlocks(ServerWorld world, List<BlockPos> bedPositions)
+    {
+    	Set<BlockPos> currentBedSet = new HashSet<>(bedPositions);
+    	originalBedBlocks.keySet().removeIf(bedPos -> !currentBedSet.contains(bedPos));
+
+    	for (BlockPos bedPos : bedPositions)
+    	{
+    		if (originalBedBlocks.containsKey(bedPos))
+    			continue;
+
+    		Block block = world.getBlockState(bedPos).getBlock();
+    		if (block instanceof BedBlock)
+    			originalBedBlocks.put(bedPos, block);
+    	}
+    }
+
     private BlockPos getClaimPriorityAnchor()
     {
     	if (getCustomEntrancePos() != null)
@@ -251,6 +383,18 @@ public class House extends Structure
     		return pos.offset(state.get(BedBlock.FACING).getOpposite());
 
     	return pos.toImmutable();
+    }
+
+    private Direction getBedFacing(ServerWorld world, BlockPos footPos, BlockState fallbackState)
+    {
+    	BlockState footState = world.getBlockState(footPos);
+    	if (footState.getBlock() instanceof BedBlock && footState.contains(BedBlock.FACING))
+    		return footState.get(BedBlock.FACING);
+
+    	if (fallbackState != null && fallbackState.getBlock() instanceof BedBlock && fallbackState.contains(BedBlock.FACING))
+    		return fallbackState.get(BedBlock.FACING);
+
+    	return null;
     }
 
     private void applyBedClaimColor(ServerWorld world, BlockPos footPos, boolean claimed)

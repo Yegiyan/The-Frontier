@@ -130,7 +130,10 @@ public class StructureFactory
 		}
 
 		if (structure instanceof House house)
+		{
 			structureNbt.put("BedClaims", house.writeBedClaimsToNbt());
+			structureNbt.put("OriginalBedBlocks", house.writeOriginalBedBlocksToNbt());
+		}
 	}
 
 	public static Structure loadStructureFromNbt(NbtCompound structureNbt, ServerWorld world)
@@ -196,8 +199,13 @@ public class StructureFactory
 				);
 			}
 
-			if (structure instanceof House house && structureNbt.contains("BedClaims"))
-				house.readBedClaimsFromNbt(structureNbt.getList("BedClaims", 10));
+			if (structure instanceof House house)
+			{
+				if (structureNbt.contains("BedClaims"))
+					house.readBedClaimsFromNbt(structureNbt.getList("BedClaims", 10));
+				if (structureNbt.contains("OriginalBedBlocks"))
+					house.readOriginalBedBlocksFromNbt(structureNbt.getList("OriginalBedBlocks", 10));
+			}
 
 			// resume structure's operation if needed
 			if (structure.isConstructing() || structure.isUpgrading() || structure.requiresRepair())
