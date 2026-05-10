@@ -231,7 +231,7 @@ public class StructureUpgradeManager
     
     public boolean isBlockedByTownHallTier()
     {
-        return structure.getType() != StructureType.TOWNHALL && structure.getTier() >= getConstructedTownHallTier() && structure.getTier() < structure.getMaxTier();
+        return structure.getType() != StructureType.TOWNHALL && structure.getTier() >= getUpgradeTierCap() && structure.getTier() < structure.getMaxTier();
     }
 
     private int getUpgradeTierCap()
@@ -239,8 +239,26 @@ public class StructureUpgradeManager
         if (structure.getType() == StructureType.TOWNHALL)
             return structure.getMaxTier();
 
+        if (hasConstructedCustomTownHall())
+            return structure.getMaxTier();
+
         int townHallTier = getConstructedTownHallTier();
         return Math.min(structure.getMaxTier(), townHallTier);
+    }
+
+    private boolean hasConstructedCustomTownHall()
+    {
+        com.frontier.settlements.Settlement settlement = SettlementManager.getSettlement(structure.getFaction());
+        if (settlement == null)
+            return false;
+
+        for (Structure settlementStructure : settlement.getStructures())
+        {
+            if (settlementStructure.getType() == StructureType.TOWNHALL && settlementStructure.isConstructed() && (settlementStructure.isCustom() || settlementStructure.isPlayerManaged()))
+                return true;
+        }
+
+        return false;
     }
 
     private int getConstructedTownHallTier()
