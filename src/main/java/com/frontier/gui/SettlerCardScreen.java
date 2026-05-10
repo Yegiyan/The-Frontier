@@ -3,6 +3,7 @@ package com.frontier.gui;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.gui.util.CheckboxElement;
@@ -66,7 +67,7 @@ public class SettlerCardScreen extends Screen
     Identifier skinTexture;
 
     private Text nameText;
-    private String notificationText;
+    private String notificationTooltip = "Needs materials";
     private Text professionText;
     
     private Text healthText;
@@ -82,7 +83,6 @@ public class SettlerCardScreen extends Screen
         super(Text.literal("Settler Card Screen"));
         this.settler = settler;
         this.inventory = settler.getInventory();
-        this.notificationText = "Notification!";
     }
 
     @Override
@@ -93,11 +93,13 @@ public class SettlerCardScreen extends Screen
         sendGuiFocusState(true);
         textures.clear();
         barTextures.clear();
+        if (hasUnmetNeed())
+        	requestNotificationTooltip();
 
         barTextures.add(new TextureElement(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, 0, 0, 256, 256, null, 1.0f, 1.0f));
         
         textures.add(new TextureElement(PROFESSION_TEXTURE, (backgroundPosX + 216), (backgroundPosY + 20), 12, 12, "Profession", 1.0f, 1.0f));
-        notificationTexture = new TextureElement(NOTIFICATION_TEXTURE, (backgroundPosX + 197), (backgroundPosY + 114), 12, 12, notificationText, 2.0f, 2.0f);
+        notificationTexture = new TextureElement(NOTIFICATION_TEXTURE, (backgroundPosX + 197), (backgroundPosY + 114), 12, 12, getNotificationTooltip(), 2.0f, 2.0f);
         
         barTextures.add(new TextureElement(HEALTH_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 48), 9, 9, 53, 0, 256, 256, "Health (" + (int) settler.getHealth() + " / 20)", 1.0f, 1.0f));
         barTextures.add(new TextureElement(HUNGER_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 59), 9, 8, 53, 28, 256, 256, "Hunger", 1.0f, 1.0f));
@@ -193,6 +195,7 @@ public class SettlerCardScreen extends Screen
 
             if (hasUnmetNeed())
             {
+            	notificationTexture.setToolTip(getNotificationTooltip());
             	notificationTexture.draw(context);
             	if (notificationTexture.isMouseOver(mouseX, mouseY))
             		TextUtil.renderTooltip(context, this.textRenderer, notificationTexture.getToolTip(), mouseX, mouseY);
@@ -243,7 +246,11 @@ public class SettlerCardScreen extends Screen
     {
         super.tick();
         if (this.settler != null && this.settler.isAlive() && this.settler.age % 20 == 0)
+        {
         	sendGuiFocusState(true);
+        	if (!toggleMenu && hasUnmetNeed())
+        		requestNotificationTooltip();
+        }
         if (this.settler.isDead() || !this.settler.isAlive() || this.settler.isRemoved())
         	MinecraftClient.getInstance().setScreen(null);
     }
@@ -290,6 +297,44 @@ public class SettlerCardScreen extends Screen
     private boolean hasUnmetNeed()
     {
     	return settler instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS;
+    }
+
+    private String getNotificationTooltip()
+    {
+    	if (settler instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS)
+    		return notificationTooltip;
+
+    	return "Needs attention";
+    }
+
+    public void setNotificationNeed(UUID settlerUUID, String structureName, String structureState)
+	{
+		if (!settler.getUuid().equals(settlerUUID))
+			return;
+
+		String action = switch (structureState)
+		{
+			case "Constructing" -> "construct";
+			case "Repairing" -> "repair";
+			case "Upgrading" -> "upgrade";
+			default -> "gather materials";
+		};
+
+		if (structureName != null && !structureName.isBlank() && !"gather materials".equals(action))
+			notificationTooltip = "Needs materials to " + action + " " + structureName;
+		else
+			notificationTooltip = "Needs materials";
+	}
+
+    private void requestNotificationTooltip()
+    {
+    	if (this.client == null || this.client.player == null || this.settler == null)
+    		return;
+
+    	PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
+    	passedData.writeUuid(settler.getUuid());
+    	passedData.writeString(settler.getSettlerFaction());
+    	ClientPlayNetworking.send(FrontierPacketsServer.SETTLER_NEEDS_REQUEST_ID, passedData);
     }
     
     private void sendGuiFocusState(boolean isOpen)

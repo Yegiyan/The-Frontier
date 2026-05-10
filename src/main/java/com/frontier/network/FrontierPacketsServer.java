@@ -617,6 +617,10 @@ public class FrontierPacketsServer
 	{
 		if (structure == null)
 			return "";
+		
+		String customName = structure.getName();
+		if (customName != null && !customName.isBlank())
+			return customName;
 
 		return switch (structure.getType())
 		{

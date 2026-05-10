@@ -74,6 +74,9 @@ public class StructureRepairManager
 
 			BlockState currentState = world.getBlockState(blockPos);
 
+			if (areEquivalentBedStates(currentState, expectedState))
+				return;
+
 			// first, check if block types match
 			if (!currentState.getBlock().equals(expectedState.getBlock()))
 			{
@@ -111,6 +114,22 @@ public class StructureRepairManager
 		return true;
 	}
 
+	private boolean areEquivalentBedStates(BlockState currentState, BlockState expectedState)
+	{
+		if (!(currentState.getBlock() instanceof BedBlock) || !(expectedState.getBlock() instanceof BedBlock))
+			return false;
+
+		return areEqualIfPresent(currentState, expectedState, BedBlock.PART)
+			&& areEqualIfPresent(currentState, expectedState, BedBlock.FACING);
+	}
+
+	private <T extends Comparable<T>> boolean areEqualIfPresent(BlockState currentState, BlockState expectedState, Property<T> property)
+	{
+		return currentState.contains(property)
+			&& expectedState.contains(property)
+			&& currentState.get(property).equals(expectedState.get(property));
+	}
+
 	// detects blocks that need to be repaired, including fence gates and doors
 	private Map<BlockPos, BlockState> detectMissingBlocks(ServerWorld world)
 	{
@@ -123,6 +142,9 @@ public class StructureRepairManager
 				return;
 
 			BlockState currentState = world.getBlockState(blockPos);
+
+			if (areEquivalentBedStates(currentState, expectedState))
+				return;
 
 			// check if block types match
 			if (!currentState.getBlock().equals(expectedState.getBlock()))

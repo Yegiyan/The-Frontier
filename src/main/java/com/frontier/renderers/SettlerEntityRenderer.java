@@ -2,7 +2,10 @@ package com.frontier.renderers;
 
 import java.awt.Color;
 
+import com.frontier.entities.settler.ArchitectEntity;
+import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.goals.architect.ArchitectState;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -23,6 +26,7 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     
     private final MinecraftClient client = MinecraftClient.getInstance();
     private static final double SHOW_NAME_DISTANCE = 10D;
+    private static final int LIGHT_RED = 0xFF7777;
 
     public SettlerEntityRenderer(EntityRendererFactory.Context context) 
     {
@@ -39,10 +43,14 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
         model = gender.equals("Male") ? normal : slim;
         super.render(entity, yaw, tickDelta, matrices, vertexConsumers, light);
   
+        if (client.player == null)
+        	return;
+
         double distance = client.player.distanceTo(entity);
         if (distance <= SHOW_NAME_DISTANCE)
         {
-        	renderText(Text.literal("Current Goal"), Colors.WHITE, 0.80D, entity, matrices, vertexConsumers, light);
+        	int goalColor = hasNotification(entity) ? LIGHT_RED : Colors.WHITE;
+        	renderText(getGoalText(entity), goalColor, 0.80D, entity, matrices, vertexConsumers, light);
         	renderText(entity.getName(), new Color(255, 255, 255, 255).getRGB(), 0.50D, entity, matrices, vertexConsumers, light);
         }
     }
@@ -73,6 +81,54 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
                     return new Identifier("frontier", "textures/entity/farmer/farmer_female_" + index + ".png");
         } 
         return null;
+    }
+
+    private Text getGoalText(SettlerEntity entity)
+    {
+    	if (hasNotification(entity))
+    		return Text.literal("Requires Attention");
+
+    	if (entity.isMovementPausedForInteraction())
+    		return Text.literal("Talking");
+
+    	if (entity.getTarget() != null)
+    		return Text.literal("Defending Self");
+
+    	if (entity instanceof ArchitectEntity architect)
+    		return Text.literal(getArchitectGoalText(architect));
+
+    	if (entity instanceof NomadEntity)
+    		return Text.literal(isNight() ? "Leaving Settlement" : "Visiting Settlement");
+
+    	if ("Farmer".equals(entity.getSettlerProfession()))
+    		return Text.literal("Wandering");
+
+    	return Text.literal("Idle");
+    }
+
+    private boolean hasNotification(SettlerEntity entity)
+    {
+    	return entity instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS;
+    }
+
+    private String getArchitectGoalText(ArchitectEntity architect)
+    {
+    	return switch (architect.getState())
+    	{
+    		case IDLE -> "Idle";
+    		case GOING_TO_BUILD_SITE -> "Going to Build Site";
+    		case GOING_TO_TOWNHALL -> "Going to Town Hall";
+    		case IDLE_IN_TOWNHALL -> "Waiting in Town Hall";
+    		case GATHER_MATERIALS -> "Gathering Materials";
+    		case BUILD_STRUCTURE -> "Constructing";
+    		case REPAIR_STRUCTURE -> "Repairing";
+    		case UPGRADE_STRUCTURE -> "Upgrading";
+    	};
+    }
+
+    private boolean isNight()
+    {
+    	return client.world != null && !client.world.isDay();
     }
     
     private void renderText(Text text, int textColor, double height, SettlerEntity entity, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light)

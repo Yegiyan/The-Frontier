@@ -10,6 +10,7 @@ import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.ArchitectScreen;
 import com.frontier.gui.PlayerCardScreen;
+import com.frontier.gui.SettlerCardScreen;
 import com.frontier.gui.SettlerNeedsScreen;
 import com.frontier.settlements.SettlementManager;
 
@@ -111,6 +112,8 @@ public class FrontierPacketsClient
 			{
 				if (MinecraftClient.getInstance().currentScreen instanceof SettlerNeedsScreen needsScreen)
 					needsScreen.setMissingMaterials(settlerUUID, missingMaterials, structureName, structureCoords, structureState);
+				else if (MinecraftClient.getInstance().currentScreen instanceof SettlerCardScreen cardScreen)
+					cardScreen.setNotificationNeed(settlerUUID, structureName, structureState);
 			});
 		});
 	}
