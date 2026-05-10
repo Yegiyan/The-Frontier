@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.frontier.entities.settler.ArchitectEntity;
+import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.gui.util.CheckboxElement;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.goals.architect.ArchitectState;
@@ -317,9 +318,16 @@ public class SettlerCardScreen extends Screen
     		notifications.add(new NotificationEntry(getNotificationTooltip(), NotificationAction.OPEN_NEEDS));
     	if (hasBedNeed())
     		notifications.add(new NotificationEntry("Needs a bed to claim", NotificationAction.NONE));
+		if (hasHoeNeed())
+			notifications.add(new NotificationEntry(((FarmerEntity) settler).getHoeNeedTooltip(), NotificationAction.NONE));
 
     	return notifications;
     }
+
+	private boolean hasHoeNeed()
+	{
+		return settler instanceof FarmerEntity farmer && farmer.needsUsableHoe();
+	}
 
     private String getNotificationTooltip()
     {

@@ -2,6 +2,7 @@ package com.frontier.entities.settler;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,25 +10,34 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import com.frontier.Frontier;
 import com.frontier.PlayerData;
 import com.frontier.calendar.FrontierCalendarManager;
 import com.frontier.gui.SettlerCardScreen;
+import com.frontier.goals.SettlerDoorHandler;
 import com.frontier.goals.SettlerGoToTownHallGoal;
 import com.frontier.goals.SettlerIdleInTownHallGoal;
 import com.frontier.network.FrontierPacketsServer;
 import com.frontier.settlements.Grave;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
+import com.frontier.structures.BlockStateHelper;
 import com.frontier.structures.Structure;
+import com.frontier.structures.StructureType;
 import com.frontier.structures.settlement.House;
 
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.block.BarrelBlock;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.ChestBlock;
+import net.minecraft.block.entity.BarrelBlockEntity;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.LivingEntity;
@@ -44,6 +54,7 @@ import net.minecraft.entity.mob.PathAwareEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.inventory.SimpleInventory;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -53,6 +64,8 @@ import net.minecraft.nbt.NbtList;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
@@ -61,6 +74,7 @@ import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.LocalDifficulty;
@@ -89,10 +103,21 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private UUID guiViewerUuid;
 	private int guiViewerTicksRemaining;
 	private int clientWorkSwingStartAge = -WORK_SWING_DURATION;
+	private BlockPos openedContainerChestPos;
+	private BlockPos openedContainerBarrelPos;
+	private int openedContainerChestCloseAge;
+	private int openedContainerBarrelCloseAge;
+	private final SettlerDoorHandler storageInteractionDoorHandler;
+	private int storageInteractionLingerUntilAge;
+	private int storageInteractionRepathCooldown;
 
 	private static final int GUI_VIEWER_TIMEOUT_TICKS = 40;
 	private static final int WORK_SWING_DURATION = 6;
 	private static final byte WORK_SWING_STATUS = 61;
+	private static final int CONTAINER_CLOSE_DELAY_TICKS = 35;
+	private static final int STORAGE_INTERACTION_LINGER_TICKS = 40;
+	private static final int STORAGE_INTERACTION_REPATH_TICKS = 20;
+	private static final double STORAGE_INTERACTION_DISTANCE_SQUARED = 4.0D;
 	private static final int BED_CLAIM_CHECK_INTERVAL_TICKS = 20 * 10;
 	private double moveSpeed = 0.5D;
 	
@@ -100,6 +125,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
     {
         super(entityType, world);
         this.inventory = new SimpleInventory(27);
+        this.storageInteractionDoorHandler = new SettlerDoorHandler(this);
         this.dataTracker.startTracking(SETTLER_FIRST_NAME, "");
         this.dataTracker.startTracking(SETTLER_LAST_NAME, "");
         this.dataTracker.startTracking(SETTLER_FULL_NAME, "");
@@ -189,6 +215,343 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			return 0.0F;
 
 		return elapsedTicks / (float) WORK_SWING_DURATION;
+	}
+
+	protected StorageItemTarget findStorageItemTarget(ServerWorld world, List<Structure> storageStructures, Item[] itemsBestToWorst, Predicate<Item> canUseItem)
+	{
+		for (Item item : itemsBestToWorst)
+		{
+			if (canUseItem != null && !canUseItem.test(item))
+				continue;
+
+			for (Structure storageStructure : storageStructures)
+			{
+				for (BlockPos containerPos : getStorageContainerPositions(world, storageStructure))
+				{
+					if (containerHasItem(world, containerPos, item))
+						return new StorageItemTarget(containerPos, item);
+				}
+			}
+		}
+
+		return null;
+	}
+
+	protected boolean transferOneItemFromContainer(ServerWorld world, BlockPos containerPos, Item item)
+	{
+		BlockEntity blockEntity = world.getBlockEntity(containerPos);
+		if (!(blockEntity instanceof Inventory inventory))
+			return false;
+
+		for (int slot = 0; slot < inventory.size(); slot++)
+		{
+			ItemStack sourceStack = inventory.getStack(slot);
+			if (sourceStack.isEmpty() || sourceStack.getItem() != item)
+				continue;
+
+			ItemStack transferStack = sourceStack.copy();
+			transferStack.setCount(1);
+			ItemStack remainder = getInventory().addStack(transferStack);
+			if (!remainder.isEmpty())
+				return false;
+
+			sourceStack.decrement(1);
+			if (sourceStack.isEmpty())
+				inventory.setStack(slot, ItemStack.EMPTY);
+
+			inventory.markDirty();
+			blockEntity.markDirty();
+			animateContainerTransfer(world, containerPos, blockEntity);
+			return true;
+		}
+
+		return false;
+	}
+
+	protected boolean containerHasItem(ServerWorld world, BlockPos containerPos, Item item)
+	{
+		BlockEntity blockEntity = world.getBlockEntity(containerPos);
+		if (!(blockEntity instanceof Inventory inventory))
+			return false;
+
+		for (int slot = 0; slot < inventory.size(); slot++)
+		{
+			ItemStack stack = inventory.getStack(slot);
+			if (!stack.isEmpty() && stack.getItem() == item)
+				return true;
+		}
+
+		return false;
+	}
+
+	protected List<BlockPos> getStorageContainerPositions(ServerWorld world, Structure storageStructure)
+	{
+		List<BlockPos> containerPositions = new ArrayList<>();
+		containerPositions.addAll(storageStructure.getInventoryManager().findChests(world));
+		containerPositions.addAll(storageStructure.getInventoryManager().findBarrels(world));
+		addContainersInsideStructureBounds(world, storageStructure, containerPositions);
+		return containerPositions;
+	}
+
+	protected List<Structure> getConstructedSharedStorageStructures()
+	{
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+			return List.of();
+
+		return settlement.getStructures().stream()
+			.filter(structure -> structure.isConstructed()
+				&& (structure.getType() == StructureType.TOWNHALL
+					|| structure.getType() == StructureType.WAREHOUSE))
+			.toList();
+	}
+
+	protected List<Structure> getConstructedSharedAndOwnedStorageStructures()
+	{
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+			return List.of();
+
+		return settlement.getStructures().stream()
+			.filter(structure -> structure.isConstructed()
+				&& (structure.getType() == StructureType.TOWNHALL
+					|| structure.getType() == StructureType.WAREHOUSE
+					|| isOwnedHouseStorage(structure)))
+			.toList();
+	}
+
+	protected boolean isOwnedHouseStorage(Structure structure)
+	{
+		return hasClaimedBed()
+			&& structure instanceof House house
+			&& house.isActive()
+			&& house.hasBedClaim(getUuid());
+	}
+
+	protected StorageFetchResult tickStorageItemFetch(ServerWorld world, StorageItemTarget storageTarget, double speed)
+	{
+		if (isLingeringAfterStorageInteraction())
+		{
+			getNavigation().stop();
+			return StorageFetchResult.LINGERING;
+		}
+
+		if (storageTarget == null)
+			return StorageFetchResult.NO_TARGET;
+
+		if (!containerHasItem(world, storageTarget.containerPos, storageTarget.item))
+			return StorageFetchResult.TARGET_MISSING;
+
+		if (isWithinStorageInteractionDistance(storageTarget.containerPos))
+		{
+			if (transferOneItemFromContainer(world, storageTarget.containerPos, storageTarget.item))
+			{
+				syncInventory();
+				markDirty();
+				startStorageInteractionLinger();
+				return StorageFetchResult.TRANSFERRED;
+			}
+
+			return StorageFetchResult.TRANSFER_FAILED;
+		}
+
+		moveToStorageInteractionTarget(storageTarget.containerPos, speed);
+		return StorageFetchResult.MOVING;
+	}
+
+	protected boolean isLingeringAfterStorageInteraction()
+	{
+		return storageInteractionLingerUntilAge > this.age;
+	}
+
+	protected void resetStorageInteractionPathing()
+	{
+		storageInteractionRepathCooldown = 0;
+	}
+
+	protected void clearStorageInteractionState()
+	{
+		storageInteractionLingerUntilAge = 0;
+		storageInteractionRepathCooldown = 0;
+		storageInteractionDoorHandler.stop();
+	}
+
+	private void startStorageInteractionLinger()
+	{
+		storageInteractionLingerUntilAge = this.age + STORAGE_INTERACTION_LINGER_TICKS;
+		getNavigation().stop();
+	}
+
+	private boolean isWithinStorageInteractionDistance(BlockPos containerPos)
+	{
+		return this.getPos().squaredDistanceTo(containerPos.getX() + 0.5D, containerPos.getY() + 0.5D, containerPos.getZ() + 0.5D) <= STORAGE_INTERACTION_DISTANCE_SQUARED;
+	}
+
+	private void moveToStorageInteractionTarget(BlockPos targetPos, double speed)
+	{
+		storageInteractionDoorHandler.tick(targetPos, speed);
+		if (storageInteractionRepathCooldown > 0 && !getNavigation().isIdle())
+		{
+			storageInteractionRepathCooldown--;
+			return;
+		}
+
+		getNavigation().startMovingTo(targetPos.getX() + 0.5D, targetPos.getY(), targetPos.getZ() + 0.5D, speed);
+		storageInteractionRepathCooldown = STORAGE_INTERACTION_REPATH_TICKS;
+	}
+
+	private void animateContainerTransfer(ServerWorld world, BlockPos containerPos, BlockEntity blockEntity)
+	{
+		triggerWorkSwing();
+		if (blockEntity instanceof ChestBlockEntity)
+			openContainerChest(world, containerPos);
+		else if (blockEntity instanceof BarrelBlockEntity)
+			openContainerBarrel(world, containerPos);
+	}
+
+	private void openContainerChest(ServerWorld world, BlockPos chestPos)
+	{
+		BlockState state = world.getBlockState(chestPos);
+		if (!(state.getBlock() instanceof ChestBlock chestBlock))
+			return;
+
+		closeOpenedContainerChest(world);
+		world.addSyncedBlockEvent(chestPos, chestBlock, 1, 1);
+		world.playSound(null, chestPos, SoundEvents.BLOCK_CHEST_OPEN, SoundCategory.BLOCKS, 0.5F, world.random.nextFloat() * 0.1F + 0.9F);
+		openedContainerChestPos = chestPos;
+		openedContainerChestCloseAge = this.age + CONTAINER_CLOSE_DELAY_TICKS;
+	}
+
+	private void openContainerBarrel(ServerWorld world, BlockPos barrelPos)
+	{
+		BlockState state = world.getBlockState(barrelPos);
+		if (!(state.getBlock() instanceof BarrelBlock))
+			return;
+
+		closeOpenedContainerBarrel(world);
+		if (!state.get(BarrelBlock.OPEN))
+			world.setBlockState(barrelPos, state.with(BarrelBlock.OPEN, true), 3);
+
+		world.playSound(null, barrelPos, SoundEvents.BLOCK_BARREL_OPEN, SoundCategory.BLOCKS, 0.5F, world.random.nextFloat() * 0.1F + 0.9F);
+		openedContainerBarrelPos = barrelPos;
+		openedContainerBarrelCloseAge = this.age + CONTAINER_CLOSE_DELAY_TICKS;
+	}
+
+	private void closeOpenedContainersIfReady(ServerWorld world)
+	{
+		if (openedContainerChestPos != null && this.age >= openedContainerChestCloseAge)
+			closeOpenedContainerChest(world);
+
+		if (openedContainerBarrelPos != null && this.age >= openedContainerBarrelCloseAge)
+			closeOpenedContainerBarrel(world);
+	}
+
+	private void closeOpenedContainerChest(ServerWorld world)
+	{
+		if (openedContainerChestPos == null)
+			return;
+
+		BlockState state = world.getBlockState(openedContainerChestPos);
+		if (state.getBlock() instanceof ChestBlock chestBlock)
+		{
+			world.addSyncedBlockEvent(openedContainerChestPos, chestBlock, 1, 0);
+			world.playSound(null, openedContainerChestPos, SoundEvents.BLOCK_CHEST_CLOSE, SoundCategory.BLOCKS, 0.5F, world.random.nextFloat() * 0.1F + 0.9F);
+		}
+
+		openedContainerChestPos = null;
+		openedContainerChestCloseAge = 0;
+	}
+
+	private void closeOpenedContainerBarrel(ServerWorld world)
+	{
+		if (openedContainerBarrelPos == null)
+			return;
+
+		BlockState state = world.getBlockState(openedContainerBarrelPos);
+		if (state.getBlock() instanceof BarrelBlock && state.get(BarrelBlock.OPEN))
+		{
+			world.setBlockState(openedContainerBarrelPos, state.with(BarrelBlock.OPEN, false), 3);
+			world.playSound(null, openedContainerBarrelPos, SoundEvents.BLOCK_BARREL_CLOSE, SoundCategory.BLOCKS, 0.5F, world.random.nextFloat() * 0.1F + 0.9F);
+		}
+
+		openedContainerBarrelPos = null;
+		openedContainerBarrelCloseAge = 0;
+	}
+
+	private void addContainersInsideStructureBounds(ServerWorld world, Structure storageStructure, List<BlockPos> containerPositions)
+	{
+		Box bounds = getStructureBounds(storageStructure);
+		if (bounds == null)
+			return;
+
+		int minX = (int) Math.floor(bounds.minX);
+		int minY = (int) Math.floor(bounds.minY);
+		int minZ = (int) Math.floor(bounds.minZ);
+		int maxX = (int) Math.ceil(bounds.maxX);
+		int maxY = (int) Math.ceil(bounds.maxY);
+		int maxZ = (int) Math.ceil(bounds.maxZ);
+
+		for (int x = minX; x <= maxX; x++)
+		{
+			for (int y = minY; y <= maxY; y++)
+			{
+				for (int z = minZ; z <= maxZ; z++)
+				{
+					BlockPos pos = new BlockPos(x, y, z);
+					if (containerPositions.contains(pos))
+						continue;
+
+					BlockEntity blockEntity = world.getBlockEntity(pos);
+					if (blockEntity instanceof ChestBlockEntity || blockEntity instanceof BarrelBlockEntity)
+						containerPositions.add(pos);
+				}
+			}
+		}
+	}
+
+	private Box getStructureBounds(Structure structure)
+	{
+		if (structure == null)
+			return null;
+
+		if (structure.isCustom() && structure.getCustomMinPos() != null && structure.getCustomMaxPos() != null)
+			return new Box(structure.getCustomMinPos(), structure.getCustomMaxPos().add(1, 1, 1)).expand(1.0D);
+
+		int[] size = structure.getStructureSize();
+		if (size == null || size.length < 3)
+			return null;
+
+		BlockPos minPos = structure.getPosition();
+		RotatedFootprint footprint = getRotatedFootprint(size[0], size[2], structure.getFacing());
+		BlockPos boundsMin = minPos.add(footprint.minX, 0, footprint.minZ);
+		BlockPos boundsMax = minPos.add(footprint.maxX + 1, size[1] + 1, footprint.maxZ + 1);
+		return new Box(boundsMin, boundsMax).expand(1.0D);
+	}
+
+	private static RotatedFootprint getRotatedFootprint(int sizeX, int sizeZ, Direction facing)
+	{
+		int centerX = sizeX / 2;
+		int centerZ = sizeZ / 2;
+		int minX = Integer.MAX_VALUE;
+		int minZ = Integer.MAX_VALUE;
+		int maxX = Integer.MIN_VALUE;
+		int maxZ = Integer.MIN_VALUE;
+
+		int[] xValues = { 0, sizeX - 1 };
+		int[] zValues = { 0, sizeZ - 1 };
+		for (int x : xValues)
+		{
+			for (int z : zValues)
+			{
+				BlockPos rotatedPos = BlockStateHelper.rotateAroundCenter(new BlockPos(x, 0, z), facing, centerX, centerZ);
+				minX = Math.min(minX, rotatedPos.getX());
+				minZ = Math.min(minZ, rotatedPos.getZ());
+				maxX = Math.max(maxX, rotatedPos.getX());
+				maxZ = Math.max(maxZ, rotatedPos.getZ());
+			}
+		}
+
+		return new RotatedFootprint(minX, minZ, maxX, maxZ);
 	}
 	
 	@Override
@@ -630,6 +993,11 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	public void mobTick() 
 	{
 	    super.mobTick();
+
+	    if (!this.getWorld().isClient && this.getWorld() instanceof ServerWorld world)
+	    {
+	        closeOpenedContainersIfReady(world);
+	    }
 	    
 	    if (!this.getWorld().isClient && this.guiViewerUuid != null && this.getServer() != null)
 	    {
@@ -1010,5 +1378,43 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	public boolean isMovementPausedForInteraction()
 	{
 		return this.guiViewerUuid != null;
+	}
+
+	protected static class StorageItemTarget
+	{
+		protected final BlockPos containerPos;
+		protected final Item item;
+
+		protected StorageItemTarget(BlockPos containerPos, Item item)
+		{
+			this.containerPos = containerPos;
+			this.item = item;
+		}
+	}
+
+	protected enum StorageFetchResult
+	{
+		NO_TARGET,
+		MOVING,
+		LINGERING,
+		TARGET_MISSING,
+		TRANSFERRED,
+		TRANSFER_FAILED
+	}
+
+	private static class RotatedFootprint
+	{
+		private final int minX;
+		private final int minZ;
+		private final int maxX;
+		private final int maxZ;
+
+		private RotatedFootprint(int minX, int minZ, int maxX, int maxZ)
+		{
+			this.minX = minX;
+			this.minZ = minZ;
+			this.maxX = maxX;
+			this.maxZ = maxZ;
+		}
 	}
 }

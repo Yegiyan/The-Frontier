@@ -3,6 +3,7 @@ package com.frontier.renderers;
 import java.awt.Color;
 
 import com.frontier.entities.settler.ArchitectEntity;
+import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.goals.architect.ArchitectState;
@@ -121,6 +122,13 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     		if (firstAlert == null)
     			firstAlert = "Needs Materials";
     	}
+
+		if (entity instanceof FarmerEntity farmer && farmer.needsUsableHoe())
+		{
+			alertCount++;
+			if (firstAlert == null)
+				firstAlert = "Needs Hoe";
+		}
 
     	if (alertCount == 0)
     		return null;
