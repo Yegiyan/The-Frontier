@@ -34,8 +34,8 @@ public class FarmerEntity extends SettlerEntity
 	protected void initGoals()
 	{
 		super.initGoals();
-		this.goalSelector.add(1, new WanderAroundFarGoal(this, 0.3D, 0.015F));
-		this.goalSelector.add(2, new SelfDefenseGoal(this));
+		this.goalSelector.add(1, new SelfDefenseGoal(this));
+		this.goalSelector.add(5, new WanderAroundFarGoal(this, 0.3D, 0.015F));
 	}
 	
 	@Override

@@ -49,6 +49,11 @@ public class SettlerCardScreen extends Screen
     private static final Identifier HUNGER_TEXTURE = new Identifier("minecraft", "textures/gui/icons.png");
     private static final Identifier MORALE_TEXTURE = new Identifier("minecraft", "textures/gui/icons.png");
     private static final Identifier SKILL_TEXTURE = new Identifier("minecraft", "textures/gui/icons.png");
+    private static final int MAX_VISIBLE_NOTIFICATIONS = 9;
+    private static final int NOTIFICATION_GRID_COLUMNS = 3;
+    private static final int NOTIFICATION_GRID_GAP = 2;
+    private static final int SINGLE_NOTIFICATION_X_OFFSET = 197;
+    private static final int SINGLE_NOTIFICATION_Y_OFFSET = 114;
 
     List<TextureElement> textures = new ArrayList<>();
     List<TextureElement> barTextures = new ArrayList<>();
@@ -60,7 +65,6 @@ public class SettlerCardScreen extends Screen
     private ButtonWidget taskButton;
     private ButtonWidget architectButton;
     private CheckboxElement autoRepairCheckbox;
-    private TextureElement notificationTexture;
     private boolean toggleMenu = false;
 
     MinecraftProfileTexture portrait;
@@ -93,14 +97,12 @@ public class SettlerCardScreen extends Screen
         sendGuiFocusState(true);
         textures.clear();
         barTextures.clear();
-        if (hasUnmetNeed())
+        if (hasMaterialNeed())
         	requestNotificationTooltip();
 
         barTextures.add(new TextureElement(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, 0, 0, 256, 256, null, 1.0f, 1.0f));
         
         textures.add(new TextureElement(PROFESSION_TEXTURE, (backgroundPosX + 216), (backgroundPosY + 20), 12, 12, "Profession", 1.0f, 1.0f));
-        notificationTexture = new TextureElement(NOTIFICATION_TEXTURE, (backgroundPosX + 197), (backgroundPosY + 114), 12, 12, getNotificationTooltip(), 2.0f, 2.0f);
-        
         barTextures.add(new TextureElement(HEALTH_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 48), 9, 9, 53, 0, 256, 256, "Health (" + (int) settler.getHealth() + " / 20)", 1.0f, 1.0f));
         barTextures.add(new TextureElement(HUNGER_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 59), 9, 8, 53, 28, 256, 256, "Hunger", 1.0f, 1.0f));
         barTextures.add(new TextureElement(MORALE_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 68), 9, 9, 161, 0, 256, 256, "Morale", 1.0f, 1.0f));
@@ -193,12 +195,9 @@ public class SettlerCardScreen extends Screen
                 	TextUtil.renderTooltip(context, this.textRenderer, element.getToolTip(), mouseX, mouseY);
             }
 
-            if (hasUnmetNeed())
+            if (hasNotifications())
             {
-            	notificationTexture.setToolTip(getNotificationTooltip());
-            	notificationTexture.draw(context);
-            	if (notificationTexture.isMouseOver(mouseX, mouseY))
-            		TextUtil.renderTooltip(context, this.textRenderer, notificationTexture.getToolTip(), mouseX, mouseY);
+            	renderNotifications(context, mouseX, mouseY);
             }
             
             context.drawTexture(skinTexture, (backgroundPosX + 20), (backgroundPosY + 22), 8, 8, 8, 8, 64, 64);
@@ -248,7 +247,7 @@ public class SettlerCardScreen extends Screen
         if (this.settler != null && this.settler.isAlive() && this.settler.age % 20 == 0)
         {
         	sendGuiFocusState(true);
-        	if (!toggleMenu && hasUnmetNeed())
+        	if (!toggleMenu && hasMaterialNeed())
         		requestNotificationTooltip();
         }
         if (this.settler.isDead() || !this.settler.isAlive() || this.settler.isRemoved())
@@ -271,9 +270,10 @@ public class SettlerCardScreen extends Screen
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button)
     {
-    	if (!toggleMenu && hasUnmetNeed() && notificationTexture != null && notificationTexture.isMouseOver((int) mouseX, (int) mouseY))
+    	NotificationEntry clickedNotification = getClickedNotification((int) mouseX, (int) mouseY);
+    	if (!toggleMenu && clickedNotification != null)
     	{
-    		MinecraftClient.getInstance().setScreen(new SettlerNeedsScreen(settler));
+    		openNotification(clickedNotification);
     		return true;
     	}
 
@@ -296,12 +296,39 @@ public class SettlerCardScreen extends Screen
 
     private boolean hasUnmetNeed()
     {
+    	return hasMaterialNeed() || hasBedNeed();
+    }
+
+    private boolean hasMaterialNeed()
+    {
     	return settler instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS;
+    }
+
+    private boolean hasBedNeed()
+    {
+    	return settler.needsClaimedBed();
+    }
+
+    private boolean hasNotifications()
+    {
+    	return !getNotifications().isEmpty();
+    }
+
+    private List<NotificationEntry> getNotifications()
+    {
+    	List<NotificationEntry> notifications = new ArrayList<>();
+
+    	if (hasMaterialNeed())
+    		notifications.add(new NotificationEntry(getNotificationTooltip(), NotificationAction.OPEN_NEEDS));
+    	if (hasBedNeed())
+    		notifications.add(new NotificationEntry("Needs a bed to claim", NotificationAction.NONE));
+
+    	return notifications;
     }
 
     private String getNotificationTooltip()
     {
-    	if (settler instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS)
+    	if (hasMaterialNeed())
     		return notificationTooltip;
 
     	return "Needs attention";
@@ -326,6 +353,62 @@ public class SettlerCardScreen extends Screen
 			notificationTooltip = "Needs materials";
 	}
 
+    private void renderNotifications(DrawContext context, int mouseX, int mouseY)
+    {
+    	List<NotificationEntry> notifications = getNotifications();
+    	for (int i = 0; i < Math.min(notifications.size(), MAX_VISIBLE_NOTIFICATIONS); i++)
+    	{
+    		TextureElement notificationTexture = createNotificationTexture(notifications.get(i), i, notifications.size());
+    		notificationTexture.draw(context);
+    		if (notificationTexture.isMouseOver(mouseX, mouseY))
+    			TextUtil.renderTooltip(context, this.textRenderer, notificationTexture.getToolTip(), mouseX, mouseY);
+    	}
+    }
+
+    private NotificationEntry getClickedNotification(int mouseX, int mouseY)
+    {
+    	List<NotificationEntry> notifications = getNotifications();
+    	for (int i = 0; i < Math.min(notifications.size(), MAX_VISIBLE_NOTIFICATIONS); i++)
+    	{
+    		NotificationEntry notification = notifications.get(i);
+    		if (createNotificationTexture(notification, i, notifications.size()).isMouseOver(mouseX, mouseY))
+    			return notification;
+    	}
+
+    	return null;
+    }
+
+    private TextureElement createNotificationTexture(NotificationEntry notification, int index, int notificationCount)
+    {
+    	if (notificationCount <= 1)
+    		return new TextureElement(NOTIFICATION_TEXTURE, backgroundPosX + SINGLE_NOTIFICATION_X_OFFSET, backgroundPosY + SINGLE_NOTIFICATION_Y_OFFSET, 12, 12, notification.tooltip, 2.0f, 2.0f);
+
+    	float scale = getNotificationScale(notificationCount);
+    	int scaledSize = (int) (12 * scale);
+    	int cellSize = scaledSize + NOTIFICATION_GRID_GAP;
+    	int column = index % NOTIFICATION_GRID_COLUMNS;
+    	int row = index / NOTIFICATION_GRID_COLUMNS;
+    	int x = backgroundPosX + SINGLE_NOTIFICATION_X_OFFSET + (column * cellSize);
+    	int y = backgroundPosY + SINGLE_NOTIFICATION_Y_OFFSET + (row * cellSize);
+
+    	return new TextureElement(NOTIFICATION_TEXTURE, x, y, 12, 12, notification.tooltip, scale, scale);
+    }
+
+    private float getNotificationScale(int notificationCount)
+    {
+    	if (notificationCount <= 4)
+    		return 1.0f;
+    	if (notificationCount <= 6)
+    		return 0.85f;
+    	return 0.75f;
+    }
+
+    private void openNotification(NotificationEntry notification)
+    {
+    	if (notification.action == NotificationAction.OPEN_NEEDS)
+    		MinecraftClient.getInstance().setScreen(new SettlerNeedsScreen(settler));
+    }
+
     private void requestNotificationTooltip()
     {
     	if (this.client == null || this.client.player == null || this.settler == null)
@@ -346,5 +429,23 @@ public class SettlerCardScreen extends Screen
     	passedData.writeUuid(this.settler.getUuid());
     	passedData.writeBoolean(isOpen);
     	ClientPlayNetworking.send(FrontierPacketsServer.SETTLER_GUI_FOCUS_ID, passedData);
+    }
+
+    private enum NotificationAction
+    {
+    	OPEN_NEEDS,
+    	NONE
+    }
+
+    private static class NotificationEntry
+    {
+    	private final String tooltip;
+    	private final NotificationAction action;
+
+    	private NotificationEntry(String tooltip, NotificationAction action)
+    	{
+    		this.tooltip = tooltip;
+    		this.action = action;
+    	}
     }
 }

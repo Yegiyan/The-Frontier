@@ -86,7 +86,7 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     private Text getGoalText(SettlerEntity entity)
     {
     	if (hasNotification(entity))
-    		return Text.literal("Requires Attention");
+    		return Text.literal(entity.needsClaimedBed() ? "Needs Bed" : "Requires Attention");
 
     	if (entity.isMovementPausedForInteraction())
     		return Text.literal("Talking");
@@ -100,15 +100,15 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     	if (entity instanceof NomadEntity)
     		return Text.literal(isNight() ? "Leaving Settlement" : "Visiting Settlement");
 
-    	if ("Farmer".equals(entity.getSettlerProfession()))
-    		return Text.literal("Wandering");
+    	if (entity.shouldIdleInTownHall())
+    		return Text.literal(entity.getNavigation().isIdle() ? "Waiting in Town Hall" : "Going to Town Hall");
 
     	return Text.literal("Idle");
     }
 
     private boolean hasNotification(SettlerEntity entity)
     {
-    	return entity instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS;
+    	return entity.needsClaimedBed() || entity instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS;
     }
 
     private String getArchitectGoalText(ArchitectEntity architect)

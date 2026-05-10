@@ -14,6 +14,8 @@ import com.frontier.Frontier;
 import com.frontier.PlayerData;
 import com.frontier.calendar.FrontierCalendarManager;
 import com.frontier.gui.SettlerCardScreen;
+import com.frontier.goals.SettlerGoToTownHallGoal;
+import com.frontier.goals.SettlerIdleInTownHallGoal;
 import com.frontier.network.FrontierPacketsServer;
 import com.frontier.settlements.Grave;
 import com.frontier.settlements.Settlement;
@@ -77,6 +79,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private static final TrackedData<Integer> SETTLER_HUNGER = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<String> SETTLER_GENDER = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.STRING);
 	private static final TrackedData<Integer> SETTLER_TEXTURE = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	private static final TrackedData<Boolean> SETTLER_HAS_CLAIMED_BED = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
 	
 	public enum Expertise { GOVERNING, LABORING, CRAFTING, RANCHING, ARTISAN, MILITARY, NOVICE }
 	public List<String> genders = Arrays.asList("Male", "Female");
@@ -104,6 +107,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
         this.dataTracker.startTracking(SETTLER_SKILL, 0);
         this.dataTracker.startTracking(SETTLER_GENDER, "");
         this.dataTracker.startTracking(SETTLER_TEXTURE, 0);
+        this.dataTracker.startTracking(SETTLER_HAS_CLAIMED_BED, false);
     }
 
 	@Override
@@ -122,6 +126,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	protected void initGoals() 
 	{
 	    this.goalSelector.add(0, new SwimGoal(this));
+	    this.goalSelector.add(1, new SettlerGoToTownHallGoal(this, 0.45D));
+	    this.goalSelector.add(2, new SettlerIdleInTownHallGoal(this, 0.25D));
 	}
 	
 	@Override
@@ -198,6 +204,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    nbt.putInt("Hunger", this.getDataTracker().get(SETTLER_HUNGER));
 	    nbt.putString("Gender", getSettlerGender());
 	    nbt.putInt("Texture", this.getDataTracker().get(SETTLER_TEXTURE));
+	    nbt.putBoolean("HasClaimedBed", hasClaimedBed());
 	    
 	    nbt.putString("EntityType", this.getType().toString());
 	    
@@ -244,6 +251,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	        this.getDataTracker().set(SETTLER_GENDER, nbt.getString("Gender"));
 	    if (nbt.contains("Texture"))
 	        this.getDataTracker().set(SETTLER_TEXTURE, nbt.getInt("Texture"));
+	    if (nbt.contains("HasClaimedBed"))
+	    	this.getDataTracker().set(SETTLER_HAS_CLAIMED_BED, nbt.getBoolean("HasClaimedBed"));
 	    
 	    NbtList inventoryList = nbt.getList("Inventory", NbtElement.COMPOUND_TYPE);
 	    for (int i = 0; i < inventoryList.size(); i++)
@@ -647,7 +656,10 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 				continue;
 
 			if (house.hasBedClaim(getUuid()))
+			{
+				setHasClaimedBed(true);
 				return;
+			}
 
 			BlockPos availableBed = house.findNearestUnclaimedBed(world, getBlockPos());
 			if (availableBed == null)
@@ -663,7 +675,34 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		}
 
 		if (nearestHouse != null)
-			nearestHouse.claimBed(world, nearestBed, getUuid());
+			setHasClaimedBed(nearestHouse.claimBed(world, nearestBed, getUuid()));
+		else
+			setHasClaimedBed(false);
+	}
+
+	public boolean shouldHaveClaimedBed()
+	{
+		return !isNomad() && !(this instanceof ArchitectEntity) && !getSettlerFaction().isBlank();
+	}
+
+	public boolean needsClaimedBed()
+	{
+		return shouldHaveClaimedBed() && !hasClaimedBed();
+	}
+
+	public boolean shouldIdleInTownHall()
+	{
+		return needsClaimedBed() && !isMovementPausedForInteraction();
+	}
+
+	public boolean hasClaimedBed()
+	{
+		return this.dataTracker.get(SETTLER_HAS_CLAIMED_BED);
+	}
+
+	private void setHasClaimedBed(boolean hasClaimedBed)
+	{
+		this.dataTracker.set(SETTLER_HAS_CLAIMED_BED, hasClaimedBed);
 	}
 
 	private double getSquaredDistance(BlockPos a, BlockPos b)
