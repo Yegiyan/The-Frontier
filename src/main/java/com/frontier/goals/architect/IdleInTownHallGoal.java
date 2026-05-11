@@ -7,7 +7,7 @@ import java.util.Random;
 
 import com.frontier.Frontier;
 import com.frontier.entities.settler.ArchitectEntity;
-import com.frontier.goals.SettlerDoorHandler;
+import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
 import com.frontier.structures.Structure;

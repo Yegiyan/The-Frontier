@@ -20,9 +20,12 @@ import net.minecraft.block.BedBlock;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.AbstractPressurePlateBlock;
+import net.minecraft.block.ButtonBlock;
 import net.minecraft.block.ChestBlock;
 import net.minecraft.block.DoorBlock;
 import net.minecraft.block.FenceGateBlock;
+import net.minecraft.block.LeverBlock;
 import net.minecraft.block.enums.BedPart;
 import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.item.BlockItem;
@@ -49,6 +52,7 @@ public class StructureRepairManager
 		IGNORED_PROPERTIES.add("facing");
 		IGNORED_PROPERTIES.add("open");
 		IGNORED_PROPERTIES.add("powered");
+		IGNORED_PROPERTIES.add("power");
 		IGNORED_PROPERTIES.add("lit");
 		IGNORED_PROPERTIES.add("enabled");
 	}
@@ -181,6 +185,9 @@ public class StructureRepairManager
 			|| expectedBlock instanceof BellBlock
 			|| expectedBlock instanceof ChestBlock
 			|| expectedBlock instanceof BarrelBlock
+			|| expectedBlock instanceof AbstractPressurePlateBlock
+			|| expectedBlock instanceof ButtonBlock
+			|| expectedBlock instanceof LeverBlock
 			|| expectedState.isOf(Blocks.FURNACE);
 	}
 

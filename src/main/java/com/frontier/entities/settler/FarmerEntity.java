@@ -1,16 +1,16 @@
 package com.frontier.entities.settler;
 
-import java.util.EnumSet;
 import java.util.List;
 
+import com.frontier.entities.util.SettlerCraftingGoal;
+import com.frontier.entities.util.SettlerCraftingRequest;
 import com.frontier.goals.SelfDefenseGoal;
-import com.frontier.structures.Structure;
 
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.SpawnReason;
-import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.data.TrackedDataHandlerRegistry;
@@ -32,7 +32,6 @@ public class FarmerEntity extends SettlerEntity
 	private static final int HOE_STATUS_MISSING = 1;
 	private static final int HOE_STATUS_TOO_ADVANCED = 2;
 	private static final int HOE_CHECK_INTERVAL_TICKS = 20;
-	private static final int HOE_STORAGE_SEARCH_INTERVAL_TICKS = 20;
 	private static final double HOE_FETCH_SPEED = 0.45D;
 	private static final Item[] HOES_BEST_TO_WORST = new Item[]
 	{
@@ -43,8 +42,33 @@ public class FarmerEntity extends SettlerEntity
 		Items.STONE_HOE,
 		Items.WOODEN_HOE
 	};
-	private StorageItemTarget hoeStorageTarget;
-	private int nextHoeStorageSearchAge;
+	private static final SettlerCraftingRequest HOE_CRAFTING_REQUEST = new SettlerCraftingRequest()
+	{
+		@Override
+		public Item[] getOutputCandidatesBestToWorst()
+		{
+			return HOES_BEST_TO_WORST;
+		}
+
+		@Override
+		public boolean canUseOutput(SettlerEntity settler, Item item)
+		{
+			return getHoeRequiredSkill(item) >= 0 && getHoeRequiredSkill(item) <= settler.getSettlerSkill();
+		}
+
+		@Override
+		public net.minecraft.block.Block getWorkstationBlock()
+		{
+			return Blocks.CRAFTING_TABLE;
+		}
+
+		@Override
+		public void afterInventoryChanged(SettlerEntity settler)
+		{
+			if (settler instanceof FarmerEntity farmer)
+				farmer.refreshHoeStatus();
+		}
+	};
 
 	public static final Identifier[] FARMER_TEXTURES_MALE = new Identifier[]
 	{
@@ -67,7 +91,7 @@ public class FarmerEntity extends SettlerEntity
 	{
 		super.initGoals();
 		this.goalSelector.add(1, new SelfDefenseGoal(this));
-		this.goalSelector.add(2, new FetchUsableHoeGoal());
+		this.goalSelector.add(2, new SettlerCraftingGoal(this, HOE_CRAFTING_REQUEST, HOE_FETCH_SPEED));
 	}
 	
 	@Override
@@ -96,7 +120,7 @@ public class FarmerEntity extends SettlerEntity
 		if (!(getWorld() instanceof ServerWorld world))
 			return true;
 
-		return !hasHoeStorageTarget(world);
+		return !SettlerCraftingGoal.hasAvailableWork(this, HOE_CRAFTING_REQUEST, world);
 	}
 
 	@Override
@@ -128,63 +152,6 @@ public class FarmerEntity extends SettlerEntity
 			markDirty();
 			refreshHoeStatus();
 		}
-	}
-
-	private void tickHoeStorageFetch(ServerWorld world)
-	{
-		if (isLingeringAfterStorageInteraction())
-		{
-			tickStorageItemFetch(world, hoeStorageTarget, HOE_FETCH_SPEED);
-			return;
-		}
-
-		if (hasUsableHoe())
-		{
-			clearHoeStorageTarget();
-			return;
-		}
-
-		if (hoeStorageTarget == null)
-			return;
-
-		StorageFetchResult fetchResult = tickStorageItemFetch(world, hoeStorageTarget, HOE_FETCH_SPEED);
-		if (fetchResult == StorageFetchResult.TRANSFERRED)
-		{
-			refreshHoeStatus();
-		}
-		else if (fetchResult == StorageFetchResult.TARGET_MISSING || fetchResult == StorageFetchResult.TRANSFER_FAILED)
-		{
-			findHoeStorageTarget(world);
-		}
-	}
-
-	private void findHoeStorageTarget(ServerWorld world)
-	{
-		hoeStorageTarget = null;
-
-		List<Structure> storageStructures = getConstructedSharedAndOwnedStorageStructures();
-		hoeStorageTarget = findStorageItemTarget(world, storageStructures, HOES_BEST_TO_WORST, hoeItem -> getHoeRequiredSkill(hoeItem) <= getSettlerSkill());
-		if (hoeStorageTarget != null)
-			resetStorageInteractionPathing();
-	}
-
-	private boolean hasHoeStorageTarget(ServerWorld world)
-	{
-		if (hoeStorageTarget != null && containerHasItem(world, hoeStorageTarget.containerPos, hoeStorageTarget.item))
-			return true;
-
-		if (age < nextHoeStorageSearchAge)
-			return false;
-
-		nextHoeStorageSearchAge = age + HOE_STORAGE_SEARCH_INTERVAL_TICKS;
-		findHoeStorageTarget(world);
-		return hoeStorageTarget != null;
-	}
-
-	private void clearHoeStorageTarget()
-	{
-		hoeStorageTarget = null;
-		clearStorageInteractionState();
 	}
 
 	@Override
@@ -304,78 +271,5 @@ public class FarmerEntity extends SettlerEntity
 			return 80;
 
 		return -1;
-	}
-
-	private class FetchUsableHoeGoal extends Goal
-	{
-		private FetchUsableHoeGoal()
-		{
-			this.setControls(EnumSet.of(Goal.Control.MOVE));
-		}
-
-		@Override
-		public boolean canStart()
-		{
-			if (isMovementPausedForInteraction() || !(getWorld() instanceof ServerWorld world))
-				return false;
-
-			refreshHoeStatus();
-			if (hasUsableHoe())
-				return false;
-
-			if (hoeStorageTarget != null && containerHasItem(world, hoeStorageTarget.containerPos, hoeStorageTarget.item))
-				return true;
-
-			if (age < nextHoeStorageSearchAge)
-				return false;
-
-			nextHoeStorageSearchAge = age + HOE_STORAGE_SEARCH_INTERVAL_TICKS;
-			findHoeStorageTarget(world);
-			return hoeStorageTarget != null;
-		}
-
-		@Override
-		public boolean shouldContinue()
-		{
-			if (isMovementPausedForInteraction() || !(getWorld() instanceof ServerWorld world))
-				return false;
-
-			if (isLingeringAfterStorageInteraction())
-				return true;
-
-			if (hasUsableHoe() || hoeStorageTarget == null)
-				return false;
-
-			if (!containerHasItem(world, hoeStorageTarget.containerPos, hoeStorageTarget.item))
-				findHoeStorageTarget(world);
-
-			return hoeStorageTarget != null;
-		}
-
-		@Override
-		public boolean canStop()
-		{
-			return !isLingeringAfterStorageInteraction();
-		}
-
-		@Override
-		public void start()
-		{
-			resetStorageInteractionPathing();
-		}
-
-		@Override
-		public void tick()
-		{
-			if (getWorld() instanceof ServerWorld world)
-				tickHoeStorageFetch(world);
-		}
-
-		@Override
-		public void stop()
-		{
-			clearHoeStorageTarget();
-			getNavigation().stop();
-		}
 	}
 }

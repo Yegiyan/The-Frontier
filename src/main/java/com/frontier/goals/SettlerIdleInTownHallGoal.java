@@ -4,6 +4,7 @@ import java.util.EnumSet;
 import java.util.Random;
 
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.settlements.Settlement;
 import com.frontier.structures.Structure;
 import com.frontier.structures.StructureType;

@@ -3,7 +3,7 @@ package com.frontier.goals.architect;
 import java.util.EnumSet;
 
 import com.frontier.entities.settler.ArchitectEntity;
-import com.frontier.goals.SettlerDoorHandler;
+import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.structures.Structure;
 
 import net.minecraft.entity.ai.goal.Goal;

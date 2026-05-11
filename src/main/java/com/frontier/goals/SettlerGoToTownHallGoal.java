@@ -3,6 +3,7 @@ package com.frontier.goals;
 import java.util.EnumSet;
 
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.settlements.Settlement;
 import com.frontier.structures.Structure;
 import com.frontier.structures.StructureType;

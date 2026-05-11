@@ -1,4 +1,4 @@
-package com.frontier.goals;
+package com.frontier.entities.util;
 
 import java.util.HashMap;
 import java.util.HashSet;
