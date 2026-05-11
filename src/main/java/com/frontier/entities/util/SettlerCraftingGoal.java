@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 
 import com.frontier.entities.settler.SettlerEntity;
-import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.structures.Structure;
 
 import net.minecraft.entity.ai.goal.Goal;
