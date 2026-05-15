@@ -23,6 +23,9 @@ public class SettlerEntityModel extends PlayerEntityModel<SettlerEntity>
 		float workSwingProgress = entity.getWorkSwingProgress(tickDelta);
 		if (workSwingProgress > 0.0F)
 			animateWorkSwing(entity, workSwingProgress);
+
+		if (entity.isEatingFood())
+			animateEating(entity, animationProgress);
 	}
 
 	private void animateWorkSwing(SettlerEntity entity, float progress)
@@ -53,5 +56,16 @@ public class SettlerEntityModel extends PlayerEntityModel<SettlerEntity>
 		workingArm.pitch -= armPitchOffset * 1.2F + headPitchOffset;
 		workingArm.yaw += bodyYaw * 2.0F;
 		workingArm.roll += MathHelper.sin(progress * (float)Math.PI) * -0.4F;
+	}
+
+	private void animateEating(SettlerEntity entity, float animationProgress)
+	{
+		Arm mainArm = entity.getMainArm();
+		ModelPart eatingArm = mainArm == Arm.LEFT ? this.leftArm : this.rightArm;
+		float sideMultiplier = mainArm == Arm.LEFT ? -1.0F : 1.0F;
+
+		eatingArm.yaw = sideMultiplier * -0.35F;
+		eatingArm.pitch = -1.25F + MathHelper.sin(animationProgress * 0.6F) * 0.08F;
+		eatingArm.roll = sideMultiplier * 0.12F;
 	}
 }

@@ -91,13 +91,13 @@ public class ArchitectEntity extends SettlerEntity
 	protected void initGoals()
 	{
 		super.initGoals();
-	    this.goalSelector.add(1, new BuildStructureGoal(this, 0.45D));
-	    this.goalSelector.add(2, new RepairStructureGoal(this, 0.45D));
-	    this.goalSelector.add(3, new UpgradeStructureGoal(this, 0.45D));
-	    this.goalSelector.add(4, new GatherMaterialsGoal(this, 0.45D));
-	    this.goalSelector.add(5, new GoToBuildSiteGoal(this, 0.45D));
-	    this.goalSelector.add(6, new GoToTownHallGoal(this, 0.45D));
-	    this.goalSelector.add(7, new IdleInTownHallGoal(this, 0.4D));
+	    this.goalSelector.add(2, new BuildStructureGoal(this, 0.45D));
+	    this.goalSelector.add(3, new RepairStructureGoal(this, 0.45D));
+	    this.goalSelector.add(4, new UpgradeStructureGoal(this, 0.45D));
+	    this.goalSelector.add(5, new GatherMaterialsGoal(this, 0.45D));
+	    this.goalSelector.add(6, new GoToBuildSiteGoal(this, 0.45D));
+	    this.goalSelector.add(7, new GoToTownHallGoal(this, 0.45D));
+	    this.goalSelector.add(8, new IdleInTownHallGoal(this, 0.4D));
 	}
 	
 	@Override

@@ -211,6 +211,8 @@ public class SettlerCardScreen extends Screen
             drawBar(context, backgroundPosX + 29, backgroundPosY + 70, settler.getSettlerMorale() / 100.0f, 8);
             drawBar(context, backgroundPosX + 29, backgroundPosY + 80, settler.getSettlerSkill() / 100.0f, 6);
             
+            hungerText = Text.literal(String.valueOf(settler.getSettlerHunger()));
+            moraleText = Text.literal(String.valueOf(settler.getSettlerMorale()));
             context.drawText(this.textRenderer, healthText, (backgroundPosX + 218), (backgroundPosY + 49), new Color(65, 65, 65).getRGB(), false);
             context.drawText(this.textRenderer, hungerText, (backgroundPosX + 218), (backgroundPosY + 59), new Color(65, 65, 65).getRGB(), false);
             context.drawText(this.textRenderer, moraleText, (backgroundPosX + 218), (backgroundPosY + 69), new Color(65, 65, 65).getRGB(), false);
@@ -318,6 +320,8 @@ public class SettlerCardScreen extends Screen
     		notifications.add(new NotificationEntry(getNotificationTooltip(), NotificationAction.OPEN_NEEDS));
     	if (hasBedNeed())
     		notifications.add(new NotificationEntry("Needs a bed to claim", NotificationAction.NONE));
+    	if (settler.needsFood())
+    		notifications.add(new NotificationEntry("Needs food", NotificationAction.NONE));
 		if (hasHoeNeed())
 			notifications.add(new NotificationEntry(((FarmerEntity) settler).getHoeNeedTooltip(), NotificationAction.NONE));
 

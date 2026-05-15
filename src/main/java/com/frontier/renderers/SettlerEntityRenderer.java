@@ -123,6 +123,13 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     			firstAlert = "Needs Materials";
     	}
 
+    	if (entity.needsFood())
+    	{
+    		alertCount++;
+    		if (firstAlert == null)
+    			firstAlert = "Needs Food";
+    	}
+
 		if (entity instanceof FarmerEntity farmer && farmer.needsUsableHoe())
 		{
 			alertCount++;

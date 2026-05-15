@@ -18,6 +18,7 @@ import com.frontier.PlayerData;
 import com.frontier.calendar.FrontierCalendarManager;
 import com.frontier.gui.SettlerCardScreen;
 import com.frontier.entities.util.SettlerDoorHandler;
+import com.frontier.goals.SettlerEatFoodGoal;
 import com.frontier.goals.SettlerGoToTownHallGoal;
 import com.frontier.goals.SettlerIdleInTownHallGoal;
 import com.frontier.network.FrontierPacketsServer;
@@ -97,6 +98,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private static final TrackedData<String> SETTLER_GENDER = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.STRING);
 	private static final TrackedData<Integer> SETTLER_TEXTURE = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Boolean> SETTLER_HAS_CLAIMED_BED = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+	private static final TrackedData<Boolean> SETTLER_IS_EATING = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
 	
 	public enum Expertise { GOVERNING, LABORING, CRAFTING, RANCHING, ARTISAN, MILITARY, NOVICE }
 	public List<String> genders = Arrays.asList("Male", "Female");
@@ -121,6 +123,9 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private static final int STORAGE_INTERACTION_REPATH_TICKS = 20;
 	private static final double STORAGE_INTERACTION_DISTANCE_SQUARED = 4.0D;
 	private static final int BED_CLAIM_CHECK_INTERVAL_TICKS = 20 * 10;
+	private static final int MAX_SETTLER_STAT = 100;
+	private static final int HUNGER_DRAIN_INTERVAL_TICKS = 480;
+	private static final float STARVING_MORALE_LOSS_CHANCE = 0.01F;
 	private double moveSpeed = 0.5D;
 	
 	public SettlerEntity(EntityType<? extends PathAwareEntity> entityType, World world)
@@ -140,6 +145,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
         this.dataTracker.startTracking(SETTLER_GENDER, "");
         this.dataTracker.startTracking(SETTLER_TEXTURE, 0);
         this.dataTracker.startTracking(SETTLER_HAS_CLAIMED_BED, false);
+        this.dataTracker.startTracking(SETTLER_IS_EATING, false);
     }
 
 	@Override
@@ -158,8 +164,9 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	protected void initGoals() 
 	{
 	    this.goalSelector.add(0, new SwimGoal(this));
-	    this.goalSelector.add(1, new SettlerGoToTownHallGoal(this, 0.45D));
-	    this.goalSelector.add(2, new SettlerIdleInTownHallGoal(this, 0.25D));
+	    this.goalSelector.add(1, new SettlerEatFoodGoal(this, 0.45D));
+	    this.goalSelector.add(2, new SettlerGoToTownHallGoal(this, 0.45D));
+	    this.goalSelector.add(3, new SettlerIdleInTownHallGoal(this, 0.25D));
 	}
 	
 	@Override
@@ -356,6 +363,25 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 					|| structure.getType() == StructureType.WAREHOUSE
 					|| isOwnedHouseStorage(structure)))
 			.toList();
+	}
+
+	public List<Structure> getConstructedFoodStorageStructures()
+	{
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+			return List.of();
+
+		List<Structure> structures = new ArrayList<>();
+		settlement.getStructures().stream()
+			.filter(structure -> structure.isConstructed() && isOwnedHouseStorage(structure))
+			.forEach(structures::add);
+		settlement.getStructures().stream()
+			.filter(structure -> structure.isConstructed() && structure.getType() == StructureType.TOWNHALL)
+			.forEach(structures::add);
+		settlement.getStructures().stream()
+			.filter(structure -> structure.isConstructed() && structure.getType() == StructureType.WAREHOUSE)
+			.forEach(structures::add);
+		return structures;
 	}
 
 	protected boolean isOwnedHouseStorage(Structure structure)
@@ -1134,6 +1160,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    if (!this.getWorld().isClient && this.getWorld() instanceof ServerWorld world)
 	    {
 	        closeOpenedContainersIfReady(world);
+	        tickHunger();
 	    }
 	    
 	    if (!this.getWorld().isClient && this.guiViewerUuid != null && this.getServer() != null)
@@ -1165,6 +1192,15 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	    if (!this.getWorld().isClient && shouldCheckForClaimedBed())
 	    	claimAvailableBedIfNeeded();
+	}
+
+	private void tickHunger()
+	{
+		if (this.age > 0 && this.age % HUNGER_DRAIN_INTERVAL_TICKS == 0)
+			decreaseSettlerHunger(1);
+
+		if (getSettlerHunger() <= 0 && getSettlerMorale() > 0 && getRandom().nextFloat() < STARVING_MORALE_LOSS_CHANCE)
+			setSettlerMorale(getSettlerMorale() - 1);
 	}
 
 	private boolean shouldCheckForClaimedBed()
@@ -1444,7 +1480,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	}
 
 	public void setSettlerMorale(int morale) {
-	    this.dataTracker.set(SETTLER_MORALE, morale);
+	    this.dataTracker.set(SETTLER_MORALE, MathHelper.clamp(morale, 0, MAX_SETTLER_STAT));
 	}
 	
 	public int getSettlerSkill() {
@@ -1460,7 +1496,31 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	}
 
 	public void setSettlerHunger(int hunger) {
-	    this.dataTracker.set(SETTLER_HUNGER, hunger);
+	    this.dataTracker.set(SETTLER_HUNGER, MathHelper.clamp(hunger, 0, MAX_SETTLER_STAT));
+	}
+
+	public boolean isHungry() {
+	    return getSettlerHunger() <= SettlerEatFoodGoal.HUNGER_EAT_THRESHOLD;
+	}
+
+	public boolean needsFood() {
+	    return getSettlerHunger() <= SettlerEatFoodGoal.HUNGER_ALERT_THRESHOLD;
+	}
+
+	public void restoreSettlerHunger(int amount) {
+	    setSettlerHunger(getSettlerHunger() + amount);
+	}
+
+	public void decreaseSettlerHunger(int amount) {
+	    setSettlerHunger(getSettlerHunger() - amount);
+	}
+
+	public boolean isEatingFood() {
+	    return this.dataTracker.get(SETTLER_IS_EATING);
+	}
+
+	public void setEatingFood(boolean isEatingFood) {
+	    this.dataTracker.set(SETTLER_IS_EATING, isEatingFood);
 	}
 	
 	public String getSettlerGender() {
