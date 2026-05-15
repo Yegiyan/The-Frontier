@@ -22,8 +22,9 @@ import net.minecraft.util.math.BlockPos;
 
 public class SettlerEatFoodGoal extends Goal
 {
-	public static final int HUNGER_EAT_THRESHOLD = 80;
-	public static final int HUNGER_ALERT_THRESHOLD = 20;
+	public static final int HUNGER_EAT_THRESHOLD = 30;
+	public static final int HUNGER_EAT_TARGET = 80;
+	public static final int HUNGER_ALERT_THRESHOLD = HUNGER_EAT_THRESHOLD;
 
 	private static final int HUNGER_RESTORE_MULTIPLIER = 5;
 	private static final int MAX_HUNGER = 100;
@@ -47,7 +48,7 @@ public class SettlerEatFoodGoal extends Goal
 	@Override
 	public boolean canStart()
 	{
-		if (settler.isMovementPausedForInteraction() || !(settler.getWorld() instanceof ServerWorld world) || !settler.isHungry())
+		if (!(settler.getWorld() instanceof ServerWorld world) || !settler.isHungry())
 			return false;
 
 		if (hasInventoryFood())
@@ -63,7 +64,7 @@ public class SettlerEatFoodGoal extends Goal
 	@Override
 	public boolean shouldContinue()
 	{
-		if (settler.isMovementPausedForInteraction() || !(settler.getWorld() instanceof ServerWorld world) || !settler.isHungry())
+		if (!(settler.getWorld() instanceof ServerWorld world) || !shouldKeepEating())
 			return false;
 
 		return hasInventoryFood()
@@ -95,6 +96,9 @@ public class SettlerEatFoodGoal extends Goal
 			tickEating(world);
 			return;
 		}
+
+		if (!shouldKeepEating())
+			return;
 
 		if (startEatingBestInventoryFood())
 		{
@@ -140,13 +144,7 @@ public class SettlerEatFoodGoal extends Goal
 
 	private boolean hasInventoryFood()
 	{
-		for (int slot = 0; slot < settler.getInventory().size(); slot++)
-		{
-			if (isFood(settler.getInventory().getStack(slot)))
-				return true;
-		}
-
-		return false;
+		return findBestFoodSlot(settler.getInventory()) >= 0;
 	}
 
 	private boolean startEatingBestInventoryFood()
@@ -187,7 +185,7 @@ public class SettlerEatFoodGoal extends Goal
 		if (eatingSlot >= 0)
 		{
 			ItemStack stack = settler.getInventory().getStack(eatingSlot);
-			if (isFood(stack))
+			if (isFittingFood(stack))
 			{
 				settler.restoreSettlerHunger(getFoodRestoreAmount(stack));
 				stack.decrement(1);
@@ -218,6 +216,11 @@ public class SettlerEatFoodGoal extends Goal
 		return eatingTicksRemaining > 0;
 	}
 
+	private boolean shouldKeepEating()
+	{
+		return settler.getSettlerHunger() < HUNGER_EAT_TARGET;
+	}
+
 	private void playEatingEffects(ServerWorld world)
 	{
 		world.playSound(null, settler.getX(), settler.getY(), settler.getZ(), SoundEvents.ENTITY_GENERIC_EAT, SoundCategory.NEUTRAL, 0.8F, 0.8F + settler.getRandom().nextFloat() * 0.4F);
@@ -245,86 +248,58 @@ public class SettlerEatFoodGoal extends Goal
 	private int findBestFoodSlot(Inventory inventory)
 	{
 		int missingHunger = MAX_HUNGER - settler.getSettlerHunger();
-		int fillingSlot = -1;
-		int fillingRestore = Integer.MAX_VALUE;
-		int largestSlot = -1;
-		int largestRestore = -1;
+		int bestSlot = -1;
+		int bestRestore = -1;
 
 		for (int slot = 0; slot < inventory.size(); slot++)
 		{
 			ItemStack stack = inventory.getStack(slot);
-			if (!isFood(stack))
+			if (!isFittingFood(stack, missingHunger))
 				continue;
 
 			int restore = getFoodRestoreAmount(stack);
-			if (restore >= missingHunger && restore < fillingRestore)
+			if (restore > bestRestore)
 			{
-				fillingSlot = slot;
-				fillingRestore = restore;
-			}
-
-			if (restore > largestRestore)
-			{
-				largestSlot = slot;
-				largestRestore = restore;
+				bestSlot = slot;
+				bestRestore = restore;
 			}
 		}
 
-		return fillingSlot >= 0 ? fillingSlot : largestSlot;
+		return bestSlot;
 	}
 
 	private SettlerEntity.StorageItemTarget findStorageFoodTarget(ServerWorld world)
 	{
 		List<Structure> storageStructures = settler.getConstructedFoodStorageStructures();
-		for (Structure storageStructure : storageStructures)
-		{
-			SettlerEntity.StorageItemTarget target = findBestFoodTargetInStructure(world, storageStructure);
-			if (target != null)
-				return target;
-		}
-
-		return null;
-	}
-
-	private SettlerEntity.StorageItemTarget findBestFoodTargetInStructure(ServerWorld world, Structure storageStructure)
-	{
+		int missingHunger = getMissingHunger();
 		SettlerEntity.StorageItemTarget bestTarget = null;
 		int bestRestore = -1;
-		int missingHunger = MAX_HUNGER - settler.getSettlerHunger();
-		boolean bestFillsMissing = false;
 
-		for (BlockPos containerPos : settler.getStorageContainerPositions(world, storageStructure))
+		for (Structure storageStructure : storageStructures)
 		{
-			BlockEntity blockEntity = world.getBlockEntity(containerPos);
-			if (!(blockEntity instanceof Inventory inventory))
-				continue;
-
-			for (int slot = 0; slot < inventory.size(); slot++)
+			for (BlockPos containerPos : settler.getStorageContainerPositions(world, storageStructure))
 			{
-				ItemStack stack = inventory.getStack(slot);
-				if (!isFood(stack))
+				BlockEntity blockEntity = world.getBlockEntity(containerPos);
+				if (!(blockEntity instanceof Inventory inventory))
 					continue;
 
-				int restore = getFoodRestoreAmount(stack);
-				boolean fillsMissing = restore >= missingHunger;
-				if (bestTarget == null || isBetterFoodChoice(restore, fillsMissing, bestRestore, bestFillsMissing))
+				for (int slot = 0; slot < inventory.size(); slot++)
 				{
-					bestTarget = new SettlerEntity.StorageItemTarget(containerPos, stack.getItem());
-					bestRestore = restore;
-					bestFillsMissing = fillsMissing;
+					ItemStack stack = inventory.getStack(slot);
+					if (!isFittingFood(stack, missingHunger))
+						continue;
+
+					int restore = getFoodRestoreAmount(stack);
+					if (restore > bestRestore)
+					{
+						bestTarget = new SettlerEntity.StorageItemTarget(containerPos, stack.getItem());
+						bestRestore = restore;
+					}
 				}
 			}
 		}
 
 		return bestTarget;
-	}
-
-	private boolean isBetterFoodChoice(int restore, boolean fillsMissing, int bestRestore, boolean bestFillsMissing)
-	{
-		if (fillsMissing)
-			return !bestFillsMissing || restore < bestRestore;
-
-		return !bestFillsMissing && restore > bestRestore;
 	}
 
 	private boolean storageTargetHasFood(ServerWorld world)
@@ -339,7 +314,7 @@ public class SettlerEatFoodGoal extends Goal
 		for (int slot = 0; slot < inventory.size(); slot++)
 		{
 			ItemStack stack = inventory.getStack(slot);
-			if (!stack.isEmpty() && stack.getItem() == storageTarget.item && isFood(stack))
+			if (!stack.isEmpty() && stack.getItem() == storageTarget.item && isFittingFood(stack))
 				return true;
 		}
 
@@ -351,10 +326,26 @@ public class SettlerEatFoodGoal extends Goal
 		return !stack.isEmpty() && stack.isFood();
 	}
 
+	private boolean isFittingFood(ItemStack stack)
+	{
+		return isFittingFood(stack, getMissingHunger());
+	}
+
+	private boolean isFittingFood(ItemStack stack, int missingHunger)
+	{
+		int restore = getFoodRestoreAmount(stack);
+		return isFood(stack) && restore > 0 && restore <= missingHunger;
+	}
+
 	private int getFoodRestoreAmount(ItemStack stack)
 	{
 		Item item = stack.getItem();
 		FoodComponent foodComponent = item.getFoodComponent();
 		return foodComponent == null ? 0 : foodComponent.getHunger() * HUNGER_RESTORE_MULTIPLIER;
+	}
+
+	private int getMissingHunger()
+	{
+		return MAX_HUNGER - settler.getSettlerHunger();
 	}
 }

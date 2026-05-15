@@ -1171,18 +1171,18 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    	}
 	    	else
 	    	{
-	    	ServerPlayerEntity viewer = this.getServer().getPlayerManager().getPlayer(this.guiViewerUuid);
-	    	if (viewer == null || viewer.isRemoved() || !viewer.isAlive() || !viewer.getWorld().equals(this.getWorld()) || viewer.squaredDistanceTo(this) > 144.0D)
-	    	{
-	    		clearGuiViewer();
-	    	}
-	    	else
-	    	{
-	    		this.getNavigation().stop();
-	    		this.getMoveControl().moveTo(this.getX(), this.getY(), this.getZ(), 0.0D);
-	    		this.getLookControl().lookAt(viewer, 30.0F, 30.0F);
-	    		return;
-	    	}
+	    		ServerPlayerEntity viewer = this.getServer().getPlayerManager().getPlayer(this.guiViewerUuid);
+	    		if (viewer == null || viewer.isRemoved() || !viewer.isAlive() || !viewer.getWorld().equals(this.getWorld()) || viewer.squaredDistanceTo(this) > 144.0D)
+	    		{
+	    			clearGuiViewer();
+	    		}
+	    		else if (!shouldContinueEatingThroughInteraction())
+	    		{
+	    			this.getNavigation().stop();
+	    			this.getMoveControl().moveTo(this.getX(), this.getY(), this.getZ(), 0.0D);
+	    			this.getLookControl().lookAt(viewer, 30.0F, 30.0F);
+	    			return;
+	    		}
 	    	}
 	    }
 	    
@@ -1575,6 +1575,11 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	public boolean isMovementPausedForInteraction()
 	{
 		return this.guiViewerUuid != null;
+	}
+
+	private boolean shouldContinueEatingThroughInteraction()
+	{
+		return getSettlerHunger() < SettlerEatFoodGoal.HUNGER_EAT_TARGET;
 	}
 
 	public static class StorageItemTarget

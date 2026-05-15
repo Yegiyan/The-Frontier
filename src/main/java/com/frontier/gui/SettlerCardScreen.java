@@ -28,6 +28,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.MathHelper;
 
 public class SettlerCardScreen extends Screen
 {
@@ -50,11 +51,17 @@ public class SettlerCardScreen extends Screen
     private static final Identifier HUNGER_TEXTURE = new Identifier("minecraft", "textures/gui/icons.png");
     private static final Identifier MORALE_TEXTURE = new Identifier("minecraft", "textures/gui/icons.png");
     private static final Identifier SKILL_TEXTURE = new Identifier("minecraft", "textures/gui/icons.png");
+
     private static final int MAX_VISIBLE_NOTIFICATIONS = 9;
     private static final int NOTIFICATION_GRID_COLUMNS = 3;
-    private static final int NOTIFICATION_GRID_GAP = 2;
-    private static final int SINGLE_NOTIFICATION_X_OFFSET = 197;
-    private static final int SINGLE_NOTIFICATION_Y_OFFSET = 114;
+    private static final int NOTIFICATION_GRID_GAP = 3;
+    private static final int NOTIFICATION_AREA_X_OFFSET = 175;
+    private static final int NOTIFICATION_AREA_Y_OFFSET = 101;
+    private static final int NOTIFICATION_AREA_WIDTH = 68;
+    private static final int NOTIFICATION_AREA_HEIGHT = 54;
+    private static final int NOTIFICATION_TEXTURE_SIZE = 12;
+    private static final int SMALL_NOTIFICATION_SIZE = 16;
+    private static final int LARGE_NOTIFICATION_SIZE = 24;
 
     List<TextureElement> textures = new ArrayList<>();
     List<TextureElement> barTextures = new ArrayList<>();
@@ -363,9 +370,10 @@ public class SettlerCardScreen extends Screen
     private void renderNotifications(DrawContext context, int mouseX, int mouseY)
     {
     	List<NotificationEntry> notifications = getNotifications();
-    	for (int i = 0; i < Math.min(notifications.size(), MAX_VISIBLE_NOTIFICATIONS); i++)
+    	int visibleNotificationCount = Math.min(notifications.size(), MAX_VISIBLE_NOTIFICATIONS);
+    	for (int i = 0; i < visibleNotificationCount; i++)
     	{
-    		TextureElement notificationTexture = createNotificationTexture(notifications.get(i), i, notifications.size());
+    		TextureElement notificationTexture = createNotificationTexture(notifications.get(i), i, visibleNotificationCount);
     		notificationTexture.draw(context);
     		if (notificationTexture.isMouseOver(mouseX, mouseY))
     			TextUtil.renderTooltip(context, this.textRenderer, notificationTexture.getToolTip(), mouseX, mouseY);
@@ -375,10 +383,11 @@ public class SettlerCardScreen extends Screen
     private NotificationEntry getClickedNotification(int mouseX, int mouseY)
     {
     	List<NotificationEntry> notifications = getNotifications();
-    	for (int i = 0; i < Math.min(notifications.size(), MAX_VISIBLE_NOTIFICATIONS); i++)
+    	int visibleNotificationCount = Math.min(notifications.size(), MAX_VISIBLE_NOTIFICATIONS);
+    	for (int i = 0; i < visibleNotificationCount; i++)
     	{
     		NotificationEntry notification = notifications.get(i);
-    		if (createNotificationTexture(notification, i, notifications.size()).isMouseOver(mouseX, mouseY))
+    		if (createNotificationTexture(notification, i, visibleNotificationCount).isMouseOver(mouseX, mouseY))
     			return notification;
     	}
 
@@ -387,27 +396,42 @@ public class SettlerCardScreen extends Screen
 
     private TextureElement createNotificationTexture(NotificationEntry notification, int index, int notificationCount)
     {
-    	if (notificationCount <= 1)
-    		return new TextureElement(NOTIFICATION_TEXTURE, backgroundPosX + SINGLE_NOTIFICATION_X_OFFSET, backgroundPosY + SINGLE_NOTIFICATION_Y_OFFSET, 12, 12, notification.tooltip, 2.0f, 2.0f);
+    	int scaledSize = getNotificationSize(notificationCount);
+    	int columns = getNotificationColumnCount(notificationCount);
+    	int rows = MathHelper.ceil((float) notificationCount / columns);
+    	int row = index / columns;
+    	int column = index % columns;
+    	int columnsInRow = row == rows - 1 ? notificationCount - (row * columns) : columns;
+    	int rowWidth = getNotificationGroupSize(columnsInRow, scaledSize);
+    	int groupHeight = getNotificationGroupSize(rows, scaledSize);
+    	int areaX = backgroundPosX + NOTIFICATION_AREA_X_OFFSET;
+    	int areaY = backgroundPosY + NOTIFICATION_AREA_Y_OFFSET;
+    	int x = areaX + ((NOTIFICATION_AREA_WIDTH - rowWidth) / 2) + (column * (scaledSize + NOTIFICATION_GRID_GAP));
+    	int y = areaY + ((NOTIFICATION_AREA_HEIGHT - groupHeight) / 2) + (row * (scaledSize + NOTIFICATION_GRID_GAP));
+    	float scale = scaledSize / (float) NOTIFICATION_TEXTURE_SIZE;
 
-    	float scale = getNotificationScale(notificationCount);
-    	int scaledSize = (int) (12 * scale);
-    	int cellSize = scaledSize + NOTIFICATION_GRID_GAP;
-    	int column = index % NOTIFICATION_GRID_COLUMNS;
-    	int row = index / NOTIFICATION_GRID_COLUMNS;
-    	int x = backgroundPosX + SINGLE_NOTIFICATION_X_OFFSET + (column * cellSize);
-    	int y = backgroundPosY + SINGLE_NOTIFICATION_Y_OFFSET + (row * cellSize);
-
-    	return new TextureElement(NOTIFICATION_TEXTURE, x, y, 12, 12, notification.tooltip, scale, scale);
+    	return new TextureElement(NOTIFICATION_TEXTURE, x, y, NOTIFICATION_TEXTURE_SIZE, NOTIFICATION_TEXTURE_SIZE, notification.tooltip, scale, scale);
     }
 
-    private float getNotificationScale(int notificationCount)
+    private int getNotificationSize(int notificationCount)
     {
-    	if (notificationCount <= 4)
-    		return 1.0f;
-    	if (notificationCount <= 6)
-    		return 0.85f;
-    	return 0.75f;
+    	return notificationCount >= 3 ? SMALL_NOTIFICATION_SIZE : LARGE_NOTIFICATION_SIZE;
+    }
+
+    private int getNotificationColumnCount(int notificationCount)
+    {
+    	if (notificationCount == 4)
+    		return 2;
+
+    	return Math.min(notificationCount, NOTIFICATION_GRID_COLUMNS);
+    }
+
+    private int getNotificationGroupSize(int itemCount, int itemSize)
+    {
+    	if (itemCount <= 0)
+    		return 0;
+
+    	return itemCount * itemSize + (itemCount - 1) * NOTIFICATION_GRID_GAP;
     }
 
     private void openNotification(NotificationEntry notification)
