@@ -55,13 +55,18 @@ public class SettlerCardScreen extends Screen
     private static final int MAX_VISIBLE_NOTIFICATIONS = 9;
     private static final int NOTIFICATION_GRID_COLUMNS = 3;
     private static final int NOTIFICATION_GRID_GAP = 3;
-    private static final int NOTIFICATION_AREA_X_OFFSET = 175;
+    private static final int NOTIFICATION_AREA_X_OFFSET = 174;
     private static final int NOTIFICATION_AREA_Y_OFFSET = 101;
     private static final int NOTIFICATION_AREA_WIDTH = 68;
     private static final int NOTIFICATION_AREA_HEIGHT = 54;
     private static final int NOTIFICATION_TEXTURE_SIZE = 12;
     private static final int SMALL_NOTIFICATION_SIZE = 16;
     private static final int LARGE_NOTIFICATION_SIZE = 24;
+    private static final int NOTIFICATION_SCROLLBAR_WIDTH = 2;
+    private static final int NOTIFICATION_SCROLLBAR_HEIGHT = NOTIFICATION_AREA_HEIGHT;
+    private static final int NOTIFICATION_SCROLLBAR_X_OFFSET = NOTIFICATION_AREA_X_OFFSET + 67;
+    private static final int NOTIFICATION_SCROLLBAR_MIN_HEIGHT = 10;
+    private static final int NOTIFICATION_HOVER_COLOR = 0xFFFFF050;
 
     List<TextureElement> textures = new ArrayList<>();
     List<TextureElement> barTextures = new ArrayList<>();
@@ -74,6 +79,7 @@ public class SettlerCardScreen extends Screen
     private ButtonWidget architectButton;
     private CheckboxElement autoRepairCheckbox;
     private boolean toggleMenu = false;
+    private int notificationScrollOffset = 0;
 
     MinecraftProfileTexture portrait;
     Identifier skinTexture;
@@ -321,7 +327,9 @@ public class SettlerCardScreen extends Screen
 
     private List<NotificationEntry> getNotifications()
     {
-    	List<NotificationEntry> notifications = new ArrayList<>();
+        List<NotificationEntry> notifications = new ArrayList<>();
+
+        // notifications.add(new NotificationEntry("Test alert", NotificationAction.NONE));
 
     	if (hasMaterialNeed())
     		notifications.add(new NotificationEntry(getNotificationTooltip(), NotificationAction.OPEN_NEEDS));
@@ -370,24 +378,35 @@ public class SettlerCardScreen extends Screen
     private void renderNotifications(DrawContext context, int mouseX, int mouseY)
     {
     	List<NotificationEntry> notifications = getNotifications();
-    	int visibleNotificationCount = Math.min(notifications.size(), MAX_VISIBLE_NOTIFICATIONS);
+    	updateNotificationScrollbar(notifications.size());
+
+    	int startIndex = getNotificationStartIndex();
+    	int visibleNotificationCount = Math.min(MAX_VISIBLE_NOTIFICATIONS, notifications.size() - startIndex);
     	for (int i = 0; i < visibleNotificationCount; i++)
     	{
-    		TextureElement notificationTexture = createNotificationTexture(notifications.get(i), i, visibleNotificationCount);
+    		NotificationEntry notification = notifications.get(startIndex + i);
+    		TextureElement notificationTexture = createNotificationTexture(notification, i, visibleNotificationCount);
     		notificationTexture.draw(context);
+    		if (notification.isClickable() && notificationTexture.isMouseOver(mouseX, mouseY))
+    			renderNotificationHoverHighlight(context, notificationTexture);
     		if (notificationTexture.isMouseOver(mouseX, mouseY))
     			TextUtil.renderTooltip(context, this.textRenderer, notificationTexture.getToolTip(), mouseX, mouseY);
     	}
+
+    	renderNotificationScrollbar(context, notifications.size());
     }
 
     private NotificationEntry getClickedNotification(int mouseX, int mouseY)
     {
     	List<NotificationEntry> notifications = getNotifications();
-    	int visibleNotificationCount = Math.min(notifications.size(), MAX_VISIBLE_NOTIFICATIONS);
+    	updateNotificationScrollbar(notifications.size());
+
+    	int startIndex = getNotificationStartIndex();
+    	int visibleNotificationCount = Math.min(MAX_VISIBLE_NOTIFICATIONS, notifications.size() - startIndex);
     	for (int i = 0; i < visibleNotificationCount; i++)
     	{
-    		NotificationEntry notification = notifications.get(i);
-    		if (createNotificationTexture(notification, i, visibleNotificationCount).isMouseOver(mouseX, mouseY))
+    		NotificationEntry notification = notifications.get(startIndex + i);
+    		if (notification.isClickable() && createNotificationTexture(notification, i, visibleNotificationCount).isMouseOver(mouseX, mouseY))
     			return notification;
     	}
 
@@ -413,6 +432,18 @@ public class SettlerCardScreen extends Screen
     	return new TextureElement(NOTIFICATION_TEXTURE, x, y, NOTIFICATION_TEXTURE_SIZE, NOTIFICATION_TEXTURE_SIZE, notification.tooltip, scale, scale);
     }
 
+    private void renderNotificationHoverHighlight(DrawContext context, TextureElement notificationTexture)
+    {
+    	int x = notificationTexture.getX() - 1;
+    	int y = notificationTexture.getY() - 1;
+    	int width = notificationTexture.getScaledWidth() + 2;
+    	int height = notificationTexture.getScaledHeight() + 2;
+    	context.fill(x, y, x + width, y + 1, NOTIFICATION_HOVER_COLOR);
+    	context.fill(x, y + height - 1, x + width, y + height, NOTIFICATION_HOVER_COLOR);
+    	context.fill(x, y, x + 1, y + height, NOTIFICATION_HOVER_COLOR);
+    	context.fill(x + width - 1, y, x + width, y + height, NOTIFICATION_HOVER_COLOR);
+    }
+
     private int getNotificationSize(int notificationCount)
     {
     	return notificationCount >= 3 ? SMALL_NOTIFICATION_SIZE : LARGE_NOTIFICATION_SIZE;
@@ -432,6 +463,70 @@ public class SettlerCardScreen extends Screen
     		return 0;
 
     	return itemCount * itemSize + (itemCount - 1) * NOTIFICATION_GRID_GAP;
+    }
+
+    private void renderNotificationScrollbar(DrawContext context, int notificationCount)
+    {
+    	int totalRows = getNotificationRowCount(notificationCount);
+    	int maxScroll = getMaxNotificationScroll(notificationCount);
+    	if (maxScroll <= 0)
+    		return;
+
+    	int visibleRows = Math.min(totalRows, MAX_VISIBLE_NOTIFICATIONS / NOTIFICATION_GRID_COLUMNS);
+    	int scrollbarHeight = Math.max(NOTIFICATION_SCROLLBAR_HEIGHT * visibleRows / totalRows, NOTIFICATION_SCROLLBAR_MIN_HEIGHT);
+    	int scrollbarX = backgroundPosX + NOTIFICATION_SCROLLBAR_X_OFFSET;
+    	int scrollbarY = backgroundPosY + NOTIFICATION_AREA_Y_OFFSET + (NOTIFICATION_SCROLLBAR_HEIGHT - scrollbarHeight) * notificationScrollOffset / maxScroll;
+    	context.fill(scrollbarX, scrollbarY, scrollbarX + NOTIFICATION_SCROLLBAR_WIDTH, scrollbarY + scrollbarHeight, new Color(145, 145, 145).getRGB());
+    }
+
+    private void updateNotificationScrollbar(int notificationCount)
+    {
+    	notificationScrollOffset = MathHelper.clamp(notificationScrollOffset, 0, getMaxNotificationScroll(notificationCount));
+    }
+
+    private int getNotificationStartIndex()
+    {
+    	return notificationScrollOffset * NOTIFICATION_GRID_COLUMNS;
+    }
+
+    private int getMaxNotificationScroll(int notificationCount)
+    {
+    	int visibleRows = MAX_VISIBLE_NOTIFICATIONS / NOTIFICATION_GRID_COLUMNS;
+    	return Math.max(0, getNotificationRowCount(notificationCount) - visibleRows);
+    }
+
+    private int getNotificationRowCount(int notificationCount)
+    {
+    	return MathHelper.ceil((float) notificationCount / NOTIFICATION_GRID_COLUMNS);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double amount)
+    {
+    	if (!toggleMenu && isMouseOverNotificationArea((int) mouseX, (int) mouseY))
+    	{
+    		int maxScroll = getMaxNotificationScroll(getNotifications().size());
+    		if (amount > 0)
+    			notificationScrollOffset = Math.max(0, notificationScrollOffset - 1);
+    		else if (amount < 0)
+    			notificationScrollOffset = Math.min(maxScroll, notificationScrollOffset + 1);
+
+    		if (maxScroll > 0)
+    			return true;
+    	}
+
+    	return super.mouseScrolled(mouseX, mouseY, amount);
+    }
+
+    private boolean isMouseOverNotificationArea(int mouseX, int mouseY)
+    {
+    	int x = backgroundPosX + NOTIFICATION_AREA_X_OFFSET;
+    	int y = backgroundPosY + NOTIFICATION_AREA_Y_OFFSET;
+    	int scrollbarX = backgroundPosX + NOTIFICATION_SCROLLBAR_X_OFFSET;
+    	return mouseX >= x
+    		&& mouseX < scrollbarX + NOTIFICATION_SCROLLBAR_WIDTH
+    		&& mouseY >= y
+    		&& mouseY < y + NOTIFICATION_AREA_HEIGHT;
     }
 
     private void openNotification(NotificationEntry notification)
@@ -477,6 +572,11 @@ public class SettlerCardScreen extends Screen
     	{
     		this.tooltip = tooltip;
     		this.action = action;
+    	}
+
+    	private boolean isClickable()
+    	{
+    		return action != NotificationAction.NONE;
     	}
     }
 }

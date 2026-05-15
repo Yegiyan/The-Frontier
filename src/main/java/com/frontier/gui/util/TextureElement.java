@@ -93,4 +93,20 @@ public class TextureElement
     public Identifier getTexture() {
         return textureID;
     }
+
+    public int getX() {
+        return x;
+    }
+
+    public int getY() {
+        return y;
+    }
+
+    public int getScaledWidth() {
+        return (int) (width * scaleX);
+    }
+
+    public int getScaledHeight() {
+        return (int) (height * scaleY);
+    }
 }
