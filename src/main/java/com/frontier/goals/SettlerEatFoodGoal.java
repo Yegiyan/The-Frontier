@@ -1,7 +1,9 @@
 package com.frontier.goals;
 
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.structures.Structure;
@@ -33,7 +35,7 @@ public class SettlerEatFoodGoal extends Goal
 
 	private final SettlerEntity settler;
 	private final double speed;
-	private SettlerEntity.StorageItemTarget storageTarget;
+	private SettlerEntity.StorageItemsTarget storageTarget;
 	private ItemStack previousMainHandStack = ItemStack.EMPTY;
 	private int eatingSlot = -1;
 	private int eatingTicksRemaining;
@@ -100,7 +102,7 @@ public class SettlerEatFoodGoal extends Goal
 		if (!shouldKeepEating())
 			return;
 
-		if (startEatingBestInventoryFood())
+		if (hasEnoughInventoryFoodForMeal() && startEatingBestInventoryFood())
 		{
 			storageTarget = null;
 			return;
@@ -119,13 +121,17 @@ public class SettlerEatFoodGoal extends Goal
 		}
 
 		if (storageTarget == null)
+		{
+			startEatingBestInventoryFood();
 			return;
+		}
 
-		SettlerEntity.StorageFetchResult fetchResult = settler.tickStorageItemFetch(world, storageTarget, speed);
+		SettlerEntity.StorageFetchResult fetchResult = settler.tickStorageItemsFetch(world, storageTarget, speed);
 		if (fetchResult == SettlerEntity.StorageFetchResult.TRANSFERRED)
 		{
 			storageTarget = null;
-			startEatingBestInventoryFood();
+			if (hasEnoughInventoryFoodForMeal() || findStorageFoodTarget(world) == null)
+				startEatingBestInventoryFood();
 		}
 		else if (fetchResult == SettlerEntity.StorageFetchResult.TARGET_MISSING || fetchResult == SettlerEntity.StorageFetchResult.TRANSFER_FAILED)
 		{
@@ -145,6 +151,11 @@ public class SettlerEatFoodGoal extends Goal
 	private boolean hasInventoryFood()
 	{
 		return findBestFoodSlot(settler.getInventory()) >= 0;
+	}
+
+	private boolean hasEnoughInventoryFoodForMeal()
+	{
+		return canReachMealTarget(getInventoryFoodCounts(), Map.of());
 	}
 
 	private boolean startEatingBestInventoryFood()
@@ -268,38 +279,21 @@ public class SettlerEatFoodGoal extends Goal
 		return bestSlot;
 	}
 
-	private SettlerEntity.StorageItemTarget findStorageFoodTarget(ServerWorld world)
+	private SettlerEntity.StorageItemsTarget findStorageFoodTarget(ServerWorld world)
 	{
 		List<Structure> storageStructures = settler.getConstructedFoodStorageStructures();
-		int missingHunger = getMissingHunger();
-		SettlerEntity.StorageItemTarget bestTarget = null;
-		int bestRestore = -1;
 
 		for (Structure storageStructure : storageStructures)
 		{
 			for (BlockPos containerPos : settler.getStorageContainerPositions(world, storageStructure))
 			{
-				BlockEntity blockEntity = world.getBlockEntity(containerPos);
-				if (!(blockEntity instanceof Inventory inventory))
-					continue;
-
-				for (int slot = 0; slot < inventory.size(); slot++)
-				{
-					ItemStack stack = inventory.getStack(slot);
-					if (!isFittingFood(stack, missingHunger))
-						continue;
-
-					int restore = getFoodRestoreAmount(stack);
-					if (restore > bestRestore)
-					{
-						bestTarget = new SettlerEntity.StorageItemTarget(containerPos, stack.getItem());
-						bestRestore = restore;
-					}
-				}
+				Map<Item, Integer> requestedFood = getRequestedFoodFromContainer(world, containerPos);
+				if (!requestedFood.isEmpty())
+					return new SettlerEntity.StorageItemsTarget(containerPos, requestedFood);
 			}
 		}
 
-		return bestTarget;
+		return null;
 	}
 
 	private boolean storageTargetHasFood(ServerWorld world)
@@ -307,18 +301,123 @@ public class SettlerEatFoodGoal extends Goal
 		if (storageTarget == null)
 			return false;
 
-		BlockEntity blockEntity = world.getBlockEntity(storageTarget.containerPos);
-		if (!(blockEntity instanceof Inventory inventory))
-			return false;
+		return settler.containerHasAnyRequestedItem(world, storageTarget.containerPos, storageTarget.items);
+	}
 
-		for (int slot = 0; slot < inventory.size(); slot++)
+	private Map<Item, Integer> getRequestedFoodFromContainer(ServerWorld world, BlockPos containerPos)
+	{
+		Map<Item, Integer> inventoryFood = getInventoryFoodCounts();
+		Map<Item, Integer> containerFood = getContainerFoodCounts(world, containerPos);
+		Map<Item, Integer> requestedFood = new HashMap<>();
+		int simulatedHunger = settler.getSettlerHunger();
+
+		while (simulatedHunger < HUNGER_EAT_TARGET)
 		{
-			ItemStack stack = inventory.getStack(slot);
-			if (!stack.isEmpty() && stack.getItem() == storageTarget.item && isFittingFood(stack))
-				return true;
+			Item foodItem = findBestAvailableFood(inventoryFood, containerFood, simulatedHunger);
+			if (foodItem == null)
+				break;
+
+			int restore = getFoodRestoreAmount(foodItem);
+			if (inventoryFood.getOrDefault(foodItem, 0) > 0)
+			{
+				inventoryFood.put(foodItem, inventoryFood.get(foodItem) - 1);
+			}
+			else
+			{
+				containerFood.put(foodItem, containerFood.get(foodItem) - 1);
+				requestedFood.merge(foodItem, 1, Integer::sum);
+			}
+
+			simulatedHunger += restore;
 		}
 
-		return false;
+		return requestedFood;
+	}
+
+	private boolean canReachMealTarget(Map<Item, Integer> inventoryFood, Map<Item, Integer> containerFood)
+	{
+		int simulatedHunger = settler.getSettlerHunger();
+		Map<Item, Integer> simulatedInventoryFood = new HashMap<>(inventoryFood);
+		Map<Item, Integer> simulatedContainerFood = new HashMap<>(containerFood);
+
+		while (simulatedHunger < HUNGER_EAT_TARGET)
+		{
+			Item foodItem = findBestAvailableFood(simulatedInventoryFood, simulatedContainerFood, simulatedHunger);
+			if (foodItem == null)
+				return false;
+
+			if (simulatedInventoryFood.getOrDefault(foodItem, 0) > 0)
+				simulatedInventoryFood.put(foodItem, simulatedInventoryFood.get(foodItem) - 1);
+			else
+				simulatedContainerFood.put(foodItem, simulatedContainerFood.get(foodItem) - 1);
+
+			simulatedHunger += getFoodRestoreAmount(foodItem);
+		}
+
+		return true;
+	}
+
+	private Item findBestAvailableFood(Map<Item, Integer> inventoryFood, Map<Item, Integer> containerFood, int hunger)
+	{
+		Item bestItem = null;
+		int bestRestore = -1;
+		int missingHunger = MAX_HUNGER - hunger;
+
+		for (Map.Entry<Item, Integer> entry : inventoryFood.entrySet())
+		{
+			if (entry.getValue() <= 0)
+				continue;
+
+			int restore = getFoodRestoreAmount(entry.getKey());
+			if (restore > bestRestore && restore <= missingHunger)
+			{
+				bestItem = entry.getKey();
+				bestRestore = restore;
+			}
+		}
+
+		for (Map.Entry<Item, Integer> entry : containerFood.entrySet())
+		{
+			if (entry.getValue() <= 0)
+				continue;
+
+			int restore = getFoodRestoreAmount(entry.getKey());
+			if (restore > bestRestore && restore <= missingHunger)
+			{
+				bestItem = entry.getKey();
+				bestRestore = restore;
+			}
+		}
+
+		return bestItem;
+	}
+
+	private Map<Item, Integer> getInventoryFoodCounts()
+	{
+		Map<Item, Integer> foodCounts = new HashMap<>();
+		for (int slot = 0; slot < settler.getInventory().size(); slot++)
+			addFoodCount(foodCounts, settler.getInventory().getStack(slot));
+
+		return foodCounts;
+	}
+
+	private Map<Item, Integer> getContainerFoodCounts(ServerWorld world, BlockPos containerPos)
+	{
+		Map<Item, Integer> foodCounts = new HashMap<>();
+		BlockEntity blockEntity = world.getBlockEntity(containerPos);
+		if (!(blockEntity instanceof Inventory inventory))
+			return foodCounts;
+
+		for (int slot = 0; slot < inventory.size(); slot++)
+			addFoodCount(foodCounts, inventory.getStack(slot));
+
+		return foodCounts;
+	}
+
+	private void addFoodCount(Map<Item, Integer> foodCounts, ItemStack stack)
+	{
+		if (isFood(stack) && getFoodRestoreAmount(stack) > 0)
+			foodCounts.merge(stack.getItem(), stack.getCount(), Integer::sum);
 	}
 
 	private boolean isFood(ItemStack stack)
@@ -339,7 +438,11 @@ public class SettlerEatFoodGoal extends Goal
 
 	private int getFoodRestoreAmount(ItemStack stack)
 	{
-		Item item = stack.getItem();
+		return getFoodRestoreAmount(stack.getItem());
+	}
+
+	private int getFoodRestoreAmount(Item item)
+	{
 		FoodComponent foodComponent = item.getFoodComponent();
 		return foodComponent == null ? 0 : foodComponent.getHunger() * HUNGER_RESTORE_MULTIPLIER;
 	}
