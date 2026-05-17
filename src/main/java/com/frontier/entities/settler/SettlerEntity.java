@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 import com.frontier.Frontier;
@@ -522,6 +523,295 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		}
 
 		return transferred;
+	}
+
+	public boolean trySwapInventoryItemFromContainer(ServerWorld world, BlockPos containerPos, Item newItem, Predicate<Item> canUseItem, BiPredicate<Item, Item> isBetterItem)
+	{
+		if (world == null || containerPos == null || newItem == null || canUseItem == null || isBetterItem == null)
+			return false;
+		if (!canUseItem.test(newItem) || !isWithinStorageInteractionDistance(containerPos))
+			return false;
+
+		int oldItemSlot = getBestInventoryItemSlot(canUseItem, isBetterItem);
+		if (oldItemSlot < 0 || !isBetterItem.test(newItem, getInventory().getStack(oldItemSlot).getItem()))
+			return false;
+
+		BlockEntity blockEntity = world.getBlockEntity(containerPos);
+		if (!(blockEntity instanceof Inventory containerInventory))
+			return false;
+
+		for (int containerSlot = 0; containerSlot < containerInventory.size(); containerSlot++)
+		{
+			ItemStack sourceStack = containerInventory.getStack(containerSlot);
+			if (sourceStack.isEmpty() || sourceStack.getItem() != newItem)
+				continue;
+
+			ItemStack oldItemStack = getInventory().getStack(oldItemSlot).copy();
+			ItemStack newItemStack = sourceStack.copy();
+			newItemStack.setCount(1);
+
+			if (!canInsertStackIntoInventory(getInventory(), oldItemStack.copy(), oldItemSlot))
+				return false;
+
+			sourceStack.decrement(1);
+			if (sourceStack.isEmpty())
+				containerInventory.setStack(containerSlot, ItemStack.EMPTY);
+
+			getInventory().setStack(oldItemSlot, newItemStack);
+			insertStackIntoInventory(getInventory(), oldItemStack, oldItemSlot);
+			containerInventory.markDirty();
+			blockEntity.markDirty();
+			animateContainerTransfer(world, containerPos, blockEntity);
+			syncInventory();
+			markDirty();
+			return true;
+		}
+
+		return false;
+	}
+
+	public ItemStack getBestInventoryItemStack(Predicate<Item> canUseItem, BiPredicate<Item, Item> isBetterItem)
+	{
+		int bestItemSlot = getBestInventoryItemSlot(canUseItem, isBetterItem);
+		return bestItemSlot >= 0 ? getInventory().getStack(bestItemSlot) : ItemStack.EMPTY;
+	}
+
+	public boolean hasExcessInventoryItem(Predicate<Item> managedItem, Predicate<Item> canKeepItem, BiPredicate<Item, Item> isBetterItem)
+	{
+		if (managedItem == null || canKeepItem == null || isBetterItem == null)
+			return false;
+
+		int keepItemSlot = getBestInventoryItemSlot(canKeepItem, isBetterItem);
+		if (keepItemSlot < 0)
+			return false;
+
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			if (slot == keepItemSlot)
+				continue;
+
+			ItemStack stack = getInventory().getStack(slot);
+			if (!stack.isEmpty() && managedItem.test(stack.getItem()))
+				return true;
+		}
+
+		return false;
+	}
+
+	public StorageFetchResult tickDepositExcessInventoryItems(ServerWorld world, BlockPos containerPos, Predicate<Item> managedItem, Predicate<Item> canKeepItem, BiPredicate<Item, Item> isBetterItem, double speed)
+	{
+		if (isLingeringAfterStorageInteraction())
+		{
+			getNavigation().stop();
+			return StorageFetchResult.LINGERING;
+		}
+
+		if (containerPos == null)
+			return StorageFetchResult.NO_TARGET;
+
+		if (!(world.getBlockEntity(containerPos) instanceof Inventory))
+			return StorageFetchResult.TARGET_MISSING;
+
+		if (isWithinStorageInteractionDistance(containerPos))
+		{
+			if (depositExcessInventoryItemsToContainer(world, containerPos, managedItem, canKeepItem, isBetterItem) > 0)
+			{
+				syncInventory();
+				markDirty();
+				startStorageInteractionLinger();
+				return StorageFetchResult.TRANSFERRED;
+			}
+
+			return StorageFetchResult.TRANSFER_FAILED;
+		}
+
+		moveToStorageInteractionTarget(containerPos, speed);
+		return StorageFetchResult.MOVING;
+	}
+
+	public BlockPos findOwnedHouseContainerClosestToClaimedBed(ServerWorld world)
+	{
+		House ownedHouse = getOwnedHouse(world);
+		if (ownedHouse == null)
+			return null;
+
+		BlockPos claimedBed = ownedHouse.getClaimedBed(getUuid());
+		if (claimedBed == null)
+			return null;
+
+		BlockPos nearestContainer = null;
+		double nearestDistance = Double.MAX_VALUE;
+		for (BlockPos containerPos : getStorageContainerPositions(world, ownedHouse))
+		{
+			if (!(world.getBlockEntity(containerPos) instanceof Inventory))
+				continue;
+
+			double distance = getSquaredDistance(claimedBed, containerPos);
+			if (distance < nearestDistance)
+			{
+				nearestContainer = containerPos;
+				nearestDistance = distance;
+			}
+		}
+
+		return nearestContainer;
+	}
+
+	private int depositExcessInventoryItemsToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> managedItem, Predicate<Item> canKeepItem, BiPredicate<Item, Item> isBetterItem)
+	{
+		if (managedItem == null || canKeepItem == null || isBetterItem == null)
+			return 0;
+
+		BlockEntity blockEntity = world.getBlockEntity(containerPos);
+		if (!(blockEntity instanceof Inventory containerInventory))
+			return 0;
+
+		int keepItemSlot = getBestInventoryItemSlot(canKeepItem, isBetterItem);
+		if (keepItemSlot < 0)
+			return 0;
+
+		int transferred = 0;
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			if (slot == keepItemSlot)
+				continue;
+
+			ItemStack sourceStack = getInventory().getStack(slot);
+			if (sourceStack.isEmpty() || !managedItem.test(sourceStack.getItem()))
+				continue;
+
+			ItemStack remainingStack = sourceStack.copy();
+			if (!insertStackIntoInventory(containerInventory, remainingStack))
+			{
+				int moved = sourceStack.getCount() - remainingStack.getCount();
+				if (moved > 0)
+				{
+					sourceStack.setCount(remainingStack.getCount());
+					transferred += moved;
+				}
+				continue;
+			}
+
+			transferred += sourceStack.getCount();
+			getInventory().setStack(slot, ItemStack.EMPTY);
+		}
+
+		if (transferred > 0)
+		{
+			containerInventory.markDirty();
+			blockEntity.markDirty();
+			animateContainerTransfer(world, containerPos, blockEntity);
+		}
+
+		return transferred;
+	}
+
+	private int getBestInventoryItemSlot(Predicate<Item> canUseItem, BiPredicate<Item, Item> isBetterItem)
+	{
+		if (canUseItem == null || isBetterItem == null)
+			return -1;
+
+		int bestItemSlot = -1;
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (stack.isEmpty() || !canUseItem.test(stack.getItem()))
+				continue;
+			if (bestItemSlot >= 0 && !isBetterItem.test(stack.getItem(), getInventory().getStack(bestItemSlot).getItem()))
+				continue;
+
+			bestItemSlot = slot;
+		}
+
+		return bestItemSlot;
+	}
+
+	private static boolean insertStackIntoInventory(Inventory inventory, ItemStack stackToInsert)
+	{
+		return insertStackIntoInventory(inventory, stackToInsert, -1);
+	}
+
+	private static boolean insertStackIntoInventory(Inventory inventory, ItemStack stackToInsert, int excludedSlot)
+	{
+		for (int slot = 0; slot < inventory.size() && !stackToInsert.isEmpty(); slot++)
+		{
+			if (slot == excludedSlot)
+				continue;
+
+			ItemStack targetStack = inventory.getStack(slot);
+			if (targetStack.isEmpty() || !ItemStack.canCombine(targetStack, stackToInsert))
+				continue;
+
+			int maxCount = Math.min(targetStack.getMaxCount(), inventory.getMaxCountPerStack());
+			int moved = Math.min(stackToInsert.getCount(), maxCount - targetStack.getCount());
+			if (moved <= 0)
+				continue;
+
+			targetStack.increment(moved);
+			stackToInsert.decrement(moved);
+		}
+
+		for (int slot = 0; slot < inventory.size() && !stackToInsert.isEmpty(); slot++)
+		{
+			if (slot == excludedSlot)
+				continue;
+
+			if (!inventory.getStack(slot).isEmpty())
+				continue;
+
+			ItemStack insertedStack = stackToInsert.copy();
+			insertedStack.setCount(Math.min(stackToInsert.getCount(), Math.min(stackToInsert.getMaxCount(), inventory.getMaxCountPerStack())));
+			inventory.setStack(slot, insertedStack);
+			stackToInsert.decrement(insertedStack.getCount());
+		}
+
+		return stackToInsert.isEmpty();
+	}
+
+	private static boolean canInsertStackIntoInventory(Inventory inventory, ItemStack stackToInsert, int excludedSlot)
+	{
+		if (inventory == null || stackToInsert.isEmpty())
+			return false;
+
+		for (int slot = 0; slot < inventory.size() && !stackToInsert.isEmpty(); slot++)
+		{
+			if (slot == excludedSlot)
+				continue;
+
+			ItemStack targetStack = inventory.getStack(slot);
+			if (targetStack.isEmpty() || !ItemStack.canCombine(targetStack, stackToInsert))
+				continue;
+
+			int maxCount = Math.min(targetStack.getMaxCount(), inventory.getMaxCountPerStack());
+			int moved = Math.min(stackToInsert.getCount(), maxCount - targetStack.getCount());
+			if (moved > 0)
+				stackToInsert.decrement(moved);
+		}
+
+		for (int slot = 0; slot < inventory.size() && !stackToInsert.isEmpty(); slot++)
+		{
+			if (slot == excludedSlot || !inventory.getStack(slot).isEmpty())
+				continue;
+
+			stackToInsert.decrement(Math.min(stackToInsert.getCount(), Math.min(stackToInsert.getMaxCount(), inventory.getMaxCountPerStack())));
+		}
+
+		return stackToInsert.isEmpty();
+	}
+
+	private House getOwnedHouse(ServerWorld world)
+	{
+		Settlement settlement = getSettlement();
+		if (world == null || settlement == null || !hasClaimedBed())
+			return null;
+
+		for (Structure structure : settlement.getStructures())
+		{
+			if (structure instanceof House house && house.isActive() && house.isConstructed() && house.hasBedClaim(getUuid()))
+				return house;
+		}
+
+		return null;
 	}
 
 	public boolean isLingeringAfterStorageInteraction()

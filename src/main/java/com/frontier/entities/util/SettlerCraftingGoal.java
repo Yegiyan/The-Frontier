@@ -193,6 +193,13 @@ public class SettlerCraftingGoal extends Goal
 		if (outputTarget == null)
 			return false;
 
+		if (request.tryTransferOutputFromStorage(settler, world, outputTarget.containerPos, outputTarget.item))
+		{
+			request.afterInventoryChanged(settler);
+			clearWorkTarget();
+			return true;
+		}
+
 		SettlerEntity.StorageFetchResult fetchResult = settler.tickStorageItemFetch(world, outputTarget, speed);
 		if (fetchResult == SettlerEntity.StorageFetchResult.TRANSFERRED)
 		{

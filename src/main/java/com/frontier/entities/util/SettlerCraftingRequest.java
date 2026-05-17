@@ -7,6 +7,8 @@ import com.frontier.structures.Structure;
 
 import net.minecraft.block.Block;
 import net.minecraft.item.Item;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.BlockPos;
 
 public interface SettlerCraftingRequest
 {
@@ -15,6 +17,11 @@ public interface SettlerCraftingRequest
 	boolean canUseOutput(SettlerEntity settler, Item item);
 
 	Block getWorkstationBlock();
+
+	default boolean tryTransferOutputFromStorage(SettlerEntity settler, ServerWorld world, BlockPos containerPos, Item item)
+	{
+		return false;
+	}
 
 	default List<Structure> getStorageStructures(SettlerEntity settler)
 	{

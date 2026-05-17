@@ -1,7 +1,9 @@
 package com.frontier.entities.settler;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import com.frontier.entities.util.SettlerDepositExcessItemsGoal;
 import com.frontier.entities.util.SettlerCraftingGoal;
 import com.frontier.entities.util.SettlerCraftingRequest;
 import com.frontier.goals.SelfDefenseGoal;
@@ -15,12 +17,16 @@ import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.entity.mob.PathAwareEntity;
+import net.minecraft.item.HoeItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.LocalDifficulty;
 import net.minecraft.world.ServerWorldAccess;
 import net.minecraft.world.World;
@@ -28,11 +34,27 @@ import net.minecraft.world.World;
 public class FarmerEntity extends SettlerEntity
 {
 	private static final TrackedData<Integer> HOE_STATUS = DataTracker.registerData(FarmerEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	
+	public static final Identifier[] FARMER_TEXTURES_MALE = new Identifier[] {
+			new Identifier("frontier", "textures/entity/farmer/farmer_male_0.png"),
+	};
+
+	public static final Identifier[] FARMER_TEXTURES_FEMALE = new Identifier[] {
+			new Identifier("frontier", "textures/entity/farmer/farmer_female_0.png"),
+	};
+
 	private static final int HOE_STATUS_READY = 0;
 	private static final int HOE_STATUS_MISSING = 1;
 	private static final int HOE_STATUS_TOO_ADVANCED = 2;
 	private static final int HOE_CHECK_INTERVAL_TICKS = 20;
+	private static final int HOE_UPGRADE_CHECK_INTERVAL_TICKS = 200;
 	private static final double HOE_FETCH_SPEED = 0.45D;
+	private static final int WOOD_HOE_SKILL = 0;
+	private static final int STONE_HOE_SKILL = 20;
+	private static final int IRON_HOE_SKILL = 40;
+	private static final int DIAMOND_HOE_SKILL = 60;
+	private static final int NETHERITE_HOE_SKILL = 80;
+	private static final int MAX_HOE_SKILL = 100;
 	private static final Item[] HOES_BEST_TO_WORST = new Item[]
 	{
 		Items.NETHERITE_HOE,
@@ -42,18 +64,26 @@ public class FarmerEntity extends SettlerEntity
 		Items.STONE_HOE,
 		Items.WOODEN_HOE
 	};
+
 	private static final SettlerCraftingRequest HOE_CRAFTING_REQUEST = new SettlerCraftingRequest()
 	{
 		@Override
 		public Item[] getOutputCandidatesBestToWorst()
 		{
-			return HOES_BEST_TO_WORST;
+			return getHoeCandidatesBestToWorst();
 		}
 
 		@Override
 		public boolean canUseOutput(SettlerEntity settler, Item item)
 		{
-			return getHoeRequiredSkill(item) >= 0 && getHoeRequiredSkill(item) <= settler.getSettlerSkill();
+			int requiredSkill = getHoeRequiredSkill(item);
+			if (requiredSkill < 0 || requiredSkill > settler.getSettlerSkill())
+				return false;
+
+			if (settler instanceof FarmerEntity farmer && farmer.isSearchingForBetterHoe())
+				return farmer.isBetterHoeThanInventory(item);
+
+			return true;
 		}
 
 		@Override
@@ -63,22 +93,40 @@ public class FarmerEntity extends SettlerEntity
 		}
 
 		@Override
+		public boolean tryTransferOutputFromStorage(SettlerEntity settler, ServerWorld world, BlockPos containerPos, Item item)
+		{
+			return settler instanceof FarmerEntity farmer && farmer.trySwapHoeFromContainer(world, containerPos, item);
+		}
+
+		@Override
+		public boolean isSatisfied(SettlerEntity settler)
+		{
+			if (settler instanceof FarmerEntity farmer)
+			{
+				if (farmer.isSearchingForBetterHoe())
+					return !farmer.canUseBetterHoeThanInventory();
+
+				return farmer.hasUsableHoe();
+			}
+
+			return SettlerCraftingRequest.super.isSatisfied(settler);
+		}
+
+		@Override
 		public void afterInventoryChanged(SettlerEntity settler)
 		{
 			if (settler instanceof FarmerEntity farmer)
+			{
 				farmer.refreshHoeStatus();
+				if (!farmer.canUseBetterHoeThanInventory())
+					farmer.setSearchingForBetterHoe(false);
+			}
 		}
 	};
 
-	public static final Identifier[] FARMER_TEXTURES_MALE = new Identifier[]
-	{
-	        new Identifier("frontier", "textures/entity/farmer/farmer_male_0.png"),
-	};
+	private boolean searchingForBetterHoe;
+
 	
-	public static final Identifier[] FARMER_TEXTURES_FEMALE = new Identifier[]
-	{
-	        new Identifier("frontier", "textures/entity/farmer/farmer_female_0.png"),
-	};
 
 	public FarmerEntity(EntityType<? extends PathAwareEntity> entityType, World world)
 	{
@@ -92,6 +140,11 @@ public class FarmerEntity extends SettlerEntity
 		super.initGoals();
 		this.goalSelector.add(1, new SelfDefenseGoal(this));
 		this.goalSelector.add(2, new SettlerCraftingGoal(this, HOE_CRAFTING_REQUEST, HOE_FETCH_SPEED));
+		this.goalSelector.add(3, new SettlerDepositExcessItemsGoal(this, HOE_FETCH_SPEED, FarmerEntity::isHoe, this::canUseHoe, FarmerEntity::isBetterHoe, settler ->
+		{
+			if (settler instanceof FarmerEntity farmer)
+				farmer.refreshHoeStatus();
+		}));
 	}
 	
 	@Override
@@ -114,6 +167,9 @@ public class FarmerEntity extends SettlerEntity
 		if (!super.shouldIdleInTownHall() || isLingeringAfterStorageInteraction())
 			return false;
 
+		if (getWorld() instanceof ServerWorld world && hasExcessInventoryItem(FarmerEntity::isHoe, this::canUseHoe, FarmerEntity::isBetterHoe) && findOwnedHouseContainerClosestToClaimedBed(world) != null)
+			return false;
+
 		if (!needsUsableHoe())
 			return true;
 
@@ -132,6 +188,8 @@ public class FarmerEntity extends SettlerEntity
 			pickUpNearbyItems();
 			if (this.age % HOE_CHECK_INTERVAL_TICKS == 0)
 				refreshHoeStatus();
+			if (this.age % HOE_UPGRADE_CHECK_INTERVAL_TICKS == 0 && getWorld() instanceof ServerWorld world)
+				refreshHoeUpgradeSearch(world);
 		}
 	}
 
@@ -210,21 +268,7 @@ public class FarmerEntity extends SettlerEntity
 
 	public ItemStack getBestUsableHoeStack()
 	{
-		ItemStack bestHoeStack = ItemStack.EMPTY;
-		int bestRequiredSkill = -1;
-
-		for (int slot = 0; slot < getInventory().size(); slot++)
-		{
-			ItemStack stack = getInventory().getStack(slot);
-			int requiredSkill = getHoeRequiredSkill(stack.getItem());
-			if (requiredSkill < 0 || requiredSkill > getSettlerSkill() || requiredSkill < bestRequiredSkill)
-				continue;
-
-			bestHoeStack = stack;
-			bestRequiredSkill = requiredSkill;
-		}
-
-		return bestHoeStack;
+		return getBestInventoryItemStack(this::canUseHoe, FarmerEntity::isBetterHoe);
 	}
 
 	private void refreshHoeStatus()
@@ -257,19 +301,130 @@ public class FarmerEntity extends SettlerEntity
 		return this.dataTracker.get(HOE_STATUS);
 	}
 
+	private boolean isSearchingForBetterHoe()
+	{
+		return searchingForBetterHoe;
+	}
+
+	private void setSearchingForBetterHoe(boolean searchingForBetterHoe)
+	{
+		this.searchingForBetterHoe = searchingForBetterHoe;
+	}
+
+	private void refreshHoeUpgradeSearch(ServerWorld world)
+	{
+		if (needsUsableHoe() || !canUseBetterHoeThanInventory())
+		{
+			searchingForBetterHoe = false;
+			return;
+		}
+
+		searchingForBetterHoe = true;
+		if (!SettlerCraftingGoal.hasAvailableWork(this, HOE_CRAFTING_REQUEST, world))
+			searchingForBetterHoe = false;
+	}
+
+	private boolean canUseBetterHoeThanInventory()
+	{
+		for (Item item : getHoeCandidatesBestToWorst())
+		{
+			if (canUseHoe(item) && isBetterHoeThanInventory(item))
+				return true;
+		}
+
+		return false;
+	}
+
+	private boolean isBetterHoeThanInventory(Item item)
+	{
+		return isBetterHoe(item, getBestUsableHoeStack().getItem());
+	}
+
+	private boolean trySwapHoeFromContainer(ServerWorld world, BlockPos containerPos, Item betterHoeItem)
+	{
+		if (!searchingForBetterHoe)
+			return false;
+
+		boolean swapped = trySwapInventoryItemFromContainer(world, containerPos, betterHoeItem, this::canUseHoe, FarmerEntity::isBetterHoe);
+		if (swapped)
+		{
+			searchingForBetterHoe = canUseBetterHoeThanInventory();
+			refreshHoeStatus();
+		}
+
+		return swapped;
+	}
+
+	private static boolean isBetterHoe(Item candidate, Item current)
+	{
+		int candidateSkill = getHoeRequiredSkill(candidate);
+		int currentSkill = getHoeRequiredSkill(current);
+		if (candidateSkill < 0)
+			return false;
+		if (currentSkill < 0)
+			return true;
+		if (candidateSkill != currentSkill)
+			return candidateSkill > currentSkill;
+
+		return candidate.getMaxDamage() > current.getMaxDamage();
+	}
+
+	private static Item[] getHoeCandidatesBestToWorst()
+	{
+		List<Item> hoes = new ArrayList<>();
+		for (Item item : Registries.ITEM)
+		{
+			if (isHoe(item) && getHoeRequiredSkill(item) >= 0)
+				hoes.add(item);
+		}
+
+		if (hoes.isEmpty())
+			return HOES_BEST_TO_WORST;
+
+		hoes.sort((first, second) -> isBetterHoe(first, second) ? -1 : isBetterHoe(second, first) ? 1 : 0);
+		return hoes.toArray(new Item[0]);
+	}
+
+	private static boolean isHoe(Item item)
+	{
+		return item instanceof HoeItem;
+	}
+
+	private boolean canUseHoe(Item item)
+	{
+		int requiredSkill = getHoeRequiredSkill(item);
+		return requiredSkill >= 0 && requiredSkill <= getSettlerSkill();
+	}
+
 	public static int getHoeRequiredSkill(Item item)
 	{
-		if (item == Items.WOODEN_HOE)
-			return 0;
-		if (item == Items.STONE_HOE)
-			return 20;
-		if (item == Items.IRON_HOE || item == Items.GOLDEN_HOE)
-			return 40;
-		if (item == Items.DIAMOND_HOE)
-			return 60;
-		if (item == Items.NETHERITE_HOE)
-			return 80;
+		if (!(item instanceof HoeItem))
+			return -1;
 
-		return -1;
+		if (item == Items.GOLDEN_HOE)
+			return WOOD_HOE_SKILL;
+
+		int durability = item.getMaxDamage();
+		if (durability <= Items.WOODEN_HOE.getMaxDamage())
+			return WOOD_HOE_SKILL;
+		if (durability <= Items.STONE_HOE.getMaxDamage())
+			return interpolateHoeSkill(durability, Items.WOODEN_HOE.getMaxDamage(), Items.STONE_HOE.getMaxDamage(), WOOD_HOE_SKILL, STONE_HOE_SKILL);
+		if (durability <= Items.IRON_HOE.getMaxDamage())
+			return interpolateHoeSkill(durability, Items.STONE_HOE.getMaxDamage(), Items.IRON_HOE.getMaxDamage(), STONE_HOE_SKILL, IRON_HOE_SKILL);
+		if (durability <= Items.DIAMOND_HOE.getMaxDamage())
+			return interpolateHoeSkill(durability, Items.IRON_HOE.getMaxDamage(), Items.DIAMOND_HOE.getMaxDamage(), IRON_HOE_SKILL, DIAMOND_HOE_SKILL);
+		if (durability <= Items.NETHERITE_HOE.getMaxDamage())
+			return interpolateHoeSkill(durability, Items.DIAMOND_HOE.getMaxDamage(), Items.NETHERITE_HOE.getMaxDamage(), DIAMOND_HOE_SKILL, NETHERITE_HOE_SKILL);
+
+		return MAX_HOE_SKILL;
+	}
+
+	private static int interpolateHoeSkill(int durability, int lowerDurability, int upperDurability, int lowerSkill, int upperSkill)
+	{
+		if (upperDurability <= lowerDurability)
+			return upperSkill;
+
+		double progress = (durability - lowerDurability) / (double) (upperDurability - lowerDurability);
+		return MathHelper.clamp((int) Math.round(lowerSkill + progress * (upperSkill - lowerSkill)), lowerSkill, upperSkill);
 	}
 }
