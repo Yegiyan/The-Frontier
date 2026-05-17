@@ -127,6 +127,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private static final int HUNGER_DRAIN_INTERVAL_TICKS = 480;
 	private static final float STARVING_MORALE_LOSS_CHANCE = 0.01F;
 	private double moveSpeed = 0.5D;
+
+	// TODO: settlers without beds should leave the settlement if not housed in time
 	
 	public SettlerEntity(EntityType<? extends PathAwareEntity> entityType, World world)
     {

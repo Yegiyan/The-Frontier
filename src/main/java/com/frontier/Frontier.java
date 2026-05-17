@@ -22,11 +22,6 @@ import net.minecraft.util.Formatting;
 
 public class Frontier implements ModInitializer
 {
-    // 1. settlers without beds should leave the settlement if not housed in time
-    // 2. implement interactivity with settler house
-    //      - idle within the house, craft items they desire, sit at chairs, and go to sleep at night
-
-	
 	public static String MOD_ID = "frontier";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
  

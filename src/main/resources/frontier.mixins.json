@@ -31,7 +31,8 @@
 		"CaveSpiderEntityMixin",
 		"EndermiteEntityMixin",
 		"GuardianEntityMixin",
-		"ElderGuardianEntityMixin"
+		"ElderGuardianEntityMixin",
+		"ExperienceBottleEntityMixin"
 	],
 	"refmap": "frontier.refmap.json",
 	"injectors": {
