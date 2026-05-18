@@ -1,6 +1,7 @@
 package com.frontier.goals;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Random;
 
 import com.frontier.entities.settler.SettlerEntity;
@@ -13,8 +14,6 @@ import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.entity.ai.pathing.Path;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.world.World;
 
 public class SettlerIdleInTownHallGoal extends Goal
 {
@@ -24,7 +23,6 @@ public class SettlerIdleInTownHallGoal extends Goal
 	private final Random random = new Random();
 
 	private Structure townHall;
-	private Box townHallBounds;
 	private BlockPos targetPos;
 	private int cooldown;
 
@@ -46,8 +44,7 @@ public class SettlerIdleInTownHallGoal extends Goal
 		if (townHall == null)
 			return false;
 
-		townHallBounds = getStructureBounds(townHall);
-		return townHallBounds != null && townHallBounds.contains(settler.getX(), settler.getY(), settler.getZ());
+		return settler.isInsideStructure((ServerWorld) settler.getWorld(), townHall);
 	}
 
 	@Override
@@ -80,8 +77,8 @@ public class SettlerIdleInTownHallGoal extends Goal
 	{
 		return settler.shouldIdleInTownHall()
 			&& townHall != null
-			&& townHallBounds != null
-			&& townHallBounds.contains(settler.getX(), settler.getY(), settler.getZ());
+			&& settler.getWorld() instanceof ServerWorld world
+			&& settler.isInsideStructure(world, townHall);
 	}
 
 	@Override
@@ -105,44 +102,25 @@ public class SettlerIdleInTownHallGoal extends Goal
 		return null;
 	}
 
-	private Box getStructureBounds(Structure structure)
-	{
-		int[] size = structure.getStructureSize();
-		if (size == null || size.length < 3)
-			return null;
-
-		BlockPos minPos = structure.getPosition();
-		BlockPos maxPos = minPos.add(size[0], size[1], size[2]);
-		return new Box(minPos, maxPos).expand(1.0D);
-	}
-
 	private void pickNewTarget()
 	{
-		if (townHallBounds == null)
+		if (!(settler.getWorld() instanceof ServerWorld world))
 			return;
 
-		World world = settler.getWorld();
-		for (int tries = 0; tries < 40; tries++)
+		List<BlockPos> standingPositions = settler.getStructureStandingPositions(world, townHall);
+		if (standingPositions.isEmpty())
+			return;
+
+		for (int tries = 0; tries < Math.min(40, standingPositions.size()); tries++)
 		{
-			double lengthX = townHallBounds.maxX - townHallBounds.minX;
-			double lengthZ = townHallBounds.maxZ - townHallBounds.minZ;
-			int x = (int) Math.floor(townHallBounds.minX + random.nextDouble() * Math.max(1.0D, lengthX));
-			int z = (int) Math.floor(townHallBounds.minZ + random.nextDouble() * Math.max(1.0D, lengthZ));
+			BlockPos candidate = standingPositions.get(random.nextInt(standingPositions.size()));
+			Path path = settler.getNavigation().findPathTo(candidate, 0);
+			if (path == null)
+				continue;
 
-			for (int y = (int) Math.floor(townHallBounds.minY); y <= (int) Math.ceil(townHallBounds.maxY); y++)
-			{
-				BlockPos candidate = new BlockPos(x, y, z);
-				if (!world.getBlockState(candidate.down()).isSolidBlock(world, candidate.down()) || !world.getBlockState(candidate).isAir() || !world.getBlockState(candidate.up()).isAir())
-					continue;
-
-				Path path = settler.getNavigation().findPathTo(candidate, 0);
-				if (path == null)
-					continue;
-
-				targetPos = candidate;
-				settler.getNavigation().startMovingAlong(path, speed);
-				return;
-			}
+			targetPos = candidate;
+			settler.getNavigation().startMovingAlong(path, speed);
+			return;
 		}
 	}
 }

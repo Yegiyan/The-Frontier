@@ -86,12 +86,7 @@ public class IdleInTownHallGoal extends Goal
 			{
 				townHall = (TownHall) structure;
 
-				// calculate bounds of town hall
-				int[] size = townHall.getStructureSize();
-				BlockPos pos = townHall.getPosition();
-				BlockPos maxPos = pos.add(size[0], size[2], size[1]);
-
-				townHallBounds = new Box(pos, maxPos);
+				townHallBounds = architect.getStrictStructureBounds(townHall);
 				isScanningForBlocks = true;
 				
 				return;
@@ -109,12 +104,12 @@ public class IdleInTownHallGoal extends Goal
 		ServerWorld world = (ServerWorld) architect.getWorld();
 
 		// get min and max coordinates of town hall
-		int minX = (int) townHallBounds.minX;
-		int minY = (int) townHallBounds.minY;
-		int minZ = (int) townHallBounds.minZ;
-		int maxX = (int) townHallBounds.maxX;
-		int maxY = (int) townHallBounds.maxY;
-		int maxZ = (int) townHallBounds.maxZ;
+		int minX = (int) Math.floor(townHallBounds.minX);
+		int minY = (int) Math.floor(townHallBounds.minY);
+		int minZ = (int) Math.floor(townHallBounds.minZ);
+		int maxX = (int) Math.ceil(townHallBounds.maxX) - 1;
+		int maxY = (int) Math.ceil(townHallBounds.maxY) - 1;
+		int maxZ = (int) Math.ceil(townHallBounds.maxZ) - 1;
 
 		// scan area for functional blocks
 		for (int x = minX; x <= maxX; x++)
@@ -232,32 +227,16 @@ public class IdleInTownHallGoal extends Goal
 
 	private void pickNewTarget()
 	{
-		if (townHallBounds == null)
+		if (!(architect.getWorld() instanceof ServerWorld world) || townHall == null)
 			return;
 
-		// pick random position within town hall bounds
-		int tries = 0;
-		while (tries < 50)
+		List<BlockPos> standingPositions = architect.getStructureStandingPositions(world, townHall);
+		if (standingPositions.isEmpty())
+			return;
+
+		for (int tries = 0; tries < Math.min(50, standingPositions.size()); tries++)
 		{
-			double x = townHallBounds.minX + random.nextDouble() * (townHallBounds.maxX - townHallBounds.minX);
-			double y = townHallBounds.minY;
-			double z = townHallBounds.minZ + random.nextDouble() * (townHallBounds.maxZ - townHallBounds.minZ);
-
-			BlockPos pos = new BlockPos((int) x, (int) y, (int) z);
-
-			// find the first non-air block from the bottom
-			World world = architect.getWorld();
-			while (y <= townHallBounds.maxY)
-			{
-				pos = new BlockPos((int) x, (int) y, (int) z);
-				if (!world.getBlockState(pos).isAir() && world.getBlockState(pos.up()).isAir())
-				{
-					pos = pos.up();
-					break;
-				}
-				y++;
-			}
-
+			BlockPos pos = standingPositions.get(random.nextInt(standingPositions.size()));
 			path = architect.getNavigation().findPathTo(pos, 0);
 			if (path != null)
 			{
@@ -266,7 +245,6 @@ public class IdleInTownHallGoal extends Goal
 				return;
 			}
 
-			tries++;
 		}
 	}
 

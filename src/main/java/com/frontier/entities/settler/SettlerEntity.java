@@ -830,24 +830,111 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		if (ownedHouse == null)
 			return null;
 
-		if (ownedHouse.isCustom() && ownedHouse.getCustomMinPos() != null && ownedHouse.getCustomMaxPos() != null)
-			return createInclusiveBox(ownedHouse.getCustomMinPos(), ownedHouse.getCustomMaxPos()).expand(1.0D);
-
-		int[] size = ownedHouse.getStructureSize();
-		if (size == null || size.length < 3 || size[0] <= 0 || size[1] <= 0 || size[2] <= 0)
-			return null;
-
-		BlockPos[] corners = ownedHouse.getStructureCorners(ownedHouse.getPosition(), ownedHouse.getFacing(), size[0], size[2], size[1]);
-		if (corners == null || corners.length < 2)
-			return null;
-
-		return createInclusiveBox(corners[0], corners[1]).expand(1.0D);
+		return getStrictStructureBounds(ownedHouse);
 	}
 
 	public boolean isInsideOwnedHouse(ServerWorld world)
 	{
-		Box ownedHouseBounds = getOwnedHouseBounds(world);
-		return ownedHouseBounds != null && ownedHouseBounds.contains(getX(), getY(), getZ());
+		return isInsideStructure(world, getOwnedHouse(world));
+	}
+
+	public List<BlockPos> getOwnedHouseStandingPositions(ServerWorld world)
+	{
+		return getStructureStandingPositions(world, getOwnedHouse(world));
+	}
+
+	public boolean isValidOwnedHouseStandingPos(ServerWorld world, BlockPos pos)
+	{
+		return isValidStructureStandingPos(world, getOwnedHouse(world), pos);
+	}
+
+	public Box getStrictStructureBounds(Structure structure)
+	{
+		if (structure == null)
+			return null;
+
+		if (structure.isCustom() && structure.getCustomMinPos() != null && structure.getCustomMaxPos() != null)
+			return createInclusiveBox(structure.getCustomMinPos(), structure.getCustomMaxPos());
+
+		int[] size = structure.getStructureSize();
+		if (size == null || size.length < 3 || size[0] <= 0 || size[1] <= 0 || size[2] <= 0)
+			return null;
+
+		BlockPos[] corners = structure.getStructureCorners(structure.getPosition(), structure.getFacing(), size[0], size[2], size[1]);
+		if (corners == null || corners.length < 2)
+			return null;
+
+		return createInclusiveBox(corners[0], corners[1]);
+	}
+
+	public boolean isInsideStructure(ServerWorld world, Structure structure)
+	{
+		if (structure == null)
+			return false;
+
+		if (structure.hasCustomGeometry())
+			return structure.getCustomInteriorPositions().contains(getBlockPos());
+
+		Box structureBounds = getStrictStructureBounds(structure);
+		return structureBounds != null && structureBounds.contains(getX(), getY(), getZ());
+	}
+
+	public List<BlockPos> getStructureStandingPositions(ServerWorld world, Structure structure)
+	{
+		List<BlockPos> positions = new ArrayList<>();
+		if (structure == null)
+			return positions;
+
+		if (structure.hasCustomGeometry())
+		{
+			for (BlockPos pos : structure.getCustomInteriorPositions())
+				if (isValidStructureStandingPos(world, structure, pos))
+					positions.add(pos);
+			return positions;
+		}
+
+		Box structureBounds = getStrictStructureBounds(structure);
+		if (structureBounds == null)
+			return positions;
+
+		int minX = (int) Math.floor(structureBounds.minX);
+		int minY = (int) Math.floor(structureBounds.minY);
+		int minZ = (int) Math.floor(structureBounds.minZ);
+		int maxX = (int) Math.ceil(structureBounds.maxX) - 1;
+		int maxY = (int) Math.ceil(structureBounds.maxY) - 1;
+		int maxZ = (int) Math.ceil(structureBounds.maxZ) - 1;
+
+		for (int x = minX; x <= maxX; x++)
+		{
+			for (int y = minY; y <= maxY; y++)
+			{
+				for (int z = minZ; z <= maxZ; z++)
+				{
+					BlockPos pos = new BlockPos(x, y, z);
+					if (isValidStructureStandingPos(world, structure, pos))
+						positions.add(pos);
+				}
+			}
+		}
+
+		return positions;
+	}
+
+	public boolean isValidStructureStandingPos(ServerWorld world, Structure structure, BlockPos pos)
+	{
+		if (structure == null || pos == null)
+			return false;
+
+		if (structure.hasCustomGeometry() && !structure.getCustomInteriorPositions().contains(pos))
+			return false;
+
+		Box structureBounds = getStrictStructureBounds(structure);
+		if (structureBounds == null || !structureBounds.contains(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D))
+			return false;
+
+		return world.getBlockState(pos.down()).isSideSolidFullSquare(world, pos.down(), Direction.UP)
+			&& world.getBlockState(pos).isAir()
+			&& world.getBlockState(pos.up()).isAir();
 	}
 
 	private Box createInclusiveBox(BlockPos firstPos, BlockPos secondPos)

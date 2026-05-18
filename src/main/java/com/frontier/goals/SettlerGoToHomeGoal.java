@@ -1,14 +1,16 @@
 package com.frontier.goals;
 
 import java.util.EnumSet;
+import java.util.List;
 
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.SettlerDoorHandler;
-import com.frontier.structures.settlement.House;
 
 import net.minecraft.entity.ai.goal.Goal;
+import net.minecraft.entity.ai.pathing.Path;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 
 public class SettlerGoToHomeGoal extends Goal
 {
@@ -46,10 +48,10 @@ public class SettlerGoToHomeGoal extends Goal
 	@Override
 	public boolean shouldContinue()
 	{
-		if (!settler.shouldIdleInHome() || !(settler.getWorld() instanceof ServerWorld world))
+		if (!settler.shouldIdleInHome() || !(settler.getWorld() instanceof ServerWorld))
 			return false;
 
-		return targetPos != null && !settler.isInsideOwnedHouse(world) && !settler.getNavigation().isIdle() && !isAtTarget();
+		return targetPos != null && !settler.getNavigation().isIdle() && !isAtTarget();
 	}
 
 	@Override
@@ -68,42 +70,38 @@ public class SettlerGoToHomeGoal extends Goal
 
 	private BlockPos findHomeTarget(ServerWorld world)
 	{
-		BlockPos claimedBed = settler.getClaimedBed(world);
-		BlockPos bedApproachPos = findStandableNear(world, claimedBed);
-		if (bedApproachPos != null)
-			return bedApproachPos;
-
-		House ownedHouse = settler.getOwnedHouse(world);
-		if (ownedHouse == null)
+		List<BlockPos> standingPositions = settler.getOwnedHouseStandingPositions(world);
+		if (standingPositions.isEmpty())
 			return null;
 
-		BlockPos centerPos = ownedHouse.getCenterGroundBlockPos();
-		if (isStandable(world, centerPos))
-			return centerPos;
+		Vec3d origin = getHomeTargetOrigin(world);
+		BlockPos nearestTarget = null;
+		double nearestDistance = Double.MAX_VALUE;
 
-		return findStandableNear(world, centerPos);
-	}
-
-	private BlockPos findStandableNear(ServerWorld world, BlockPos origin)
-	{
-		if (origin == null)
-			return null;
-
-		int[][] offsets = new int[][]
+		for (BlockPos pos : standingPositions)
 		{
-			{ 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 },
-			{ 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 },
-			{ 2, 0 }, { -2, 0 }, { 0, 2 }, { 0, -2 }
-		};
+			Path path = settler.getNavigation().findPathTo(pos, 0);
+			if (path == null)
+				continue;
 
-		for (int[] offset : offsets)
-		{
-			BlockPos candidate = origin.add(offset[0], 0, offset[1]);
-			if (isStandable(world, candidate) && settler.getNavigation().findPathTo(candidate, 0) != null)
-				return candidate;
+			double distance = origin.squaredDistanceTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
+			if (distance < nearestDistance)
+			{
+				nearestDistance = distance;
+				nearestTarget = pos;
+			}
 		}
 
-		return null;
+		return nearestTarget;
+	}
+
+	private Vec3d getHomeTargetOrigin(ServerWorld world)
+	{
+		BlockPos claimedBed = settler.getClaimedBed(world);
+		if (claimedBed != null)
+			return Vec3d.ofCenter(claimedBed);
+
+		return settler.getPos();
 	}
 
 	private boolean isAtTarget()
@@ -111,11 +109,4 @@ public class SettlerGoToHomeGoal extends Goal
 		return targetPos != null && settler.getPos().squaredDistanceTo(targetPos.getX() + 0.5D, targetPos.getY(), targetPos.getZ() + 0.5D) <= ARRIVAL_DISTANCE_SQUARED;
 	}
 
-	private boolean isStandable(ServerWorld world, BlockPos pos)
-	{
-		return pos != null
-			&& world.getBlockState(pos.down()).isSolidBlock(world, pos.down())
-			&& world.getBlockState(pos).getCollisionShape(world, pos).isEmpty()
-			&& world.getBlockState(pos.up()).getCollisionShape(world, pos.up()).isEmpty();
-	}
 }

@@ -1,6 +1,7 @@
 package com.frontier.goals;
 
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Random;
 
 import com.frontier.entities.settler.FarmerEntity;
@@ -12,8 +13,6 @@ import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.entity.ai.pathing.Path;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.world.World;
 
 public class SettlerIdleInHomeGoal extends Goal
 {
@@ -22,7 +21,6 @@ public class SettlerIdleInHomeGoal extends Goal
 	private final SettlerDoorHandler doorHandler;
 	private final Random random = new Random();
 
-	private Box homeBounds;
 	private BlockPos targetPos;
 	private int cooldown;
 
@@ -40,8 +38,7 @@ public class SettlerIdleInHomeGoal extends Goal
 		if (!settler.shouldIdleInHome() || !(settler.getWorld() instanceof ServerWorld world))
 			return false;
 
-		homeBounds = settler.getOwnedHouseBounds(world);
-		return homeBounds != null && homeBounds.contains(settler.getX(), settler.getY(), settler.getZ());
+		return settler.isInsideOwnedHouse(world);
 	}
 
 	@Override
@@ -75,8 +72,8 @@ public class SettlerIdleInHomeGoal extends Goal
 	public boolean shouldContinue()
 	{
 		return settler.shouldIdleInHome()
-			&& homeBounds != null
-			&& homeBounds.contains(settler.getX(), settler.getY(), settler.getZ());
+			&& settler.getWorld() instanceof ServerWorld world
+			&& settler.isInsideOwnedHouse(world);
 	}
 
 	@Override
@@ -89,31 +86,23 @@ public class SettlerIdleInHomeGoal extends Goal
 
 	private void pickNewTarget()
 	{
-		if (homeBounds == null)
+		if (!(settler.getWorld() instanceof ServerWorld world))
 			return;
 
-		World world = settler.getWorld();
-		for (int tries = 0; tries < 40; tries++)
+		List<BlockPos> standingPositions = settler.getOwnedHouseStandingPositions(world);
+		if (standingPositions.isEmpty())
+			return;
+
+		for (int tries = 0; tries < Math.min(40, standingPositions.size()); tries++)
 		{
-			double lengthX = homeBounds.maxX - homeBounds.minX;
-			double lengthZ = homeBounds.maxZ - homeBounds.minZ;
-			int x = (int) Math.floor(homeBounds.minX + random.nextDouble() * Math.max(1.0D, lengthX));
-			int z = (int) Math.floor(homeBounds.minZ + random.nextDouble() * Math.max(1.0D, lengthZ));
+			BlockPos candidate = standingPositions.get(random.nextInt(standingPositions.size()));
+			Path path = settler.getNavigation().findPathTo(candidate, 0);
+			if (path == null)
+				continue;
 
-			for (int y = (int) Math.floor(homeBounds.minY); y <= (int) Math.ceil(homeBounds.maxY); y++)
-			{
-				BlockPos candidate = new BlockPos(x, y, z);
-				if (!world.getBlockState(candidate.down()).isSolidBlock(world, candidate.down()) || !world.getBlockState(candidate).isAir() || !world.getBlockState(candidate.up()).isAir())
-					continue;
-
-				Path path = settler.getNavigation().findPathTo(candidate, 0);
-				if (path == null)
-					continue;
-
-				targetPos = candidate;
-				settler.getNavigation().startMovingAlong(path, speed);
-				return;
-			}
+			targetPos = candidate;
+			settler.getNavigation().startMovingAlong(path, speed);
+			return;
 		}
 	}
 }
