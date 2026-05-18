@@ -20,7 +20,9 @@ import com.frontier.calendar.FrontierCalendarManager;
 import com.frontier.gui.SettlerCardScreen;
 import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.goals.SettlerEatFoodGoal;
+import com.frontier.goals.SettlerGoToHomeGoal;
 import com.frontier.goals.SettlerGoToTownHallGoal;
+import com.frontier.goals.SettlerIdleInHomeGoal;
 import com.frontier.goals.SettlerIdleInTownHallGoal;
 import com.frontier.network.FrontierPacketsServer;
 import com.frontier.settlements.Grave;
@@ -170,6 +172,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    this.goalSelector.add(1, new SettlerEatFoodGoal(this, 0.45D));
 	    this.goalSelector.add(2, new SettlerGoToTownHallGoal(this, 0.45D));
 	    this.goalSelector.add(3, new SettlerIdleInTownHallGoal(this, 0.25D));
+	    this.goalSelector.add(4, new SettlerGoToHomeGoal(this, 0.45D));
+	    this.goalSelector.add(5, new SettlerIdleInHomeGoal(this, 0.25D));
 	}
 	
 	@Override
@@ -799,7 +803,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		return stackToInsert.isEmpty();
 	}
 
-	private House getOwnedHouse(ServerWorld world)
+	public House getOwnedHouse(ServerWorld world)
 	{
 		Settlement settlement = getSettlement();
 		if (world == null || settlement == null || !hasClaimedBed())
@@ -812,6 +816,52 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		}
 
 		return null;
+	}
+
+	public BlockPos getClaimedBed(ServerWorld world)
+	{
+		House ownedHouse = getOwnedHouse(world);
+		return ownedHouse != null ? ownedHouse.getClaimedBed(getUuid()) : null;
+	}
+
+	public Box getOwnedHouseBounds(ServerWorld world)
+	{
+		House ownedHouse = getOwnedHouse(world);
+		if (ownedHouse == null)
+			return null;
+
+		if (ownedHouse.isCustom() && ownedHouse.getCustomMinPos() != null && ownedHouse.getCustomMaxPos() != null)
+			return createInclusiveBox(ownedHouse.getCustomMinPos(), ownedHouse.getCustomMaxPos()).expand(1.0D);
+
+		int[] size = ownedHouse.getStructureSize();
+		if (size == null || size.length < 3 || size[0] <= 0 || size[1] <= 0 || size[2] <= 0)
+			return null;
+
+		BlockPos[] corners = ownedHouse.getStructureCorners(ownedHouse.getPosition(), ownedHouse.getFacing(), size[0], size[2], size[1]);
+		if (corners == null || corners.length < 2)
+			return null;
+
+		return createInclusiveBox(corners[0], corners[1]).expand(1.0D);
+	}
+
+	public boolean isInsideOwnedHouse(ServerWorld world)
+	{
+		Box ownedHouseBounds = getOwnedHouseBounds(world);
+		return ownedHouseBounds != null && ownedHouseBounds.contains(getX(), getY(), getZ());
+	}
+
+	private Box createInclusiveBox(BlockPos firstPos, BlockPos secondPos)
+	{
+		BlockPos minPos = new BlockPos(
+			Math.min(firstPos.getX(), secondPos.getX()),
+			Math.min(firstPos.getY(), secondPos.getY()),
+			Math.min(firstPos.getZ(), secondPos.getZ()));
+		BlockPos maxPos = new BlockPos(
+			Math.max(firstPos.getX(), secondPos.getX()) + 1,
+			Math.max(firstPos.getY(), secondPos.getY()) + 1,
+			Math.max(firstPos.getZ(), secondPos.getZ()) + 1);
+
+		return new Box(minPos, maxPos);
 	}
 
 	public boolean isLingeringAfterStorageInteraction()
@@ -1559,6 +1609,11 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	public boolean shouldIdleInTownHall()
 	{
 		return needsClaimedBed() && !isMovementPausedForInteraction();
+	}
+
+	public boolean shouldIdleInHome()
+	{
+		return shouldHaveClaimedBed() && hasClaimedBed() && !isMovementPausedForInteraction();
 	}
 
 	public boolean hasClaimedBed()

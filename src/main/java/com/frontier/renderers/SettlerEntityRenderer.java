@@ -7,6 +7,7 @@ import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.goals.architect.ArchitectState;
+import com.frontier.goals.farmer.FarmerState;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -96,8 +97,14 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     	if (entity instanceof ArchitectEntity architect)
     		return getArchitectGoalText(architect);
 
+    	if (entity instanceof FarmerEntity farmer)
+    		return getFarmerGoalText(farmer);
+
     	if (entity instanceof NomadEntity)
     		return isNight() ? "Leaving Settlement" : "Visiting Settlement";
+
+    	if (entity.shouldIdleInHome())
+    		return entity.getNavigation().isIdle() ? "Resting at Home" : "Going Home";
 
     	if (entity.shouldIdleInTownHall())
     		return entity.getNavigation().isIdle() ? "Waiting in Town Hall" : "Going to Town Hall";
@@ -155,6 +162,27 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     		case BUILD_STRUCTURE -> "Constructing";
     		case REPAIR_STRUCTURE -> "Repairing";
     		case UPGRADE_STRUCTURE -> "Upgrading";
+    	};
+    }
+
+    private String getFarmerGoalText(FarmerEntity farmer)
+    {
+    	if (farmer.getState() == FarmerState.IDLE && farmer.shouldIdleInHome())
+    		return farmer.getNavigation().isIdle() ? "Resting at Home" : "Going Home";
+
+    	return switch (farmer.getState())
+    	{
+    		case IDLE -> "Idle";
+    		case IDLE_IN_HOME -> "Resting at Home";
+    		case GOING_TO_TOWNHALL -> "Going to Town Hall";
+    		case IDLE_IN_TOWNHALL -> "Waiting in Town Hall";
+    		case GATHER_TOOLS -> "Gathering Tools";
+    		case GATHER_SEEDS -> "Gathering Seeds";
+    		case GOING_TO_FARM -> "Going to Farm";
+    		case TILL_SOIL -> "Tilling Soil";
+    		case PLANT_CROPS -> "Planting Crops";
+    		case HARVEST_CROPS -> "Harvesting Crops";
+    		case DEPOSIT_CROPS -> "Depositing Crops";
     	};
     }
 

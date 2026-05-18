@@ -1,4 +1,4 @@
-package com.frontier.entities.util;
+package com.frontier.goals;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.entities.util.SettlerCraftingRequest;
+import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.structures.Structure;
 
 import net.minecraft.entity.ai.goal.Goal;

@@ -3,10 +3,12 @@ package com.frontier.entities.settler;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.frontier.Frontier;
 import com.frontier.entities.util.SettlerDepositExcessItemsGoal;
-import com.frontier.entities.util.SettlerCraftingGoal;
+import com.frontier.goals.SettlerCraftingGoal;
 import com.frontier.entities.util.SettlerCraftingRequest;
 import com.frontier.goals.SelfDefenseGoal;
+import com.frontier.goals.farmer.FarmerState;
 
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityData;
@@ -34,6 +36,7 @@ import net.minecraft.world.World;
 public class FarmerEntity extends SettlerEntity
 {
 	private static final TrackedData<Integer> HOE_STATUS = DataTracker.registerData(FarmerEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	private static final TrackedData<Integer> FARMER_STATE = DataTracker.registerData(FarmerEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	
 	public static final Identifier[] FARMER_TEXTURES_MALE = new Identifier[] {
 			new Identifier("frontier", "textures/entity/farmer/farmer_male_0.png"),
@@ -125,13 +128,14 @@ public class FarmerEntity extends SettlerEntity
 	};
 
 	private boolean searchingForBetterHoe;
-
+	private FarmerState currentState = FarmerState.IDLE;
 	
 
 	public FarmerEntity(EntityType<? extends PathAwareEntity> entityType, World world)
 	{
 		super(entityType, world);
 		this.dataTracker.startTracking(HOE_STATUS, HOE_STATUS_MISSING);
+		this.dataTracker.startTracking(FARMER_STATE, currentState.ordinal());
 	}
 
 	@Override
@@ -152,6 +156,7 @@ public class FarmerEntity extends SettlerEntity
 	{
 		entityData = super.initialize(world, difficulty, spawnReason, entityData, entityNbt);
 		refreshHoeStatus();
+		refreshPassiveState();
 	    return entityData;
 	}
 
@@ -159,6 +164,52 @@ public class FarmerEntity extends SettlerEntity
 	public Identifier[] getTextures(boolean isMale)
 	{
 		return isMale ? FARMER_TEXTURES_MALE : FARMER_TEXTURES_FEMALE;
+	}
+
+	@Override
+	public void readCustomDataFromNbt(NbtCompound nbt)
+	{
+	    super.readCustomDataFromNbt(nbt);
+
+	    if (nbt.contains("FarmerState"))
+	    {
+	        try
+	        {
+	            String state = nbt.getString("FarmerState");
+	            this.currentState = FarmerState.valueOf(state);
+	        }
+	        catch (IllegalArgumentException e)
+	        {
+	            this.currentState = FarmerState.IDLE;
+	        }
+	    }
+	    this.dataTracker.set(FARMER_STATE, this.currentState.ordinal());
+	}
+
+	@Override
+	public void writeCustomDataToNbt(NbtCompound nbt)
+	{
+	    super.writeCustomDataToNbt(nbt);
+	    nbt.putString("FarmerState", this.currentState.name());
+	}
+
+	public FarmerState getState()
+	{
+		int stateIndex = this.dataTracker.get(FARMER_STATE);
+		if (stateIndex >= 0 && stateIndex < FarmerState.values().length)
+			this.currentState = FarmerState.values()[stateIndex];
+
+	    return this.currentState;
+	}
+
+	public void setState(FarmerState state)
+	{
+	    if (state == null || this.currentState == state)
+	    	return;
+
+	    this.currentState = state;
+	    this.dataTracker.set(FARMER_STATE, state.ordinal());
+	    Frontier.LOGGER.info("Farmer state changed to: " + state);
 	}
 
 	@Override
@@ -190,6 +241,8 @@ public class FarmerEntity extends SettlerEntity
 				refreshHoeStatus();
 			if (this.age % HOE_UPGRADE_CHECK_INTERVAL_TICKS == 0 && getWorld() instanceof ServerWorld world)
 				refreshHoeUpgradeSearch(world);
+			if (this.age % HOE_CHECK_INTERVAL_TICKS == 0)
+				refreshPassiveState();
 		}
 	}
 
@@ -275,6 +328,43 @@ public class FarmerEntity extends SettlerEntity
 	{
 		int status = determineHoeStatus();
 		this.dataTracker.set(HOE_STATUS, status);
+	}
+
+	private void refreshPassiveState()
+	{
+		if (isFarmingWorkState())
+			return;
+
+		if ((needsUsableHoe() || isSearchingForBetterHoe()) && getWorld() instanceof ServerWorld world && SettlerCraftingGoal.hasAvailableWork(this, HOE_CRAFTING_REQUEST, world))
+		{
+			setState(FarmerState.GATHER_TOOLS);
+			return;
+		}
+
+		if (shouldIdleInTownHall())
+		{
+			setState(getNavigation().isIdle() ? FarmerState.IDLE_IN_TOWNHALL : FarmerState.GOING_TO_TOWNHALL);
+			return;
+		}
+
+		if (shouldIdleInHome() && getWorld() instanceof ServerWorld world && isInsideOwnedHouse(world))
+		{
+			setState(FarmerState.IDLE_IN_HOME);
+			return;
+		}
+
+		setState(FarmerState.IDLE);
+	}
+
+	private boolean isFarmingWorkState()
+	{
+		FarmerState state = getState();
+		return state == FarmerState.GATHER_SEEDS
+			|| state == FarmerState.GOING_TO_FARM
+			|| state == FarmerState.TILL_SOIL
+			|| state == FarmerState.PLANT_CROPS
+			|| state == FarmerState.HARVEST_CROPS
+			|| state == FarmerState.DEPOSIT_CROPS;
 	}
 
 	private int determineHoeStatus()
