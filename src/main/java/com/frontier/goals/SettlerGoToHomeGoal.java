@@ -1,13 +1,11 @@
 package com.frontier.goals;
 
 import java.util.EnumSet;
-import java.util.List;
-
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.SettlerDoorHandler;
+import com.frontier.structures.settlement.House;
 
 import net.minecraft.entity.ai.goal.Goal;
-import net.minecraft.entity.ai.pathing.Path;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -70,29 +68,12 @@ public class SettlerGoToHomeGoal extends Goal
 
 	private BlockPos findHomeTarget(ServerWorld world)
 	{
-		List<BlockPos> standingPositions = settler.getOwnedHouseStandingPositions(world);
-		if (standingPositions.isEmpty())
+		House ownedHouse = settler.getOwnedHouse(world);
+		if (ownedHouse == null)
 			return null;
 
 		Vec3d origin = getHomeTargetOrigin(world);
-		BlockPos nearestTarget = null;
-		double nearestDistance = Double.MAX_VALUE;
-
-		for (BlockPos pos : standingPositions)
-		{
-			Path path = settler.getNavigation().findPathTo(pos, 0);
-			if (path == null)
-				continue;
-
-			double distance = origin.squaredDistanceTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
-			if (distance < nearestDistance)
-			{
-				nearestDistance = distance;
-				nearestTarget = pos;
-			}
-		}
-
-		return nearestTarget;
+		return settler.findStructureNavigationTarget(world, ownedHouse, origin);
 	}
 
 	private Vec3d getHomeTargetOrigin(ServerWorld world)

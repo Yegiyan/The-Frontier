@@ -11,6 +11,7 @@ import com.frontier.structures.StructureType;
 import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 
 public class SettlerGoToTownHallGoal extends Goal
 {
@@ -33,14 +34,15 @@ public class SettlerGoToTownHallGoal extends Goal
 	@Override
 	public boolean canStart()
 	{
-		if (!settler.shouldIdleInTownHall() || !(settler.getWorld() instanceof ServerWorld))
+		if (!settler.shouldIdleInTownHall() || !(settler.getWorld() instanceof ServerWorld world))
 			return false;
 
 		townHall = findTownHall();
 		if (townHall == null)
 			return false;
 
-		targetPos = townHall.getCenterGroundBlockPos();
+		BlockPos centerPos = townHall.getCenterGroundBlockPos();
+		targetPos = settler.findStructureNavigationTarget(world, townHall, centerPos != null ? Vec3d.ofCenter(centerPos) : settler.getPos());
 		return targetPos != null && !isAtTarget();
 	}
 

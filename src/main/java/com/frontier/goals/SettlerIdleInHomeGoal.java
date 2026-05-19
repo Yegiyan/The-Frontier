@@ -97,7 +97,7 @@ public class SettlerIdleInHomeGoal extends Goal
 		{
 			BlockPos candidate = standingPositions.get(random.nextInt(standingPositions.size()));
 			Path path = settler.getNavigation().findPathTo(candidate, 0);
-			if (path == null)
+			if (!settler.isCompletePath(path))
 				continue;
 
 			targetPos = candidate;

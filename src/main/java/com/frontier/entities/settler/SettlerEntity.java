@@ -41,15 +41,19 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BarrelBlock;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ChestBlock;
+import net.minecraft.block.DoorBlock;
+import net.minecraft.block.FenceGateBlock;
 import net.minecraft.block.entity.BarrelBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.ai.pathing.EntityNavigation;
 import net.minecraft.entity.ai.pathing.MobNavigation;
+import net.minecraft.entity.ai.pathing.Path;
 import net.minecraft.entity.ai.pathing.PathNodeType;
 import net.minecraft.entity.ai.goal.SwimGoal;
 import net.minecraft.entity.damage.DamageSource;
@@ -72,6 +76,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.state.property.Properties;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
@@ -935,6 +940,98 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		return world.getBlockState(pos.down()).isSideSolidFullSquare(world, pos.down(), Direction.UP)
 			&& world.getBlockState(pos).isAir()
 			&& world.getBlockState(pos.up()).isAir();
+	}
+
+	public BlockPos findStructureNavigationTarget(ServerWorld world, Structure structure, Vec3d preferredOrigin)
+	{
+		List<BlockPos> standingPositions = getStructureStandingPositions(world, structure);
+		if (standingPositions.isEmpty())
+			return null;
+
+		Vec3d origin = preferredOrigin != null ? preferredOrigin : getPos();
+		BlockPos bestCompleteTarget = null;
+		double bestCompleteScore = Double.MAX_VALUE;
+		BlockPos bestEntranceTarget = null;
+		double bestEntranceScore = Double.MAX_VALUE;
+
+		for (BlockPos pos : standingPositions)
+		{
+			Path path = getNavigation().findPathTo(pos, 0);
+			if (path == null)
+				continue;
+
+			double score = getStructureTargetScore(origin, pos);
+			if (path.reachesTarget())
+			{
+				if (score < bestCompleteScore)
+				{
+					bestCompleteScore = score;
+					bestCompleteTarget = pos;
+				}
+			}
+			else if (doesPathEndNearStructureEntrance(world, structure, path) && score < bestEntranceScore)
+			{
+				bestEntranceScore = score;
+				bestEntranceTarget = pos;
+			}
+		}
+
+		return bestCompleteTarget != null ? bestCompleteTarget : bestEntranceTarget;
+	}
+
+	public boolean isCompletePath(Path path)
+	{
+		return path != null && path.reachesTarget();
+	}
+
+	private double getStructureTargetScore(Vec3d origin, BlockPos pos)
+	{
+		double preferredDistance = origin.squaredDistanceTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
+		double currentDistance = getPos().squaredDistanceTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
+		return preferredDistance + currentDistance * 0.001D;
+	}
+
+	private boolean doesPathEndNearStructureEntrance(ServerWorld world, Structure structure, Path path)
+	{
+		if (world == null || structure == null || path == null || path.getLength() <= 0)
+			return false;
+
+		BlockPos endPos = path.getNodePos(path.getLength() - 1);
+		int horizontalRadius = 2;
+		int verticalRadius = 1;
+
+		for (BlockPos checkPos : BlockPos.iterate(
+			endPos.add(-horizontalRadius, -verticalRadius, -horizontalRadius),
+			endPos.add(horizontalRadius, verticalRadius, horizontalRadius)))
+		{
+			BlockPos entrancePos = getEntranceRootPos(world, checkPos);
+			if (entrancePos != null && isNearStructureBounds(structure, entrancePos))
+				return true;
+		}
+
+		return false;
+	}
+
+	private BlockPos getEntranceRootPos(ServerWorld world, BlockPos pos)
+	{
+		BlockState state = world.getBlockState(pos);
+		if (state.getBlock() instanceof DoorBlock)
+		{
+			if (state.contains(Properties.DOUBLE_BLOCK_HALF) && state.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER)
+				return pos.down();
+			return pos;
+		}
+
+		if (state.getBlock() instanceof FenceGateBlock)
+			return pos;
+
+		return null;
+	}
+
+	private boolean isNearStructureBounds(Structure structure, BlockPos pos)
+	{
+		Box bounds = getStrictStructureBounds(structure);
+		return bounds != null && bounds.expand(1.0D, 1.0D, 1.0D).contains(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
 	}
 
 	private Box createInclusiveBox(BlockPos firstPos, BlockPos secondPos)

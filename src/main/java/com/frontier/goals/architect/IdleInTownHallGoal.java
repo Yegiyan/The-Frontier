@@ -238,7 +238,7 @@ public class IdleInTownHallGoal extends Goal
 		{
 			BlockPos pos = standingPositions.get(random.nextInt(standingPositions.size()));
 			path = architect.getNavigation().findPathTo(pos, 0);
-			if (path != null)
+			if (architect.isCompletePath(path))
 			{
 				targetPos = pos;
 				architect.getNavigation().startMovingAlong(path, speed);

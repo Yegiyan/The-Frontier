@@ -46,7 +46,7 @@ public class GoToTownHallGoal extends Goal
 		if (currentState != ArchitectState.GOING_TO_TOWNHALL)
 			return false;
 
-		if (!(this.architect.getEntityWorld() instanceof ServerWorld))
+		if (!(this.architect.getEntityWorld() instanceof ServerWorld world))
 			return false;
 
 		String faction = this.architect.getSettlerFaction();
@@ -70,8 +70,13 @@ public class GoToTownHallGoal extends Goal
 		if (this.townHall == null)
 			return false;
 
-		this.townHallCenter = this.townHall.getCenterGroundBlockPos();
-		return this.townHallCenter != null;
+		BlockPos centerPos = this.townHall.getCenterGroundBlockPos();
+		if (centerPos == null)
+			return false;
+
+		BlockPos navigationTarget = this.architect.findStructureNavigationTarget(world, this.townHall, Vec3d.ofCenter(centerPos));
+		this.townHallCenter = navigationTarget != null ? navigationTarget : centerPos;
+		return true;
 	}
 
 	@Override
