@@ -2,6 +2,7 @@ package com.frontier.settlements;
 
 import java.util.ArrayList;
 import java.util.ArrayDeque;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.frontier.PlayerData;
+import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.structures.Structure;
 import com.frontier.structures.StructureType;
@@ -37,6 +39,9 @@ public class Settlement
     private List<Structure> structures;
     private List<Grave> graves;
     private List<FarmPlot> farmPlots;
+    private Map<ChunkPos, Set<BlockPos>> farmScanCache;
+    private List<ChunkPos> pendingFarmScanChunks;
+    private boolean farmScanInProgress;
     
     private List<SettlerEntity> settlers;
     
@@ -51,7 +56,8 @@ public class Settlement
     
     private final int TERRITORY_CHUNK_RADIUS = 4; // 4 = 128x128 radius (4 chunks in each direction) - prob make this a 6 tbh
     private static final int FARM_PLOT_MIN_BLOCKS = 8;
-    private static final int FARM_PLOT_COLUMN_SCAN_DEPTH = 16;
+    private static final int FARM_PLOT_COLUMN_SCAN_DEPTH = 4;
+    private static final int FARM_PLOT_CHUNKS_PER_TICK = 2;
     private static final Direction[] FARM_PLOT_CONNECTION_DIRECTIONS = new Direction[]
     {
         Direction.NORTH,
@@ -73,6 +79,9 @@ public class Settlement
         this.structures = new ArrayList<>();
         this.graves = new ArrayList<>();
         this.farmPlots = new ArrayList<>();
+        this.farmScanCache = new HashMap<>();
+        this.pendingFarmScanChunks = new ArrayList<>();
+        this.farmScanInProgress = false;
         this.settlers = new ArrayList<>();
         this.players = new ArrayList<>();
         this.allies = new ArrayList<>();
@@ -211,12 +220,51 @@ public class Settlement
         return isMainHandClock || isOffHandClock;
     }
 
-    public void scanFarmPlots(ServerWorld world)
+    public void requestFarmPlotScan()
     {
-        if (world == null)
+        if (farmScanInProgress)
             return;
 
-        Set<BlockPos> farmlandBlocks = findFarmlandBlocks(world);
+        pendingFarmScanChunks = new ArrayList<>(territory);
+        pendingFarmScanChunks.sort(Settlement::compareChunkPos);
+        farmScanCache.keySet().removeIf(chunk -> !territory.contains(chunk));
+        farmScanInProgress = true;
+    }
+
+    public boolean tickFarmPlotScan(ServerWorld world)
+    {
+        if (world == null)
+            return false;
+
+        if (!farmScanInProgress)
+            return false;
+
+        int chunksScanned = 0;
+        while (chunksScanned < FARM_PLOT_CHUNKS_PER_TICK && !pendingFarmScanChunks.isEmpty())
+        {
+            ChunkPos chunk = pendingFarmScanChunks.remove(0);
+            if (world.isChunkLoaded(chunk.x, chunk.z))
+                farmScanCache.put(chunk, findFarmlandBlocksInChunk(world, chunk));
+            else
+                farmScanCache.remove(chunk);
+
+            chunksScanned++;
+        }
+
+        if (!pendingFarmScanChunks.isEmpty())
+            return false;
+
+        rebuildFarmPlotsFromScanCache();
+        farmScanInProgress = false;
+        return true;
+    }
+
+    private void rebuildFarmPlotsFromScanCache()
+    {
+        Set<BlockPos> farmlandBlocks = new HashSet<>();
+        for (Set<BlockPos> chunkFarmlandBlocks : farmScanCache.values())
+            farmlandBlocks.addAll(chunkFarmlandBlocks);
+
         Set<BlockPos> visited = new HashSet<>();
         List<FarmPlot> discoveredPlots = new ArrayList<>();
 
@@ -233,23 +281,51 @@ public class Settlement
         this.farmPlots = discoveredPlots;
     }
 
-    private Set<BlockPos> findFarmlandBlocks(ServerWorld world)
+    public void assignFarmersToFarmPlots(ServerWorld world)
+    {
+        List<FarmerEntity> farmers = getActiveFarmers(world);
+        clearFarmerPlotAssignments(farmers);
+
+        if (world == null || !world.isDay() || farmers.isEmpty() || farmPlots.isEmpty())
+            return;
+
+        List<FarmPlot> sortedPlots = farmPlots.stream()
+            .sorted(Comparator.comparing(FarmPlot::getCenter, Settlement::compareBlockPos))
+            .toList();
+        int farmersPerPlot = Math.max(1, (farmers.size() + sortedPlots.size() - 1) / sortedPlots.size());
+        Map<FarmerEntity, List<FarmPlot>> assignments = new HashMap<>();
+
+        for (FarmerEntity farmer : farmers)
+            assignments.put(farmer, new ArrayList<>());
+
+        for (FarmPlot plot : sortedPlots)
+        {
+            for (int i = 0; i < farmersPerPlot; i++)
+            {
+                FarmerEntity farmer = getLeastAssignedFarmer(farmers, assignments, plot);
+                if (farmer == null)
+                    break;
+
+                plot.assignFarmer(farmer.getUuid());
+                assignments.get(farmer).add(plot);
+            }
+        }
+
+        for (Map.Entry<FarmerEntity, List<FarmPlot>> assignment : assignments.entrySet())
+            assignment.getKey().setAssignedFarmPlots(assignment.getValue());
+    }
+
+    private Set<BlockPos> findFarmlandBlocksInChunk(ServerWorld world, ChunkPos chunk)
     {
         Set<BlockPos> farmlandBlocks = new HashSet<>();
 
-        for (ChunkPos chunk : territory)
+        int startX = chunk.x << 4;
+        int startZ = chunk.z << 4;
+
+        for (int x = startX; x < startX + 16; x++)
         {
-            if (!world.isChunkLoaded(chunk.x, chunk.z))
-                continue;
-
-            int startX = chunk.x << 4;
-            int startZ = chunk.z << 4;
-
-            for (int x = startX; x < startX + 16; x++)
-            {
-                for (int z = startZ; z < startZ + 16; z++)
-                    addFarmlandBlocksInColumn(world, x, z, farmlandBlocks);
-            }
+            for (int z = startZ; z < startZ + 16; z++)
+                addFarmlandBlocksInColumn(world, x, z, farmlandBlocks);
         }
 
         return farmlandBlocks;
@@ -259,12 +335,13 @@ public class Settlement
     {
         int topY = world.getTopY(Heightmap.Type.WORLD_SURFACE, x, z);
         int bottomY = Math.max(world.getBottomY(), topY - FARM_PLOT_COLUMN_SCAN_DEPTH);
+        BlockPos.Mutable mutablePos = new BlockPos.Mutable();
 
         for (int y = topY; y >= bottomY; y--)
         {
-            BlockPos pos = new BlockPos(x, y, z);
-            if (world.getBlockState(pos).isOf(Blocks.FARMLAND))
-                farmlandBlocks.add(pos);
+            mutablePos.set(x, y, z);
+            if (world.getBlockState(mutablePos).isOf(Blocks.FARMLAND))
+                farmlandBlocks.add(mutablePos.toImmutable());
         }
     }
 
@@ -290,6 +367,84 @@ public class Settlement
         }
 
         return connectedBlocks;
+    }
+
+    private List<FarmerEntity> getActiveFarmers(ServerWorld world)
+    {
+        List<FarmerEntity> farmers = new ArrayList<>();
+        if (world == null)
+            return farmers;
+
+        for (SettlerEntity settler : settlers)
+        {
+            if (!(world.getEntity(settler.getUuid()) instanceof FarmerEntity farmer))
+                continue;
+
+            if (!farmer.isAlive() || farmer.isRemoved())
+                continue;
+
+            farmers.add(farmer);
+        }
+
+        farmers.sort(Comparator.comparing(farmer -> farmer.getUuid().toString()));
+        return farmers;
+    }
+
+    private void clearFarmerPlotAssignments(List<FarmerEntity> farmers)
+    {
+        for (FarmPlot plot : farmPlots)
+            plot.clearAssignedFarmers();
+
+        for (FarmerEntity farmer : farmers)
+            farmer.setAssignedFarmPlots(List.of());
+    }
+
+    private FarmerEntity getLeastAssignedFarmer(List<FarmerEntity> farmers, Map<FarmerEntity, List<FarmPlot>> assignments, FarmPlot plot)
+    {
+        FarmerEntity leastAssignedFarmer = null;
+        int fewestAssignments = Integer.MAX_VALUE;
+
+        for (FarmerEntity farmer : farmers)
+        {
+            List<FarmPlot> farmerAssignments = assignments.get(farmer);
+            if (farmerAssignments == null || farmerAssignments.contains(plot))
+                continue;
+
+            int assignmentCount = farmerAssignments.size();
+            if (assignmentCount < fewestAssignments || (assignmentCount == fewestAssignments && isUuidBefore(farmer, leastAssignedFarmer)))
+            {
+                leastAssignedFarmer = farmer;
+                fewestAssignments = assignmentCount;
+            }
+        }
+
+        return leastAssignedFarmer;
+    }
+
+    private boolean isUuidBefore(FarmerEntity farmer, FarmerEntity otherFarmer)
+    {
+        if (otherFarmer == null)
+            return true;
+
+        return farmer.getUuid().toString().compareTo(otherFarmer.getUuid().toString()) < 0;
+    }
+
+    private static int compareBlockPos(BlockPos first, BlockPos second)
+    {
+        if (first.getX() != second.getX())
+            return Integer.compare(first.getX(), second.getX());
+        if (first.getZ() != second.getZ())
+            return Integer.compare(first.getZ(), second.getZ());
+
+        return Integer.compare(first.getY(), second.getY());
+    }
+
+    private static int compareChunkPos(ChunkPos first, ChunkPos second)
+    {
+        if (first.x != second.x)
+            return Integer.compare(first.x, second.x);
+
+        return Integer.compare(first.z, second.z);
     }
     
     public void expandTerritory(ChunkPos chunk) {

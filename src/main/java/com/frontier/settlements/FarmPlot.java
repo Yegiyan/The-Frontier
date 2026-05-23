@@ -2,7 +2,10 @@ package com.frontier.settlements;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 import net.minecraft.util.math.BlockPos;
 
@@ -11,12 +14,14 @@ public class FarmPlot
 	private final List<BlockPos> farmlandBlocks;
 	private final BlockPos center;
 	private final boolean isCustom;
+	private final Set<UUID> assignedFarmerUuids;
 
 	public FarmPlot(List<BlockPos> farmlandBlocks)
 	{
 		this.farmlandBlocks = Collections.unmodifiableList(new ArrayList<>(farmlandBlocks));
 		this.center = calculateCenter(this.farmlandBlocks);
 		this.isCustom = false;
+		this.assignedFarmerUuids = new HashSet<>();
 	}
 
 	public List<BlockPos> getFarmlandBlocks()
@@ -37,6 +42,22 @@ public class FarmPlot
 	public boolean isCustom()
 	{
 		return isCustom;
+	}
+
+	public Set<UUID> getAssignedFarmerUuids()
+	{
+		return Collections.unmodifiableSet(assignedFarmerUuids);
+	}
+
+	public void assignFarmer(UUID farmerUuid)
+	{
+		if (farmerUuid != null)
+			assignedFarmerUuids.add(farmerUuid);
+	}
+
+	public void clearAssignedFarmers()
+	{
+		assignedFarmerUuids.clear();
 	}
 
 	private static BlockPos calculateCenter(List<BlockPos> farmlandBlocks)

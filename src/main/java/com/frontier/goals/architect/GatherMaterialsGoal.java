@@ -3,6 +3,7 @@ package com.frontier.goals.architect;
 import java.util.EnumSet;
 
 import com.frontier.entities.settler.ArchitectEntity;
+import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.settlements.SettlementManager;
 import com.frontier.structures.Structure;
@@ -23,6 +24,7 @@ public class GatherMaterialsGoal extends Goal
 
 	private Structure targetStorage;
 	private BlockPos targetPos;
+	private SettlerEntity.StorageItemsTarget storageTarget;
 	private int gatherCooldown;
 	private boolean forcedUpgradeStorageVisitComplete;
 
@@ -45,6 +47,7 @@ public class GatherMaterialsGoal extends Goal
 	{
 		gatherCooldown = 0;
 		forcedUpgradeStorageVisitComplete = false;
+		architect.resetStorageInteractionPathing();
 		resolveTargetStorage();
 		navigateToTarget();
 	}
@@ -94,30 +97,51 @@ public class GatherMaterialsGoal extends Goal
 			return;
 		}
 
-		updateTargetPos();
-		if (targetPos == null)
-			return;
-
-		architect.getLookControl().lookAt(targetPos.getX() + 0.5D, targetPos.getY() + 0.5D, targetPos.getZ() + 0.5D);
-		doorHandler.tick(targetPos, speed);
-
-		if (!isAtTargetStorage())
-		{
-			if (architect.getNavigation().isIdle())
-				navigateToTarget();
-			return;
-		}
-
-		architect.getNavigation().stop();
-
 		if (gatherCooldown > 0)
 		{
 			gatherCooldown--;
 			return;
 		}
 
-		int transferred = architect.gatherMaterialsFromStorage(world, targetStorage, buildTarget);
-		if (transferred > 0)
+		if (storageTarget != null)
+		{
+			targetPos = storageTarget.containerPos;
+			architect.getLookControl().lookAt(targetPos.getX() + 0.5D, targetPos.getY() + 0.5D, targetPos.getZ() + 0.5D);
+			SettlerEntity.StorageFetchResult fetchResult = architect.tickStorageItemsFetch(world, storageTarget, speed);
+			if (fetchResult == SettlerEntity.StorageFetchResult.MOVING || fetchResult == SettlerEntity.StorageFetchResult.LINGERING)
+				return;
+
+			if (fetchResult == SettlerEntity.StorageFetchResult.TRANSFERRED)
+				SettlementManager.saveSettlements(world.getServer());
+
+			if (fetchResult == SettlerEntity.StorageFetchResult.TARGET_MISSING || fetchResult == SettlerEntity.StorageFetchResult.TRANSFER_FAILED)
+				storageTarget = null;
+		}
+		else if (targetPos != null && architect.shouldForceUpgradeMaterialGather())
+		{
+			architect.getLookControl().lookAt(targetPos.getX() + 0.5D, targetPos.getY() + 0.5D, targetPos.getZ() + 0.5D);
+			doorHandler.tick(targetPos, speed);
+			if (!isAtTargetStorage())
+			{
+				if (architect.getNavigation().isIdle())
+					navigateToTarget();
+				return;
+			}
+			architect.getNavigation().stop();
+		}
+		else
+			resolveTargetStorage();
+
+		if (storageTarget == null && targetStorage != null)
+			storageTarget = architect.findMaterialContainerTarget(world, targetStorage, buildTarget);
+
+		if (storageTarget != null)
+		{
+			gatherCooldown = GATHER_COOLDOWN_TICKS;
+			return;
+		}
+
+		if (architect.hasRequiredMaterials(world, buildTarget))
 			SettlementManager.saveSettlements(world.getServer());
 		
 		if (architect.shouldForceUpgradeMaterialGather())
@@ -149,8 +173,10 @@ public class GatherMaterialsGoal extends Goal
 		architect.getNavigation().stop();
 		targetStorage = null;
 		targetPos = null;
+		storageTarget = null;
 		gatherCooldown = 0;
 		forcedUpgradeStorageVisitComplete = false;
+		architect.clearStorageInteractionState();
 	}
 
 	private void resolveTargetStorage()
@@ -178,6 +204,10 @@ public class GatherMaterialsGoal extends Goal
 		targetPos = targetStorage.getCenterGroundBlockPos();
 		if (targetPos == null)
 			targetPos = targetStorage.getPosition();
+		if (architect.getWorld() instanceof ServerWorld world)
+			storageTarget = architect.findMaterialContainerTarget(world, targetStorage, architect.getAssignedStructure());
+		if (storageTarget != null)
+			targetPos = storageTarget.containerPos;
 	}
 
 	private void navigateToTarget()

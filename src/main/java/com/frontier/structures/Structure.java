@@ -60,6 +60,7 @@ public abstract class Structure
 
 	protected List<BlockPos> customInteriorPositions;
 	protected List<BlockPos> customCeilingPositions;
+	protected List<BlockPos> validStandingPositions;
 	protected BlockPos customEntrancePos;
 	protected BlockPos customItemFramePos;
 	protected BlockPos customMinPos;
@@ -95,6 +96,7 @@ public abstract class Structure
 		this.isCustom = false;
 		this.customInteriorPositions = new ArrayList<>();
 		this.customCeilingPositions = new ArrayList<>();
+		this.validStandingPositions = new ArrayList<>();
 		this.customEntrancePos = null;
 		this.customItemFramePos = null;
 		this.customMinPos = null;
@@ -305,6 +307,7 @@ public abstract class Structure
 
     public void setPosition(BlockPos position) {
         this.position = position;
+        clearValidStandingPositions();
     }
     
     public Direction getFacing() {
@@ -317,6 +320,7 @@ public abstract class Structure
     
     public void setTier(int tier) {
         this.tier = tier;
+        clearValidStandingPositions();
         loadResourceRequirements();
     }
     
@@ -382,6 +386,8 @@ public abstract class Structure
 
     public void setCustomInteriorPositions(List<BlockPos> customInteriorPositions) {
         this.customInteriorPositions = customInteriorPositions != null ? new ArrayList<>(customInteriorPositions) : new ArrayList<>();
+        if (hasCustomGeometry())
+            setValidStandingPositions(this.customInteriorPositions);
     }
 
     public List<BlockPos> getCustomCeilingPositions() {
@@ -434,7 +440,24 @@ public abstract class Structure
         setCustomItemFramePos(itemFramePos);
         setCustomMinPos(minPos);
         setCustomMaxPos(maxPos);
+        setValidStandingPositions(interiorPositions);
         resourceRequirements.clear();
+    }
+
+    public List<BlockPos> getValidStandingPositions() {
+        return validStandingPositions;
+    }
+
+    public boolean hasValidStandingPositions() {
+        return !validStandingPositions.isEmpty();
+    }
+
+    public void setValidStandingPositions(List<BlockPos> validStandingPositions) {
+        this.validStandingPositions = validStandingPositions != null ? new ArrayList<>(validStandingPositions) : new ArrayList<>();
+    }
+
+    public void clearValidStandingPositions() {
+        this.validStandingPositions.clear();
     }
     
     public boolean canConstruct() {

@@ -18,25 +18,15 @@ public class GoToTownHallGoal extends Goal
 	private final double speed;
 	private BlockPos townHallCenter;
 	private Structure townHall;
-	private Vec3d lastTickPosition;
-	private int stuckTicks;
-	private int pathfindingAttempts;
-	private boolean isNavigatingToEntrance;
-	private BlockPos entrancePos;
 	private final SettlerDoorHandler doorHandler;
 
 	private final double DISTANCE = 1D; // how close to consider "arrived"
-	private final int MAX_PATHFINDING_ATTEMPTS = 3;
 
 	public GoToTownHallGoal(ArchitectEntity architect, double speed)
 	{
 		this.architect = architect;
 		this.speed = speed;
 		this.doorHandler = new SettlerDoorHandler(architect);
-		this.lastTickPosition = architect.getPos();
-		this.stuckTicks = 0;
-		this.pathfindingAttempts = 0;
-		this.isNavigatingToEntrance = false;
 	}
 
 	@Override
@@ -97,70 +87,27 @@ public class GoToTownHallGoal extends Goal
 			return false;
 		}
 
-		// if we've reached the entrance, now head to the center
-		if (this.isNavigatingToEntrance && this.entrancePos != null)
-		{
-			double distToEntrance = this.architect.getPos().squaredDistanceTo(Vec3d.ofCenter(this.entrancePos));
-			if (distToEntrance < 2.0)
-				navigateToTownHall();
-		}
-
-		return !this.architect.getNavigation().isIdle();
+		return this.townHallCenter != null;
 	}
 
 	@Override
 	public void tick()
 	{
-		doorHandler.tick(isNavigatingToEntrance ? entrancePos : townHallCenter, speed);
-		updateStuckTicks();
-
-		// if stuck for 5 ticks, try to recover
-		if (this.stuckTicks >= 5)
-		{
-			if (this.pathfindingAttempts < MAX_PATHFINDING_ATTEMPTS)
-				retryPathfinding();
-			
-			// if we've tried multiple path attempts and still stuck, teleport
-			else if (!isAtTownHallCenter())
-				teleportTowardsTownHall();
-		}
-
-		this.lastTickPosition = this.architect.getPos();
+		doorHandler.tick(townHallCenter, speed);
+		if (this.townHallCenter != null && this.architect.getNavigation().isIdle() && !isAtTownHallCenter())
+			navigateToTownHall();
 	}
 	
 	@Override
 	public void stop()
 	{
 		doorHandler.stop();
+		this.architect.getNavigation().stop();
 	}
 
 	private void navigateToTownHall()
 	{
-		this.isNavigatingToEntrance = false;
 		this.architect.getNavigation().startMovingTo(this.townHallCenter.getX(), this.townHallCenter.getY(), this.townHallCenter.getZ(), this.speed);
-	}
-
-	private void retryPathfinding()
-	{
-		//Frontier.LOGGER.info("Architect stuck, retrying pathfinding (attempt " + (pathfindingAttempts + 1) + ")");
-
-		this.pathfindingAttempts++;
-		this.stuckTicks = 0;
-
-		// if we were trying to go to the entrance and got stuck, try going straight to center instead
-		if (this.isNavigatingToEntrance)
-			navigateToTownHall();
-		
-		// if we were already going to center and got stuck, try a slightly different target position
-		else
-		{
-			// offset the target position slightly
-			int offsetX = (this.pathfindingAttempts % 2 == 0) ? 2 : -2;
-			int offsetZ = (this.pathfindingAttempts % 3 == 0) ? 2 : -2;
-
-			BlockPos newTarget = this.townHallCenter.add(offsetX, 0, offsetZ);
-			this.architect.getNavigation().startMovingTo(newTarget.getX(), newTarget.getY(), newTarget.getZ(), this.speed);
-		}
 	}
 
 	private boolean isAtTownHallCenter()
@@ -172,28 +119,4 @@ public class GoToTownHallGoal extends Goal
 		return distanceSquared <= DISTANCE * DISTANCE;
 	}
 
-	private void updateStuckTicks()
-	{
-		if (this.architect.isMovementPausedForInteraction())
-		{
-			this.stuckTicks = 0;
-			this.lastTickPosition = this.architect.getPos();
-			return;
-		}
-
-		Vec3d currentPos = this.architect.getPos();
-		if (currentPos.squaredDistanceTo(this.lastTickPosition) < 0.0001)
-			this.stuckTicks++;
-		else
-			this.stuckTicks = 0;
-	}
-
-	private void teleportTowardsTownHall()
-	{
-		this.architect.teleportTowards(this.townHallCenter, 5.0D, 32.0D);
-		this.stuckTicks = 0;
-
-		// start new path from the teleport position
-		this.architect.getNavigation().startMovingTo(this.townHallCenter.getX(), this.townHallCenter.getY(), this.townHallCenter.getZ(), this.speed);
-	}
 }

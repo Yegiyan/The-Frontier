@@ -12,6 +12,7 @@ import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.structures.Structure;
 
 import net.minecraft.entity.ai.goal.Goal;
+import net.minecraft.entity.ai.pathing.Path;
 import net.minecraft.inventory.CraftingInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -631,7 +632,11 @@ public class SettlerCraftingGoal extends Goal
 		for (int[] offset : offsets)
 		{
 			BlockPos candidate = workstationPos.add(offset[0], 0, offset[1]);
-			if (isStandable(world, candidate) && settler.getNavigation().findPathTo(candidate, 0) != null)
+			if (!isStandable(world, candidate))
+				continue;
+
+			Path path = settler.getNavigation().findPathTo(candidate, 0);
+			if (settler.isCompletePath(path))
 				return candidate;
 		}
 

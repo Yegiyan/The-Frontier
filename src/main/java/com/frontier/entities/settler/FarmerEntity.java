@@ -1,14 +1,17 @@
 package com.frontier.entities.settler;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import com.frontier.Frontier;
-import com.frontier.entities.util.SettlerDepositExcessItemsGoal;
+import com.frontier.goals.SettlerDepositExcessItemsGoal;
 import com.frontier.goals.SettlerCraftingGoal;
 import com.frontier.entities.util.SettlerCraftingRequest;
 import com.frontier.goals.SelfDefenseGoal;
+import com.frontier.goals.farmer.GoToFarmPlotGoal;
 import com.frontier.goals.farmer.FarmerState;
+import com.frontier.settlements.FarmPlot;
 
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityData;
@@ -29,6 +32,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.LocalDifficulty;
 import net.minecraft.world.ServerWorldAccess;
 import net.minecraft.world.World;
@@ -49,9 +53,13 @@ public class FarmerEntity extends SettlerEntity
 	private static final int HOE_STATUS_READY = 0;
 	private static final int HOE_STATUS_MISSING = 1;
 	private static final int HOE_STATUS_TOO_ADVANCED = 2;
+	private static final int ITEM_PICKUP_SCAN_INTERVAL_TICKS = 5;
 	private static final int HOE_CHECK_INTERVAL_TICKS = 20;
 	private static final int HOE_UPGRADE_CHECK_INTERVAL_TICKS = 200;
 	private static final double HOE_FETCH_SPEED = 0.45D;
+	private static final double FARM_PLOT_TRAVEL_SPEED = 0.45D;
+	private static final double FARM_PLOT_ARRIVAL_DISTANCE_SQUARED = 4.0D;
+	private static final double FARM_PLOT_ARRIVAL_Y_DISTANCE = 1.0D;
 	private static final int WOOD_HOE_SKILL = 0;
 	private static final int STONE_HOE_SKILL = 20;
 	private static final int IRON_HOE_SKILL = 40;
@@ -104,6 +112,9 @@ public class FarmerEntity extends SettlerEntity
 		@Override
 		public boolean isSatisfied(SettlerEntity settler)
 		{
+			if (settler.shouldRestInHome())
+				return true;
+
 			if (settler instanceof FarmerEntity farmer)
 			{
 				if (farmer.isSearchingForBetterHoe())
@@ -129,6 +140,7 @@ public class FarmerEntity extends SettlerEntity
 
 	private boolean searchingForBetterHoe;
 	private FarmerState currentState = FarmerState.IDLE;
+	private List<FarmPlot> assignedFarmPlots = new ArrayList<>();
 	
 
 	public FarmerEntity(EntityType<? extends PathAwareEntity> entityType, World world)
@@ -149,6 +161,7 @@ public class FarmerEntity extends SettlerEntity
 			if (settler instanceof FarmerEntity farmer)
 				farmer.refreshHoeStatus();
 		}));
+		this.goalSelector.add(4, new GoToFarmPlotGoal(this, FARM_PLOT_TRAVEL_SPEED));
 	}
 	
 	@Override
@@ -215,6 +228,9 @@ public class FarmerEntity extends SettlerEntity
 	@Override
 	public boolean shouldIdleInTownHall()
 	{
+		if (shouldWorkAtFarmPlot())
+			return false;
+
 		if (!super.shouldIdleInTownHall() || isLingeringAfterStorageInteraction())
 			return false;
 
@@ -231,12 +247,19 @@ public class FarmerEntity extends SettlerEntity
 	}
 
 	@Override
+	public boolean shouldIdleInHome()
+	{
+		return !shouldWorkAtFarmPlot() && super.shouldIdleInHome();
+	}
+
+	@Override
 	public void mobTick()
 	{
 		super.mobTick();
 		if (!getWorld().isClient)
 		{
-			pickUpNearbyItems();
+			if (this.age % ITEM_PICKUP_SCAN_INTERVAL_TICKS == Math.floorMod(getUuid().hashCode(), ITEM_PICKUP_SCAN_INTERVAL_TICKS))
+				pickUpNearbyItems();
 			if (this.age % HOE_CHECK_INTERVAL_TICKS == 0)
 				refreshHoeStatus();
 			if (this.age % HOE_UPGRADE_CHECK_INTERVAL_TICKS == 0 && getWorld() instanceof ServerWorld world)
@@ -324,6 +347,39 @@ public class FarmerEntity extends SettlerEntity
 		return getBestInventoryItemStack(this::canUseHoe, FarmerEntity::isBetterHoe);
 	}
 
+	public List<FarmPlot> getAssignedFarmPlots()
+	{
+		return Collections.unmodifiableList(assignedFarmPlots);
+	}
+
+	public void setAssignedFarmPlots(List<FarmPlot> assignedFarmPlots)
+	{
+		this.assignedFarmPlots = assignedFarmPlots == null ? new ArrayList<>() : new ArrayList<>(assignedFarmPlots);
+	}
+
+	public boolean hasFarmPlotAssignment()
+	{
+		return !assignedFarmPlots.isEmpty();
+	}
+
+	public boolean shouldWorkAtFarmPlot()
+	{
+		if (isMovementPausedForInteraction() || needsUsableHoe() || !hasFarmPlotAssignment())
+			return false;
+
+		return getWorld() instanceof ServerWorld world && world.isDay();
+	}
+
+	public boolean isWithinAssignedFarmPlotRange()
+	{
+		for (FarmPlot plot : assignedFarmPlots)
+			for (BlockPos farmlandBlock : plot.getFarmlandBlocks())
+				if (isWithinOneBlockOfFarmland(farmlandBlock))
+					return true;
+
+		return false;
+	}
+
 	private void refreshHoeStatus()
 	{
 		int status = determineHoeStatus();
@@ -332,12 +388,27 @@ public class FarmerEntity extends SettlerEntity
 
 	private void refreshPassiveState()
 	{
-		if (isFarmingWorkState())
+		if (shouldRestInHome())
+		{
+			if (getWorld() instanceof ServerWorld world && isInsideOwnedHouse(world))
+				setState(FarmerState.IDLE_IN_HOME);
+			else
+				setState(FarmerState.GOING_HOME);
+			return;
+		}
+
+		if (isFarmingWorkState() && shouldWorkAtFarmPlot())
 			return;
 
 		if ((needsUsableHoe() || isSearchingForBetterHoe()) && getWorld() instanceof ServerWorld world && SettlerCraftingGoal.hasAvailableWork(this, HOE_CRAFTING_REQUEST, world))
 		{
 			setState(FarmerState.GATHER_TOOLS);
+			return;
+		}
+
+		if (shouldWorkAtFarmPlot())
+		{
+			setState(isWithinAssignedFarmPlotRange() ? FarmerState.IDLE : FarmerState.GOING_TO_FARM);
 			return;
 		}
 
@@ -353,6 +424,12 @@ public class FarmerEntity extends SettlerEntity
 			return;
 		}
 
+		if (shouldIdleInHome())
+		{
+			setState(FarmerState.GOING_HOME);
+			return;
+		}
+
 		setState(FarmerState.IDLE);
 	}
 
@@ -365,6 +442,17 @@ public class FarmerEntity extends SettlerEntity
 			|| state == FarmerState.PLANT_CROPS
 			|| state == FarmerState.HARVEST_CROPS
 			|| state == FarmerState.DEPOSIT_CROPS;
+	}
+
+	private boolean isWithinOneBlockOfFarmland(BlockPos farmlandBlock)
+	{
+		Vec3d farmlandCenter = Vec3d.ofCenter(farmlandBlock.up());
+		double xDistance = getX() - farmlandCenter.x;
+		double yDistance = Math.abs(getY() - (farmlandBlock.getY() + 1));
+		double zDistance = getZ() - farmlandCenter.z;
+
+		return xDistance * xDistance + zDistance * zDistance <= FARM_PLOT_ARRIVAL_DISTANCE_SQUARED
+			&& yDistance <= FARM_PLOT_ARRIVAL_Y_DISTANCE;
 	}
 
 	private int determineHoeStatus()

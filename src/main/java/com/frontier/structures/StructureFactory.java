@@ -112,6 +112,8 @@ public class StructureFactory
 
 		structureNbt.put("ConstructionMap", SettlementManager.serializeMap(structure.getConstructionManager().getConstructionMap()));
 		structureNbt.put("UpgradeMap", SettlementManager.serializeMap(structure.getUpgradeManager().getUpgradeMap()));
+		if (structure.hasValidStandingPositions())
+			structureNbt.put("ValidStandingPositions", serializeBlockPosList(structure.getValidStandingPositions()));
 
 		if (structure.hasCustomGeometry())
 		{
@@ -198,6 +200,8 @@ public class StructureFactory
 					customGeometryNbt.contains("MaxPos") ? BlockPos.fromLong(customGeometryNbt.getLong("MaxPos")) : null
 				);
 			}
+			else if (structureNbt.contains("ValidStandingPositions"))
+				structure.setValidStandingPositions(deserializeBlockPosList(structureNbt.getList("ValidStandingPositions", 4)));
 
 			if (structure instanceof House house)
 			{

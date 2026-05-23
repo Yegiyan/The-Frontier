@@ -37,6 +37,7 @@ import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.mob.PathAwareEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.inventory.Inventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -57,6 +58,7 @@ public class ArchitectEntity extends SettlerEntity
 {
 	private static final TrackedData<Integer> ARCHITECT_STATE = DataTracker.registerData(ArchitectEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Boolean> AUTO_REPAIR_ENABLED = DataTracker.registerData(ArchitectEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+	private static final int ITEM_PICKUP_SCAN_INTERVAL_TICKS = 5;
 
 	public static final Identifier[] ARCHITECT_TEXTURES_MALE = new Identifier[]
 	{
@@ -119,7 +121,8 @@ public class ArchitectEntity extends SettlerEntity
 	    	if (getState() == ArchitectState.BUILD_STRUCTURE || getState() == ArchitectState.UPGRADE_STRUCTURE)
 	    		moveOutOfSuffocatingSpace();
 
-            pickUpNearbyItems();
+            if (this.age % ITEM_PICKUP_SCAN_INTERVAL_TICKS == Math.floorMod(getUuid().hashCode(), ITEM_PICKUP_SCAN_INTERVAL_TICKS))
+            	pickUpNearbyItems();
             if (this.age % 20 == 0)
             	refreshBuildAssignment();
 	    }
@@ -310,13 +313,15 @@ public class ArchitectEntity extends SettlerEntity
 		if (storageStructure == null || buildTarget == null)
 			return 0;
 
-		Map<Item, Integer> missingMaterials = getMissingMaterials(world, buildTarget);
-		if (missingMaterials.isEmpty())
-			return 0;
-
 		int transferred = 0;
-		for (Map.Entry<Item, Integer> entry : missingMaterials.entrySet())
-			transferred += storageStructure.getInventoryManager().transferItemToInventory(world, entry.getKey(), entry.getValue(), getInventory());
+		for (BlockPos containerPos : getStorageContainerPositions(world, storageStructure))
+		{
+			Map<Item, Integer> missingMaterials = getMissingMaterials(world, buildTarget);
+			if (missingMaterials.isEmpty())
+				break;
+
+			transferred += transferRequestedItemsFromContainer(world, containerPos, missingMaterials);
+		}
 
 		if (transferred > 0)
 		{
@@ -325,6 +330,22 @@ public class ArchitectEntity extends SettlerEntity
 		}
 
 		return transferred;
+	}
+
+	public SettlerEntity.StorageItemsTarget findMaterialContainerTarget(ServerWorld world, Structure storageStructure, Structure buildTarget)
+	{
+		if (world == null || storageStructure == null || buildTarget == null)
+			return null;
+
+		Map<Item, Integer> missingMaterials = getMissingMaterials(world, buildTarget);
+		if (missingMaterials.isEmpty())
+			return null;
+
+		for (BlockPos containerPos : getStorageContainerPositions(world, storageStructure))
+			if (containerHasAnyRequestedItem(world, containerPos, missingMaterials))
+				return new SettlerEntity.StorageItemsTarget(containerPos, missingMaterials);
+
+		return null;
 	}
 
 	public boolean consumeMaterialForBlock(BlockState blockState)
@@ -465,22 +486,16 @@ public class ArchitectEntity extends SettlerEntity
 		if (world == null || !hasExcessMaterialsInInventory())
 			return 0;
 
-		List<Structure> storageStructures = getConstructedStorageStructures().stream()
-			.sorted(Comparator
-				.comparingInt(this::getStorageDepositPriority)
-				.thenComparingDouble(structure ->
-				{
-					BlockPos storagePos = structure.getCenterGroundBlockPos();
-					if (storagePos == null)
-						storagePos = structure.getPosition();
-					return this.getPos().squaredDistanceTo(Vec3d.ofCenter(storagePos));
-				}))
-			.toList();
-
 		int transferred = 0;
-		for (Structure storageStructure : storageStructures)
+		for (Structure storageStructure : getDepositStorageStructures())
 		{
-			transferred += storageStructure.getInventoryManager().transferInventoryToContainers(world, getInventory(), 1);
+			for (BlockPos containerPos : getStorageContainerPositions(world, storageStructure))
+			{
+				transferred += transferInventoryToContainer(world, containerPos, getInventory(), 1);
+				if (!hasExcessMaterialsInInventory())
+					break;
+			}
+
 			if (!hasExcessMaterialsInInventory())
 				break;
 		}
@@ -492,6 +507,39 @@ public class ArchitectEntity extends SettlerEntity
 		}
 
 		return transferred;
+	}
+
+	public BlockPos findExcessMaterialDepositContainer(ServerWorld world)
+	{
+		if (world == null || !hasExcessMaterialsInInventory())
+			return null;
+
+		for (Structure storageStructure : getDepositStorageStructures())
+			for (BlockPos containerPos : getStorageContainerPositions(world, storageStructure))
+				if (world.getBlockEntity(containerPos) instanceof Inventory)
+					return containerPos;
+
+		return null;
+	}
+
+	public SettlerEntity.StorageFetchResult tickDepositExcessMaterialsToStorage(ServerWorld world, BlockPos containerPos, double speed)
+	{
+		return tickInventoryDepositToContainer(world, containerPos, getInventory(), 1, speed);
+	}
+
+	private List<Structure> getDepositStorageStructures()
+	{
+		return getConstructedStorageStructures().stream()
+			.sorted(Comparator
+				.comparingInt(this::getStorageDepositPriority)
+				.thenComparingDouble(structure ->
+				{
+					BlockPos storagePos = structure.getCenterGroundBlockPos();
+					if (storagePos == null)
+						storagePos = structure.getPosition();
+					return this.getPos().squaredDistanceTo(Vec3d.ofCenter(storagePos));
+				}))
+			.toList();
 	}
 
 	private List<Structure> getConstructedStorageStructures()

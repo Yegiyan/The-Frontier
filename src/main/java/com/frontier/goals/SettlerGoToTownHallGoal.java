@@ -11,17 +11,18 @@ import com.frontier.structures.StructureType;
 import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
 
 public class SettlerGoToTownHallGoal extends Goal
 {
 	private static final double ARRIVAL_DISTANCE_SQUARED = 4.0D;
+	private static final int RETRY_COOLDOWN_TICKS = 40;
 
 	private final SettlerEntity settler;
 	private final double speed;
 	private final SettlerDoorHandler doorHandler;
 	private Structure townHall;
 	private BlockPos targetPos;
+	private int nextAttemptAge;
 
 	public SettlerGoToTownHallGoal(SettlerEntity settler, double speed)
 	{
@@ -34,6 +35,9 @@ public class SettlerGoToTownHallGoal extends Goal
 	@Override
 	public boolean canStart()
 	{
+		if (settler.age < nextAttemptAge)
+			return false;
+
 		if (!settler.shouldIdleInTownHall() || !(settler.getWorld() instanceof ServerWorld world))
 			return false;
 
@@ -42,13 +46,14 @@ public class SettlerGoToTownHallGoal extends Goal
 			return false;
 
 		BlockPos centerPos = townHall.getCenterGroundBlockPos();
-		targetPos = settler.findStructureNavigationTarget(world, townHall, centerPos != null ? Vec3d.ofCenter(centerPos) : settler.getPos());
+		targetPos = centerPos != null ? centerPos : townHall.getPosition();
 		return targetPos != null && !isAtTarget();
 	}
 
 	@Override
 	public void start()
 	{
+		nextAttemptAge = settler.age + RETRY_COOLDOWN_TICKS;
 		settler.getNavigation().startMovingTo(targetPos.getX() + 0.5D, targetPos.getY(), targetPos.getZ() + 0.5D, speed);
 	}
 

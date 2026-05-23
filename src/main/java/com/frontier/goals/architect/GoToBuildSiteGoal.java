@@ -14,24 +14,18 @@ import net.minecraft.util.math.Vec3d;
 public class GoToBuildSiteGoal extends Goal
 {
 	private static final double ARRIVAL_DISTANCE_SQUARED = 9.0D;
-	private static final int STUCK_TICKS_BEFORE_RECOVERY = 5;
-	private static final int MAX_PATHFINDING_ATTEMPTS = 3;
 
 	private final ArchitectEntity architect;
 	private final double speed;
 	private final SettlerDoorHandler doorHandler;
 
 	private BlockPos targetPos;
-	private Vec3d lastTickPosition;
-	private int stuckTicks;
-	private int pathfindingAttempts;
 
 	public GoToBuildSiteGoal(ArchitectEntity architect, double speed)
 	{
 		this.architect = architect;
 		this.speed = speed;
 		this.doorHandler = new SettlerDoorHandler(architect);
-		this.lastTickPosition = architect.getPos();
 		this.setControls(EnumSet.of(Goal.Control.MOVE, Goal.Control.LOOK));
 	}
 
@@ -60,9 +54,6 @@ public class GoToBuildSiteGoal extends Goal
 	@Override
 	public void start()
 	{
-		this.stuckTicks = 0;
-		this.pathfindingAttempts = 0;
-		this.lastTickPosition = architect.getPos();
 		updateTargetPos();
 		navigateToTarget();
 	}
@@ -125,15 +116,9 @@ public class GoToBuildSiteGoal extends Goal
 
 		architect.getLookControl().lookAt(targetPos.getX() + 0.5D, targetPos.getY() + 0.5D, targetPos.getZ() + 0.5D);
 		doorHandler.tick(targetPos, speed);
-		updateStuckTicks();
-
-		if (stuckTicks >= STUCK_TICKS_BEFORE_RECOVERY && !isAtBuildSite())
-			recoverFromStuck();
 
 		if (architect.getNavigation().isIdle())
 			navigateToTarget();
-
-		lastTickPosition = architect.getPos();
 	}
 
 	@Override
@@ -142,8 +127,6 @@ public class GoToBuildSiteGoal extends Goal
 		doorHandler.stop();
 		architect.getNavigation().stop();
 		targetPos = null;
-		stuckTicks = 0;
-		pathfindingAttempts = 0;
 	}
 
 	private void updateTargetPos()
@@ -164,38 +147,6 @@ public class GoToBuildSiteGoal extends Goal
 	{
 		if (targetPos != null)
 			architect.getNavigation().startMovingTo(targetPos.getX() + 0.5D, targetPos.getY(), targetPos.getZ() + 0.5D, speed);
-	}
-
-	private void updateStuckTicks()
-	{
-		if (architect.isMovementPausedForInteraction())
-		{
-			stuckTicks = 0;
-			lastTickPosition = architect.getPos();
-			return;
-		}
-
-		Vec3d currentPos = architect.getPos();
-		if (currentPos.squaredDistanceTo(lastTickPosition) < 0.0001D)
-			stuckTicks++;
-		else
-			stuckTicks = 0;
-	}
-
-	private void recoverFromStuck()
-	{
-		if (pathfindingAttempts < MAX_PATHFINDING_ATTEMPTS)
-		{
-			pathfindingAttempts++;
-			stuckTicks = 0;
-			navigateToTarget();
-			return;
-		}
-
-		architect.teleportTowards(targetPos, 5.0D, 3.0D);
-		stuckTicks = 0;
-		pathfindingAttempts = 0;
-		navigateToTarget();
 	}
 
 	private boolean isAtBuildSite()

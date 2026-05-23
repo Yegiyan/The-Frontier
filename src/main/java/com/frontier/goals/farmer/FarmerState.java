@@ -4,6 +4,7 @@ public enum FarmerState
 {
 	IDLE,               // default state, no specific task
 	IDLE_IN_HOME,       // inside the home with their claimed bed
+	GOING_HOME,         // actively navigating to their owned home
 	GOING_TO_TOWNHALL,  // actively navigating to the town hall
 	IDLE_IN_TOWNHALL,   // inside the town hall and wandering/interacting
 	GATHER_TOOLS,       // gathering or crafting required farming tools

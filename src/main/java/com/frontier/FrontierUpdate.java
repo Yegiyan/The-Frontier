@@ -17,6 +17,8 @@ public class FrontierUpdate
 		
 	    ServerTickEvents.END_SERVER_TICK.register(server ->
 	    {
+	    	SettlementManager.tickFarmPlotScans(server);
+
 	        if (server.getTicks() % PLAYER_REPUTATION_INTERVAL_TICKS == 0)
 	        	SettlementManager.updatePlayerReputations(server);
 

@@ -1,23 +1,30 @@
 package com.frontier.goals;
 
 import java.util.EnumSet;
+import java.util.List;
+
+import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.SettlerDoorHandler;
+import com.frontier.goals.farmer.FarmerState;
 import com.frontier.structures.settlement.House;
 
 import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
 
 public class SettlerGoToHomeGoal extends Goal
 {
-	private static final double ARRIVAL_DISTANCE_SQUARED = 4.0D;
+	private static final double ARRIVAL_DISTANCE_SQUARED = 0.75D;
+	private static final int RETRY_COOLDOWN_TICKS = 40;
 
 	private final SettlerEntity settler;
 	private final double speed;
 	private final SettlerDoorHandler doorHandler;
+	private House ownedHouse;
+	private BlockPos interiorTargetPos;
 	private BlockPos targetPos;
+	private int nextAttemptAge;
 
 	public SettlerGoToHomeGoal(SettlerEntity settler, double speed)
 	{
@@ -30,32 +37,47 @@ public class SettlerGoToHomeGoal extends Goal
 	@Override
 	public boolean canStart()
 	{
+		if (settler.age < nextAttemptAge)
+			return false;
+
 		if (!settler.shouldIdleInHome() || !(settler.getWorld() instanceof ServerWorld world) || settler.isInsideOwnedHouse(world))
 			return false;
 
-		targetPos = findHomeTarget(world);
-		return targetPos != null && !isAtTarget();
+		ownedHouse = settler.getOwnedHouse(world);
+		interiorTargetPos = findHomeTarget(world);
+		if (ownedHouse == null || interiorTargetPos == null)
+			return false;
+
+		targetPos = interiorTargetPos;
+		return targetPos != null && !isAtInteriorTarget();
 	}
 
 	@Override
 	public void start()
 	{
-		settler.getNavigation().startMovingTo(targetPos.getX() + 0.5D, targetPos.getY(), targetPos.getZ() + 0.5D, speed);
+		nextAttemptAge = settler.age + RETRY_COOLDOWN_TICKS;
+		if (settler instanceof FarmerEntity farmer)
+			farmer.setState(FarmerState.GOING_HOME);
+		navigateToTarget();
 	}
 
 	@Override
 	public boolean shouldContinue()
 	{
-		if (!settler.shouldIdleInHome() || !(settler.getWorld() instanceof ServerWorld))
+		if (!settler.shouldIdleInHome() || !(settler.getWorld() instanceof ServerWorld world))
 			return false;
 
-		return targetPos != null && !settler.getNavigation().isIdle() && !isAtTarget();
+		return interiorTargetPos != null && (!settler.isInsideOwnedHouse(world) || !isAtInteriorTarget());
 	}
 
 	@Override
 	public void tick()
 	{
+		targetPos = interiorTargetPos;
 		doorHandler.tick(targetPos, speed);
+
+		if (targetPos != null && settler.getNavigation().isIdle() && !isAtInteriorTarget())
+			navigateToTarget();
 	}
 
 	@Override
@@ -63,31 +85,71 @@ public class SettlerGoToHomeGoal extends Goal
 	{
 		doorHandler.stop();
 		settler.getNavigation().stop();
+		ownedHouse = null;
+		interiorTargetPos = null;
 		targetPos = null;
 	}
 
 	private BlockPos findHomeTarget(ServerWorld world)
 	{
-		House ownedHouse = settler.getOwnedHouse(world);
 		if (ownedHouse == null)
 			return null;
 
-		Vec3d origin = getHomeTargetOrigin(world);
-		return settler.findStructureNavigationTarget(world, ownedHouse, origin);
+		BlockPos nearestStandingPos = findNearestStandingPos(world, settler.getBlockPos());
+		if (nearestStandingPos != null)
+			return nearestStandingPos;
+
+		BlockPos centerPos = ownedHouse.getCenterGroundBlockPos();
+		if (centerPos != null && settler.isValidOwnedHouseStandingPos(world, centerPos))
+			return centerPos;
+
+		BlockPos structurePos = ownedHouse.getPosition();
+		return settler.isValidOwnedHouseStandingPos(world, structurePos) ? structurePos : null;
 	}
 
-	private Vec3d getHomeTargetOrigin(ServerWorld world)
+	private BlockPos findNearestStandingPos(ServerWorld world, BlockPos origin)
 	{
-		BlockPos claimedBed = settler.getClaimedBed(world);
-		if (claimedBed != null)
-			return Vec3d.ofCenter(claimedBed);
+		List<BlockPos> standingPositions = settler.getOwnedHouseStandingPositions(world);
+		if (standingPositions.isEmpty())
+			return null;
 
-		return settler.getPos();
+		BlockPos reference = origin != null ? origin : settler.getBlockPos();
+		BlockPos nearestPos = null;
+		double nearestDistance = Double.MAX_VALUE;
+
+		for (BlockPos standingPos : standingPositions)
+		{
+			double distance = getSquaredDistance(standingPos, reference);
+			if (distance < nearestDistance)
+			{
+				nearestDistance = distance;
+				nearestPos = standingPos;
+			}
+		}
+
+		return nearestPos;
 	}
 
-	private boolean isAtTarget()
+	private double getSquaredDistance(BlockPos first, BlockPos second)
 	{
-		return targetPos != null && settler.getPos().squaredDistanceTo(targetPos.getX() + 0.5D, targetPos.getY(), targetPos.getZ() + 0.5D) <= ARRIVAL_DISTANCE_SQUARED;
+		double x = first.getX() - second.getX();
+		double y = first.getY() - second.getY();
+		double z = first.getZ() - second.getZ();
+		return x * x + y * y + z * z;
+	}
+
+	private void navigateToTarget()
+	{
+		targetPos = interiorTargetPos;
+		if (targetPos == null)
+			return;
+
+		settler.getNavigation().startMovingTo(targetPos.getX() + 0.5D, targetPos.getY(), targetPos.getZ() + 0.5D, speed);
+	}
+
+	private boolean isAtInteriorTarget()
+	{
+		return interiorTargetPos != null && settler.getPos().squaredDistanceTo(interiorTargetPos.getX() + 0.5D, interiorTargetPos.getY(), interiorTargetPos.getZ() + 0.5D) <= ARRIVAL_DISTANCE_SQUARED;
 	}
 
 }

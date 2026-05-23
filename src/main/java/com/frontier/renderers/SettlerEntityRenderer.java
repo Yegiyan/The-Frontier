@@ -7,7 +7,6 @@ import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.goals.architect.ArchitectState;
-import com.frontier.goals.farmer.FarmerState;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -18,7 +17,6 @@ import net.minecraft.client.render.entity.feature.HeldItemFeatureRenderer;
 import net.minecraft.client.render.entity.model.EntityModelLayers;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.text.Text;
-import net.minecraft.util.Colors;
 import net.minecraft.util.Identifier;
 
 public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, SettlerEntityModel> 
@@ -28,6 +26,7 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     
     private final MinecraftClient client = MinecraftClient.getInstance();
     private static final double SHOW_NAME_DISTANCE = 10D;
+    private static final int GOAL_TEXT_COLOR = 0xBEB66D;
     private static final int LIGHT_RED = 0xFF7777;
 
     public SettlerEntityRenderer(EntityRendererFactory.Context context) 
@@ -52,7 +51,7 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
         if (distance <= SHOW_NAME_DISTANCE)
         {
         	String alertText = getAlertText(entity);
-        	int goalColor = alertText != null ? LIGHT_RED : Colors.WHITE;
+        	int goalColor = alertText != null ? LIGHT_RED : GOAL_TEXT_COLOR;
         	renderText(Text.literal(alertText != null ? alertText : getGoalText(entity)), goalColor, 0.80D, entity, matrices, vertexConsumers, light);
         	renderText(entity.getName(), new Color(255, 255, 255, 255).getRGB(), 0.50D, entity, matrices, vertexConsumers, light);
         }
@@ -167,13 +166,11 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
 
     private String getFarmerGoalText(FarmerEntity farmer)
     {
-    	if (farmer.getState() == FarmerState.IDLE && farmer.shouldIdleInHome())
-    		return farmer.getNavigation().isIdle() ? "Resting at Home" : "Going Home";
-
     	return switch (farmer.getState())
     	{
     		case IDLE -> "Idle";
     		case IDLE_IN_HOME -> "Resting at Home";
+    		case GOING_HOME -> "Going Home";
     		case GOING_TO_TOWNHALL -> "Going to Town Hall";
     		case IDLE_IN_TOWNHALL -> "Waiting in Town Hall";
     		case GATHER_TOOLS -> "Gathering Tools";

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -13,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import com.frontier.Frontier;
 import com.frontier.PlayerData;
@@ -25,6 +27,7 @@ import com.frontier.goals.SettlerGoToTownHallGoal;
 import com.frontier.goals.SettlerIdleInHomeGoal;
 import com.frontier.goals.SettlerIdleInTownHallGoal;
 import com.frontier.network.FrontierPacketsServer;
+import com.frontier.pathing.SettlerNavigation;
 import com.frontier.settlements.Grave;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
@@ -41,18 +44,14 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BarrelBlock;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ChestBlock;
-import net.minecraft.block.DoorBlock;
-import net.minecraft.block.FenceGateBlock;
 import net.minecraft.block.entity.BarrelBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
-import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.ai.pathing.EntityNavigation;
-import net.minecraft.entity.ai.pathing.MobNavigation;
 import net.minecraft.entity.ai.pathing.Path;
 import net.minecraft.entity.ai.pathing.PathNodeType;
 import net.minecraft.entity.ai.goal.SwimGoal;
@@ -76,7 +75,6 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
-import net.minecraft.state.property.Properties;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
@@ -134,6 +132,19 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private static final int MAX_SETTLER_STAT = 100;
 	private static final int HUNGER_DRAIN_INTERVAL_TICKS = 480;
 	private static final float STARVING_MORALE_LOSS_CHANCE = 0.01F;
+	private static final int MAX_STRUCTURE_CEILING_SCAN_HEIGHT = 32;
+	private static final int STRUCTURE_LOOKUP_CACHE_TICKS = 100;
+	private static final int STRUCTURE_LOOKUP_CACHE_MAX_ENTRIES = 512;
+	private static final String STRUCTURE_LOOKUP_CONTAINERS = "containers";
+	private static final String STRUCTURE_LOOKUP_BLOCKS = "blocks";
+	private static final Map<StructureLookupCacheKey, CachedStructurePositions> STRUCTURE_LOOKUP_CACHE = new LinkedHashMap<>(STRUCTURE_LOOKUP_CACHE_MAX_ENTRIES, 0.75F, true)
+	{
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<StructureLookupCacheKey, CachedStructurePositions> eldest)
+		{
+			return size() > STRUCTURE_LOOKUP_CACHE_MAX_ENTRIES;
+		}
+	};
 	private double moveSpeed = 0.5D;
 
 	// TODO: settlers without beds should leave the settlement if not housed in time
@@ -161,7 +172,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	@Override
 	protected EntityNavigation createNavigation(World world)
 	{
-		MobNavigation navigation = new MobNavigation(this, world);
+		SettlerNavigation navigation = new SettlerNavigation(this, world);
 		navigation.setCanPathThroughDoors(true);
 		navigation.setCanEnterOpenDoors(true);
 		this.setPathfindingPenalty(PathNodeType.DOOR_OPEN, 0.0F);
@@ -307,6 +318,14 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	public List<BlockPos> getStorageContainerPositions(ServerWorld world, Structure storageStructure)
 	{
+		if (world == null || storageStructure == null)
+			return List.of();
+
+		return getCachedStructurePositions(world, storageStructure, null, STRUCTURE_LOOKUP_CONTAINERS, () -> scanStorageContainerPositions(world, storageStructure));
+	}
+
+	private List<BlockPos> scanStorageContainerPositions(ServerWorld world, Structure storageStructure)
+	{
 		List<BlockPos> containerPositions = new ArrayList<>();
 		containerPositions.addAll(storageStructure.getInventoryManager().findChests(world));
 		containerPositions.addAll(storageStructure.getInventoryManager().findBarrels(world));
@@ -326,28 +345,53 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			if (bounds == null)
 				continue;
 
-			int minX = (int) Math.floor(bounds.minX);
-			int minY = (int) Math.floor(bounds.minY);
-			int minZ = (int) Math.floor(bounds.minZ);
-			int maxX = (int) Math.ceil(bounds.maxX);
-			int maxY = (int) Math.ceil(bounds.maxY);
-			int maxZ = (int) Math.ceil(bounds.maxZ);
+			for (BlockPos pos : getCachedStructurePositions(world, structure, block, STRUCTURE_LOOKUP_BLOCKS, () -> scanStructureBlockPositions(world, structure, block, bounds)))
+				if (!blockPositions.contains(pos))
+					blockPositions.add(pos);
+		}
 
-			for (int x = minX; x <= maxX; x++)
+		return blockPositions;
+	}
+
+	private List<BlockPos> scanStructureBlockPositions(ServerWorld world, Structure structure, Block block, Box bounds)
+	{
+		List<BlockPos> blockPositions = new ArrayList<>();
+		int minX = (int) Math.floor(bounds.minX);
+		int minY = (int) Math.floor(bounds.minY);
+		int minZ = (int) Math.floor(bounds.minZ);
+		int maxX = (int) Math.ceil(bounds.maxX);
+		int maxY = (int) Math.ceil(bounds.maxY);
+		int maxZ = (int) Math.ceil(bounds.maxZ);
+
+		for (int x = minX; x <= maxX; x++)
+		{
+			for (int y = minY; y <= maxY; y++)
 			{
-				for (int y = minY; y <= maxY; y++)
+				for (int z = minZ; z <= maxZ; z++)
 				{
-					for (int z = minZ; z <= maxZ; z++)
-					{
-						BlockPos pos = new BlockPos(x, y, z);
-						if (!blockPositions.contains(pos) && world.getBlockState(pos).isOf(block))
-							blockPositions.add(pos);
-					}
+					BlockPos pos = new BlockPos(x, y, z);
+					if (world.getBlockState(pos).isOf(block))
+						blockPositions.add(pos);
 				}
 			}
 		}
 
 		return blockPositions;
+	}
+
+	private List<BlockPos> getCachedStructurePositions(ServerWorld world, Structure structure, Block block, String lookupType, Supplier<List<BlockPos>> scanner)
+	{
+		if (structure.isConstructing() || structure.isUpgrading())
+			return scanner.get();
+
+		StructureLookupCacheKey key = StructureLookupCacheKey.of(world, structure, block, lookupType);
+		CachedStructurePositions cachedPositions = STRUCTURE_LOOKUP_CACHE.get(key);
+		if (cachedPositions != null && world.getTime() - cachedPositions.createdAt <= STRUCTURE_LOOKUP_CACHE_TICKS)
+			return new ArrayList<>(cachedPositions.positions);
+
+		List<BlockPos> positions = scanner.get();
+		STRUCTURE_LOOKUP_CACHE.put(key, new CachedStructurePositions(positions, world.getTime()));
+		return positions;
 	}
 
 	protected List<Structure> getConstructedSharedStorageStructures()
@@ -534,6 +578,48 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		return transferred;
 	}
 
+	protected int transferInventoryToContainer(ServerWorld world, BlockPos containerPos, SimpleInventory sourceInventory, int startSlot)
+	{
+		if (world == null || containerPos == null || sourceInventory == null)
+			return 0;
+
+		BlockEntity blockEntity = world.getBlockEntity(containerPos);
+		if (!(blockEntity instanceof Inventory containerInventory))
+			return 0;
+
+		int transferred = 0;
+		for (int slot = Math.max(0, startSlot); slot < sourceInventory.size(); slot++)
+		{
+			ItemStack sourceStack = sourceInventory.getStack(slot);
+			if (sourceStack.isEmpty())
+				continue;
+
+			ItemStack remainingStack = sourceStack.copy();
+			if (!insertStackIntoInventory(containerInventory, remainingStack))
+			{
+				int moved = sourceStack.getCount() - remainingStack.getCount();
+				if (moved > 0)
+				{
+					sourceStack.setCount(remainingStack.getCount());
+					transferred += moved;
+				}
+				continue;
+			}
+
+			transferred += sourceStack.getCount();
+			sourceInventory.setStack(slot, ItemStack.EMPTY);
+		}
+
+		if (transferred > 0)
+		{
+			containerInventory.markDirty();
+			blockEntity.markDirty();
+			animateContainerTransfer(world, containerPos, blockEntity);
+		}
+
+		return transferred;
+	}
+
 	public boolean trySwapInventoryItemFromContainer(ServerWorld world, BlockPos containerPos, Item newItem, Predicate<Item> canUseItem, BiPredicate<Item, Item> isBetterItem)
 	{
 		if (world == null || containerPos == null || newItem == null || canUseItem == null || isBetterItem == null)
@@ -624,6 +710,37 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		if (isWithinStorageInteractionDistance(containerPos))
 		{
 			if (depositExcessInventoryItemsToContainer(world, containerPos, managedItem, canKeepItem, isBetterItem) > 0)
+			{
+				syncInventory();
+				markDirty();
+				startStorageInteractionLinger();
+				return StorageFetchResult.TRANSFERRED;
+			}
+
+			return StorageFetchResult.TRANSFER_FAILED;
+		}
+
+		moveToStorageInteractionTarget(containerPos, speed);
+		return StorageFetchResult.MOVING;
+	}
+
+	public StorageFetchResult tickInventoryDepositToContainer(ServerWorld world, BlockPos containerPos, SimpleInventory sourceInventory, int startSlot, double speed)
+	{
+		if (isLingeringAfterStorageInteraction())
+		{
+			getNavigation().stop();
+			return StorageFetchResult.LINGERING;
+		}
+
+		if (containerPos == null || sourceInventory == null)
+			return StorageFetchResult.NO_TARGET;
+
+		if (!(world.getBlockEntity(containerPos) instanceof Inventory))
+			return StorageFetchResult.TARGET_MISSING;
+
+		if (isWithinStorageInteractionDistance(containerPos))
+		{
+			if (transferInventoryToContainer(world, containerPos, sourceInventory, startSlot) > 0)
 			{
 				syncInventory();
 				markDirty();
@@ -880,21 +997,29 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		if (structure.hasCustomGeometry())
 			return structure.getCustomInteriorPositions().contains(getBlockPos());
 
-		Box structureBounds = getStrictStructureBounds(structure);
-		return structureBounds != null && structureBounds.contains(getX(), getY(), getZ());
+		return isValidStructureStandingPos(world, structure, getBlockPos());
 	}
 
 	public List<BlockPos> getStructureStandingPositions(ServerWorld world, Structure structure)
 	{
-		List<BlockPos> positions = new ArrayList<>();
 		if (structure == null)
-			return positions;
+			return List.of();
+
+		if (structure.hasValidStandingPositions())
+		{
+			List<BlockPos> cachedPositions = getValidatedCachedStandingPositions(world, structure);
+			if (!cachedPositions.isEmpty())
+				return cachedPositions;
+		}
+
+		List<BlockPos> positions = new ArrayList<>();
 
 		if (structure.hasCustomGeometry())
 		{
 			for (BlockPos pos : structure.getCustomInteriorPositions())
 				if (isValidStructureStandingPos(world, structure, pos))
 					positions.add(pos);
+			structure.setValidStandingPositions(positions);
 			return positions;
 		}
 
@@ -922,6 +1047,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			}
 		}
 
+		structure.setValidStandingPositions(positions);
 		return positions;
 	}
 
@@ -937,9 +1063,43 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		if (structureBounds == null || !structureBounds.contains(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D))
 			return false;
 
-		return world.getBlockState(pos.down()).isSideSolidFullSquare(world, pos.down(), Direction.UP)
-			&& world.getBlockState(pos).isAir()
-			&& world.getBlockState(pos.up()).isAir();
+		if (!world.getBlockState(pos.down()).isSideSolidFullSquare(world, pos.down(), Direction.UP)
+			|| !world.getBlockState(pos).isAir()
+			|| !world.getBlockState(pos.up()).isAir())
+			return false;
+
+		return structure.hasCustomGeometry() || hasStructureCeiling(world, structureBounds, pos);
+	}
+
+	private List<BlockPos> getValidatedCachedStandingPositions(ServerWorld world, Structure structure)
+	{
+		List<BlockPos> cachedPositions = structure.getValidStandingPositions();
+		List<BlockPos> validPositions = new ArrayList<>();
+
+		for (BlockPos pos : cachedPositions)
+			if (isValidStructureStandingPos(world, structure, pos))
+				validPositions.add(pos);
+
+		if (validPositions.size() != cachedPositions.size())
+			structure.setValidStandingPositions(validPositions);
+
+		if (validPositions.isEmpty())
+			structure.clearValidStandingPositions();
+
+		return validPositions;
+	}
+
+	private boolean hasStructureCeiling(ServerWorld world, Box structureBounds, BlockPos floorPos)
+	{
+		int maxY = Math.min((int) Math.ceil(structureBounds.maxY) - 1, floorPos.getY() + MAX_STRUCTURE_CEILING_SCAN_HEIGHT);
+		for (int y = floorPos.getY() + 2; y <= maxY; y++)
+		{
+			BlockPos ceilingPos = new BlockPos(floorPos.getX(), y, floorPos.getZ());
+			if (world.getBlockState(ceilingPos).isSideSolidFullSquare(world, ceilingPos, Direction.DOWN))
+				return true;
+		}
+
+		return false;
 	}
 
 	public BlockPos findStructureNavigationTarget(ServerWorld world, Structure structure, Vec3d preferredOrigin)
@@ -949,34 +1109,24 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			return null;
 
 		Vec3d origin = preferredOrigin != null ? preferredOrigin : getPos();
-		BlockPos bestCompleteTarget = null;
-		double bestCompleteScore = Double.MAX_VALUE;
-		BlockPos bestEntranceTarget = null;
-		double bestEntranceScore = Double.MAX_VALUE;
+		BlockPos bestTarget = null;
+		double bestScore = Double.MAX_VALUE;
 
 		for (BlockPos pos : standingPositions)
 		{
 			Path path = getNavigation().findPathTo(pos, 0);
-			if (path == null)
+			if (!isCompletePath(path))
 				continue;
 
 			double score = getStructureTargetScore(origin, pos);
-			if (path.reachesTarget())
+			if (score < bestScore)
 			{
-				if (score < bestCompleteScore)
-				{
-					bestCompleteScore = score;
-					bestCompleteTarget = pos;
-				}
-			}
-			else if (doesPathEndNearStructureEntrance(world, structure, path) && score < bestEntranceScore)
-			{
-				bestEntranceScore = score;
-				bestEntranceTarget = pos;
+				bestScore = score;
+				bestTarget = pos;
 			}
 		}
 
-		return bestCompleteTarget != null ? bestCompleteTarget : bestEntranceTarget;
+		return bestTarget;
 	}
 
 	public boolean isCompletePath(Path path)
@@ -989,49 +1139,6 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		double preferredDistance = origin.squaredDistanceTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
 		double currentDistance = getPos().squaredDistanceTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
 		return preferredDistance + currentDistance * 0.001D;
-	}
-
-	private boolean doesPathEndNearStructureEntrance(ServerWorld world, Structure structure, Path path)
-	{
-		if (world == null || structure == null || path == null || path.getLength() <= 0)
-			return false;
-
-		BlockPos endPos = path.getNodePos(path.getLength() - 1);
-		int horizontalRadius = 2;
-		int verticalRadius = 1;
-
-		for (BlockPos checkPos : BlockPos.iterate(
-			endPos.add(-horizontalRadius, -verticalRadius, -horizontalRadius),
-			endPos.add(horizontalRadius, verticalRadius, horizontalRadius)))
-		{
-			BlockPos entrancePos = getEntranceRootPos(world, checkPos);
-			if (entrancePos != null && isNearStructureBounds(structure, entrancePos))
-				return true;
-		}
-
-		return false;
-	}
-
-	private BlockPos getEntranceRootPos(ServerWorld world, BlockPos pos)
-	{
-		BlockState state = world.getBlockState(pos);
-		if (state.getBlock() instanceof DoorBlock)
-		{
-			if (state.contains(Properties.DOUBLE_BLOCK_HALF) && state.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER)
-				return pos.down();
-			return pos;
-		}
-
-		if (state.getBlock() instanceof FenceGateBlock)
-			return pos;
-
-		return null;
-	}
-
-	private boolean isNearStructureBounds(Structure structure, BlockPos pos)
-	{
-		Box bounds = getStrictStructureBounds(structure);
-		return bounds != null && bounds.expand(1.0D, 1.0D, 1.0D).contains(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
 	}
 
 	private Box createInclusiveBox(BlockPos firstPos, BlockPos secondPos)
@@ -1347,8 +1454,6 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	        if (slot >= 0 && slot < inventory.size())
 	            inventory.setStack(slot, ItemStack.fromNbt(itemTag));
 	    }
-	    
-	    loadEntityData(this.getWorld());
 	}
 
 	public static void saveEntityData(SettlerEntity settler, World world)
@@ -1734,6 +1839,9 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		if (isNomad() || this instanceof ArchitectEntity || getSettlerFaction().isBlank())
 			return false;
 
+		if (!hasClaimedBed())
+			return this.age % 20 == Math.floorMod(getUuid().hashCode(), 20);
+
 		return this.age % BED_CLAIM_CHECK_INTERVAL_TICKS == Math.floorMod(getUuid().hashCode(), BED_CLAIM_CHECK_INTERVAL_TICKS);
 	}
 
@@ -1798,6 +1906,11 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	public boolean shouldIdleInHome()
 	{
 		return shouldHaveClaimedBed() && hasClaimedBed() && !isMovementPausedForInteraction();
+	}
+
+	public boolean shouldRestInHome()
+	{
+		return shouldIdleInHome() && getWorld() instanceof ServerWorld world && world.isNight();
 	}
 
 	public boolean hasClaimedBed()
@@ -2145,6 +2258,42 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		TARGET_MISSING,
 		TRANSFERRED,
 		TRANSFER_FAILED
+	}
+
+	private static class CachedStructurePositions
+	{
+		private final List<BlockPos> positions;
+		private final long createdAt;
+
+		private CachedStructurePositions(List<BlockPos> positions, long createdAt)
+		{
+			this.positions = new ArrayList<>(positions);
+			this.createdAt = createdAt;
+		}
+	}
+
+	private static record StructureLookupCacheKey(
+		String worldKey,
+		UUID structureUuid,
+		int tier,
+		boolean constructed,
+		BlockPos position,
+		Direction facing,
+		String lookupType,
+		Block block)
+	{
+		private static StructureLookupCacheKey of(ServerWorld world, Structure structure, Block block, String lookupType)
+		{
+			return new StructureLookupCacheKey(
+				world.getRegistryKey().getValue().toString(),
+				structure.getUUID(),
+				structure.getTier(),
+				structure.isConstructed(),
+				structure.getPosition(),
+				structure.getFacing(),
+				lookupType,
+				block);
+		}
 	}
 
 	private static class RotatedFootprint

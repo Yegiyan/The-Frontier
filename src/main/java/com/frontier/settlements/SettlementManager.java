@@ -700,7 +700,21 @@ public class SettlementManager
 
 		ServerWorld world = server.getOverworld();
 		for (Settlement settlement : settlements.values())
-			settlement.scanFarmPlots(world);
+		{
+			settlement.requestFarmPlotScan();
+			settlement.assignFarmersToFarmPlots(world);
+		}
+	}
+
+	public static void tickFarmPlotScans(MinecraftServer server)
+	{
+		if (server == null)
+			return;
+
+		ServerWorld world = server.getOverworld();
+		for (Settlement settlement : settlements.values())
+			if (settlement.tickFarmPlotScan(world))
+				settlement.assignFarmersToFarmPlots(world);
 	}
     
 	public static String getSettlementTerritoryName(BlockPos pos)

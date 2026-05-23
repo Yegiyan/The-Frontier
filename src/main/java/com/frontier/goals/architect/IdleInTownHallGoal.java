@@ -7,6 +7,7 @@ import java.util.Random;
 
 import com.frontier.Frontier;
 import com.frontier.entities.settler.ArchitectEntity;
+import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
@@ -36,6 +37,7 @@ public class IdleInTownHallGoal extends Goal
 	private int lookTimer = 0;
 	private int cooldown = 0;
 	private int depositCooldown = 0;
+	private BlockPos depositTarget = null;
 	
 	private final List<BlockPos> functionalBlocks = new ArrayList<>();
 	private boolean isScanningForBlocks = true;
@@ -169,11 +171,27 @@ public class IdleInTownHallGoal extends Goal
 				return;
 			}
 
-			int transferred = architect.depositExcessMaterialsToStorage(world);
-			depositCooldown = transferred > 0 ? 20 : 100;
-			if (transferred > 0)
+			if (depositTarget == null)
+				depositTarget = architect.findExcessMaterialDepositContainer(world);
+
+			SettlerEntity.StorageFetchResult depositResult = architect.tickDepositExcessMaterialsToStorage(world, depositTarget, speed);
+			if (depositResult == SettlerEntity.StorageFetchResult.MOVING || depositResult == SettlerEntity.StorageFetchResult.LINGERING)
+				return;
+
+			depositTarget = null;
+			if (depositResult == SettlerEntity.StorageFetchResult.TRANSFERRED)
+			{
+				SettlementManager.saveSettlements(world.getServer());
+				depositCooldown = architect.hasExcessMaterialsInInventory() ? 20 : 0;
+				return;
+			}
+
+			depositCooldown = 100;
+			if (depositResult == SettlerEntity.StorageFetchResult.NO_TARGET)
 				return;
 		}
+		else
+			depositTarget = null;
 
 		if (isScanningForBlocks)
 			scanForFunctionalBlocks();
@@ -260,8 +278,10 @@ public class IdleInTownHallGoal extends Goal
 		doorHandler.stop();
 		architect.getNavigation().stop();
 		targetPos = null;
+		depositTarget = null;
 		lookTarget = null;
 		lookTimer = 0;
 		depositCooldown = 0;
+		architect.clearStorageInteractionState();
 	}
 }

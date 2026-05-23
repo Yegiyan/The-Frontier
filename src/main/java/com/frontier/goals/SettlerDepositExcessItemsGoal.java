@@ -1,4 +1,4 @@
-package com.frontier.entities.util;
+package com.frontier.goals;
 
 import java.util.EnumSet;
 import java.util.function.BiPredicate;
@@ -42,6 +42,8 @@ public class SettlerDepositExcessItemsGoal extends Goal
 	{
 		if (settler.isMovementPausedForInteraction() || !(settler.getWorld() instanceof ServerWorld world))
 			return false;
+		if (settler.shouldRestInHome())
+			return false;
 		if (settler.isLingeringAfterStorageInteraction())
 			return true;
 		if (settler.age < nextSearchAge || !settler.hasExcessInventoryItem(managedItem, canKeepItem, isBetterItem))
@@ -61,6 +63,8 @@ public class SettlerDepositExcessItemsGoal extends Goal
 	public boolean shouldContinue()
 	{
 		if (settler.isMovementPausedForInteraction() || !(settler.getWorld() instanceof ServerWorld))
+			return false;
+		if (settler.shouldRestInHome())
 			return false;
 
 		return settler.isLingeringAfterStorageInteraction()
