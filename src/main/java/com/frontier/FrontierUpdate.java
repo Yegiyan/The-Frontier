@@ -7,8 +7,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 
 public class FrontierUpdate
 {
-	private static final int INTERVAL = 5;
-	private static int tickCounter = 0;
+	private static final int PLAYER_REPUTATION_INTERVAL_TICKS = 20 * 5;
+	private static final int FARM_PLOT_SCAN_INTERVAL_TICKS = 20 * 10;
 	
 	public static void worldEvents()
 	{
@@ -17,13 +17,11 @@ public class FrontierUpdate
 		
 	    ServerTickEvents.END_SERVER_TICK.register(server ->
 	    {
-	    	tickCounter++;
-	        if (tickCounter >= (20 * INTERVAL))
-	        {
-	        	tickCounter = 0;
-	        	
+	        if (server.getTicks() % PLAYER_REPUTATION_INTERVAL_TICKS == 0)
 	        	SettlementManager.updatePlayerReputations(server);
-	        }
+
+	        if (server.getTicks() % FARM_PLOT_SCAN_INTERVAL_TICKS == 0)
+	        	SettlementManager.updateFarmPlots(server);
 	    });
 	}
 }

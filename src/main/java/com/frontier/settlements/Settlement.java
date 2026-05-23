@@ -1,6 +1,7 @@
 package com.frontier.settlements;
 
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -14,12 +15,15 @@ import com.frontier.structures.Structure;
 import com.frontier.structures.StructureType;
 import com.frontier.util.FrontierUtil;
 
+import net.minecraft.block.Blocks;
 import net.minecraft.item.Items;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.world.Heightmap;
 
 public class Settlement
 {
@@ -32,6 +36,7 @@ public class Settlement
     private Map<UUID, Integer> reputations;
     private List<Structure> structures;
     private List<Grave> graves;
+    private List<FarmPlot> farmPlots;
     
     private List<SettlerEntity> settlers;
     
@@ -45,6 +50,15 @@ public class Settlement
     private HashMap<String, Integer> statistics;
     
     private final int TERRITORY_CHUNK_RADIUS = 4; // 4 = 128x128 radius (4 chunks in each direction) - prob make this a 6 tbh
+    private static final int FARM_PLOT_MIN_BLOCKS = 8;
+    private static final int FARM_PLOT_COLUMN_SCAN_DEPTH = 16;
+    private static final Direction[] FARM_PLOT_CONNECTION_DIRECTIONS = new Direction[]
+    {
+        Direction.NORTH,
+        Direction.SOUTH,
+        Direction.EAST,
+        Direction.WEST
+    };
     
     public boolean abortSettlementCreation = false;
 
@@ -58,6 +72,7 @@ public class Settlement
         this.reputations = new HashMap<>();
         this.structures = new ArrayList<>();
         this.graves = new ArrayList<>();
+        this.farmPlots = new ArrayList<>();
         this.settlers = new ArrayList<>();
         this.players = new ArrayList<>();
         this.allies = new ArrayList<>();
@@ -195,6 +210,87 @@ public class Settlement
         
         return isMainHandClock || isOffHandClock;
     }
+
+    public void scanFarmPlots(ServerWorld world)
+    {
+        if (world == null)
+            return;
+
+        Set<BlockPos> farmlandBlocks = findFarmlandBlocks(world);
+        Set<BlockPos> visited = new HashSet<>();
+        List<FarmPlot> discoveredPlots = new ArrayList<>();
+
+        for (BlockPos farmlandBlock : farmlandBlocks)
+        {
+            if (visited.contains(farmlandBlock))
+                continue;
+
+            List<BlockPos> connectedBlocks = findConnectedFarmlandBlocks(farmlandBlock, farmlandBlocks, visited);
+            if (connectedBlocks.size() >= FARM_PLOT_MIN_BLOCKS)
+                discoveredPlots.add(new FarmPlot(connectedBlocks));
+        }
+
+        this.farmPlots = discoveredPlots;
+    }
+
+    private Set<BlockPos> findFarmlandBlocks(ServerWorld world)
+    {
+        Set<BlockPos> farmlandBlocks = new HashSet<>();
+
+        for (ChunkPos chunk : territory)
+        {
+            if (!world.isChunkLoaded(chunk.x, chunk.z))
+                continue;
+
+            int startX = chunk.x << 4;
+            int startZ = chunk.z << 4;
+
+            for (int x = startX; x < startX + 16; x++)
+            {
+                for (int z = startZ; z < startZ + 16; z++)
+                    addFarmlandBlocksInColumn(world, x, z, farmlandBlocks);
+            }
+        }
+
+        return farmlandBlocks;
+    }
+
+    private void addFarmlandBlocksInColumn(ServerWorld world, int x, int z, Set<BlockPos> farmlandBlocks)
+    {
+        int topY = world.getTopY(Heightmap.Type.WORLD_SURFACE, x, z);
+        int bottomY = Math.max(world.getBottomY(), topY - FARM_PLOT_COLUMN_SCAN_DEPTH);
+
+        for (int y = topY; y >= bottomY; y--)
+        {
+            BlockPos pos = new BlockPos(x, y, z);
+            if (world.getBlockState(pos).isOf(Blocks.FARMLAND))
+                farmlandBlocks.add(pos);
+        }
+    }
+
+    private List<BlockPos> findConnectedFarmlandBlocks(BlockPos start, Set<BlockPos> farmlandBlocks, Set<BlockPos> visited)
+    {
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        List<BlockPos> connectedBlocks = new ArrayList<>();
+
+        visited.add(start);
+        queue.add(start);
+
+        while (!queue.isEmpty())
+        {
+            BlockPos current = queue.removeFirst();
+            connectedBlocks.add(current);
+
+            for (Direction direction : FARM_PLOT_CONNECTION_DIRECTIONS)
+            {
+                BlockPos neighbor = current.offset(direction);
+                if (farmlandBlocks.contains(neighbor) && visited.add(neighbor))
+                    queue.add(neighbor);
+            }
+        }
+
+        return connectedBlocks;
+    }
     
     public void expandTerritory(ChunkPos chunk) {
         this.territory.add(chunk);
@@ -293,6 +389,10 @@ public class Settlement
 
     public List<Grave> getGraves() {
         return graves;
+    }
+
+    public List<FarmPlot> getFarmPlots() {
+        return farmPlots;
     }
     
     public void addGrave(Grave grave) {

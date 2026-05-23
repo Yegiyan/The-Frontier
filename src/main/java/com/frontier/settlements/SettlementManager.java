@@ -44,6 +44,7 @@ import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Property;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
@@ -691,6 +692,16 @@ public class SettlementManager
                     settlement.checkReputation(playerUUID, server);
         }
     }
+
+	public static void updateFarmPlots(MinecraftServer server)
+	{
+		if (server == null)
+			return;
+
+		ServerWorld world = server.getOverworld();
+		for (Settlement settlement : settlements.values())
+			settlement.scanFarmPlots(world);
+	}
     
 	public static String getSettlementTerritoryName(BlockPos pos)
 	{
