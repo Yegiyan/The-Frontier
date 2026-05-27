@@ -52,6 +52,14 @@ public class FarmerEntity extends SettlerEntity
 			new Identifier("frontier", "textures/entity/farmer/farmer_female_0.png"),
 	};
 
+	private boolean searchingForBetterHoe;
+	private FarmerState currentState = FarmerState.IDLE;
+	private List<FarmPlot> assignedFarmPlots = new ArrayList<>();
+	private ItemStack previousFarmingMainHandStack = ItemStack.EMPTY;
+	private ItemStack displayedFarmingHoeStack = ItemStack.EMPTY;
+	private boolean farmingHoeDisplayActive;
+	private int farmingHoeEquippedUntilAge;
+
 	private static final int HOE_STATUS_READY = 0;
 	private static final int HOE_STATUS_MISSING = 1;
 	private static final int HOE_STATUS_TOO_ADVANCED = 2;
@@ -138,16 +146,7 @@ public class FarmerEntity extends SettlerEntity
 					farmer.setSearchingForBetterHoe(false);
 			}
 		}
-	};
-
-	private boolean searchingForBetterHoe;
-	private FarmerState currentState = FarmerState.IDLE;
-	private List<FarmPlot> assignedFarmPlots = new ArrayList<>();
-	private ItemStack previousFarmingMainHandStack = ItemStack.EMPTY;
-	private ItemStack displayedFarmingHoeStack = ItemStack.EMPTY;
-	private boolean farmingHoeDisplayActive;
-	private int farmingHoeEquippedUntilAge;
-	
+	};	
 
 	public FarmerEntity(EntityType<? extends PathAwareEntity> entityType, World world)
 	{
@@ -167,8 +166,8 @@ public class FarmerEntity extends SettlerEntity
 			if (settler instanceof FarmerEntity farmer)
 				farmer.refreshHoeStatus();
 		}));
-		this.goalSelector.add(4, new GoToFarmPlotGoal(this, FARM_PLOT_TRAVEL_SPEED));
-		this.goalSelector.add(5, new SettlerFarmingGoal(this, FARM_PLOT_TRAVEL_SPEED));
+		this.goalSelector.add(4, new SettlerFarmingGoal(this, FARM_PLOT_TRAVEL_SPEED));
+		this.goalSelector.add(5, new GoToFarmPlotGoal(this, FARM_PLOT_TRAVEL_SPEED));
 	}
 	
 	@Override

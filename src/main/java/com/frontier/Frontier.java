@@ -34,7 +34,6 @@ public class Frontier implements ModInitializer
     //  - Plots with borders cannot expand, plots without a border can be expanded by a farmer
 
     // Farmers can use any seed -- skill can determine what tool they use, how fast they work, and how much they harvest
-    // How to incorporate modded seeds, crops, and food?
 
     // Also implement dialogue system(?)
 
