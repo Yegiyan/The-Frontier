@@ -38,7 +38,7 @@ public class SettlerGoToTownHallGoal extends Goal
 		if (settler.age < nextAttemptAge)
 			return false;
 
-		if (!settler.shouldIdleInTownHall() || !(settler.getWorld() instanceof ServerWorld world))
+		if (!settler.shouldIdleInTownHall() || !(settler.getWorld() instanceof ServerWorld))
 			return false;
 
 		townHall = findTownHall();

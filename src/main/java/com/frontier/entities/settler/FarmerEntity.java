@@ -11,10 +11,12 @@ import com.frontier.entities.util.SettlerCraftingRequest;
 import com.frontier.goals.SelfDefenseGoal;
 import com.frontier.goals.farmer.GoToFarmPlotGoal;
 import com.frontier.goals.farmer.FarmerState;
+import com.frontier.goals.farmer.SettlerFarmingGoal;
 import com.frontier.settlements.FarmPlot;
 
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityData;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.SpawnReason;
@@ -141,6 +143,10 @@ public class FarmerEntity extends SettlerEntity
 	private boolean searchingForBetterHoe;
 	private FarmerState currentState = FarmerState.IDLE;
 	private List<FarmPlot> assignedFarmPlots = new ArrayList<>();
+	private ItemStack previousFarmingMainHandStack = ItemStack.EMPTY;
+	private ItemStack displayedFarmingHoeStack = ItemStack.EMPTY;
+	private boolean farmingHoeDisplayActive;
+	private int farmingHoeEquippedUntilAge;
 	
 
 	public FarmerEntity(EntityType<? extends PathAwareEntity> entityType, World world)
@@ -162,6 +168,7 @@ public class FarmerEntity extends SettlerEntity
 				farmer.refreshHoeStatus();
 		}));
 		this.goalSelector.add(4, new GoToFarmPlotGoal(this, FARM_PLOT_TRAVEL_SPEED));
+		this.goalSelector.add(5, new SettlerFarmingGoal(this, FARM_PLOT_TRAVEL_SPEED));
 	}
 	
 	@Override
@@ -266,7 +273,47 @@ public class FarmerEntity extends SettlerEntity
 				refreshHoeUpgradeSearch(world);
 			if (this.age % HOE_CHECK_INTERVAL_TICKS == 0)
 				refreshPassiveState();
+			tickFarmingHoeEquipment();
 		}
+	}
+
+	public void equipFarmingHoe(ItemStack hoeStack, int lingerTicks)
+	{
+		if (hoeStack == null || hoeStack.isEmpty())
+			return;
+
+		if (!farmingHoeDisplayActive)
+			previousFarmingMainHandStack = getEquippedStack(EquipmentSlot.MAINHAND).copy();
+
+		ItemStack displayStack = hoeStack.copy();
+		displayStack.setCount(1);
+		displayedFarmingHoeStack = displayStack;
+		farmingHoeDisplayActive = true;
+		farmingHoeEquippedUntilAge = this.age + Math.max(0, lingerTicks);
+		equipStack(EquipmentSlot.MAINHAND, displayStack);
+	}
+
+	private void tickFarmingHoeEquipment()
+	{
+		if (!farmingHoeDisplayActive || isEatingFood() || this.age < farmingHoeEquippedUntilAge)
+			return;
+
+		clearFarmingHoeEquipment();
+	}
+
+	public void clearFarmingHoeEquipment()
+	{
+		if (!farmingHoeDisplayActive)
+			return;
+
+		ItemStack equippedStack = getEquippedStack(EquipmentSlot.MAINHAND);
+		if (equippedStack == displayedFarmingHoeStack || ItemStack.areEqual(equippedStack, displayedFarmingHoeStack))
+			equipStack(EquipmentSlot.MAINHAND, previousFarmingMainHandStack.copy());
+
+		previousFarmingMainHandStack = ItemStack.EMPTY;
+		displayedFarmingHoeStack = ItemStack.EMPTY;
+		farmingHoeDisplayActive = false;
+		farmingHoeEquippedUntilAge = 0;
 	}
 
 	private void pickUpNearbyItems()
