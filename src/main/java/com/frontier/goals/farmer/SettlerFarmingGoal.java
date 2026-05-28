@@ -9,11 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.frontier.entities.settler.FarmerEntity;
-import com.frontier.settlements.Settlement;
 import com.frontier.settlements.FarmPlot;
-import com.frontier.structures.Structure;
-import com.frontier.structures.StructureType;
-import com.frontier.structures.settlement.House;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -25,7 +21,6 @@ import net.minecraft.block.SweetBerryBushBlock;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.ai.goal.Goal;
-import net.minecraft.inventory.Inventory;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -49,7 +44,6 @@ public class SettlerFarmingGoal extends Goal
 	private static final double WORK_DISTANCE_SQUARED = 4.0D;
 	private static final int REPATH_COOLDOWN_TICKS = 20;
 	private static final int WORK_COOLDOWN_TICKS = 20;
-	private static final int TILL_ATTEMPT_INTERVAL_TICKS = 20;
 	private static final int HOE_EQUIP_LINGER_TICKS = 100;
 	private static final int TARGET_STUCK_TIMEOUT_TICKS = 100;
 	private static final int SKIPPED_TARGET_COOLDOWN_TICKS = 200;
@@ -57,7 +51,7 @@ public class SettlerFarmingGoal extends Goal
 	private static final int CROP_INSPECTION_RANDOM_TICKS = 80;
 	private static final int SEED_FETCH_TARGET_COUNT = 16;
 	private static final int FARMLAND_WATER_RADIUS = 4;
-	private static final float TILL_CHANCE = 1.0F;
+
 	private static final Direction[] CARDINAL_DIRECTIONS = new Direction[]
 	{
 		Direction.NORTH,
@@ -65,6 +59,7 @@ public class SettlerFarmingGoal extends Goal
 		Direction.EAST,
 		Direction.WEST
 	};
+	
 	private static final int[][] PLANTING_NEIGHBOR_OFFSETS = new int[][]
 	{
 		{ -1, -1 },
@@ -85,7 +80,6 @@ public class SettlerFarmingGoal extends Goal
 	private int seedSlot = -1;
 	private int repathCooldown;
 	private int nextWorkAge;
-	private int nextTillAttemptAge;
 	private int nextCropInspectionAge;
 	private BlockPos trackedTargetPos;
 	private int trackedTargetStartAge;
@@ -202,12 +196,8 @@ public class SettlerFarmingGoal extends Goal
 			if (findSeedStorageTarget(world) != null)
 				return FarmingMode.GATHERING_SEEDS;
 
-			if (shouldAttemptTilling(world))
-			{
-				BlockPos tillingTarget = findTillingTarget(world);
-				if (tillingTarget != null)
-					return FarmingMode.TILLING_LAND;
-			}
+			if (findTillingTarget(world) != null)
+				return FarmingMode.TILLING_LAND;
 
 			if (findInspectingCropTarget(world) != null)
 				return FarmingMode.INSPECTING_CROPS;
@@ -249,7 +239,7 @@ public class SettlerFarmingGoal extends Goal
 				return switchMode(FarmingMode.PLANTING_SEEDS);
 			if (findSeedStorageTarget(world) != null)
 				return switchMode(FarmingMode.GATHERING_SEEDS);
-			if (shouldAttemptTilling(world) && findTillingTarget(world) != null)
+			if (findTillingTarget(world) != null)
 				return switchMode(FarmingMode.TILLING_LAND);
 		}
 
@@ -545,6 +535,7 @@ public class SettlerFarmingGoal extends Goal
 		return findHarvestingTarget(world) == null
 			&& findPlantingTarget(world) == null
 			&& findSeedStorageTarget(world) == null
+			&& findTillingTarget(world) == null
 			&& findInspectingCropTarget(world) != null;
 	}
 
@@ -691,9 +682,9 @@ public class SettlerFarmingGoal extends Goal
 
 		hoeStack.damage(1, farmer, brokenFarmer -> brokenFarmer.sendEquipmentBreakStatus(EquipmentSlot.MAINHAND));
 		if (!hoeStack.isEmpty())
-			farmer.equipFarmingHoe(hoeStack, HOE_EQUIP_LINGER_TICKS);
+			farmer.updateDisplayedFarmingHoe(hoeStack);
 		else
-			farmer.clearFarmingHoeEquipment();
+			farmer.clearMissingFarmingHoeEquipment();
 
 		farmer.triggerWorkSwing();
 		playTillSound(world, targetCropPos);
@@ -701,15 +692,6 @@ public class SettlerFarmingGoal extends Goal
 		farmer.markDirty();
 		targetCropPos = null;
 		return true;
-	}
-
-	private boolean shouldAttemptTilling(ServerWorld world)
-	{
-		if (farmer.age < nextTillAttemptAge)
-			return false;
-
-		nextTillAttemptAge = farmer.age + TILL_ATTEMPT_INTERVAL_TICKS;
-		return world.getRandom().nextFloat() < TILL_CHANCE;
 	}
 
 	private PlantingTarget findPlantingTarget(ServerWorld world)
@@ -942,27 +924,7 @@ public class SettlerFarmingGoal extends Goal
 
 	private FarmerEntity.StorageItemsTarget findSeedStorageTarget(ServerWorld world)
 	{
-		for (Structure storageStructure : getSeedStorageStructures(world))
-		{
-			for (BlockPos containerPos : farmer.getStorageContainerPositions(world, storageStructure))
-			{
-				if (!(world.getBlockEntity(containerPos) instanceof Inventory inventory))
-					continue;
-
-				for (int slot = 0; slot < inventory.size(); slot++)
-				{
-					ItemStack stack = inventory.getStack(slot);
-					if (!stack.isEmpty() && canAcceptItem(stack.getItem()) && isNeededSeedStack(world, stack))
-					{
-						int requestCount = getSeedFetchRequestCount(stack.getItem());
-						if (requestCount > 0)
-							return new FarmerEntity.StorageItemsTarget(containerPos, Map.of(stack.getItem(), requestCount));
-					}
-				}
-			}
-		}
-
-		return null;
+		return farmer.findStorageItemsTarget(world, farmer.getConstructedOwnedWarehouseTownHallStorageStructures(), stack -> getSeedFetchRequestCount(world, stack));
 	}
 
 	private Item getSingleSeedTargetItem(FarmerEntity.StorageItemsTarget storageTarget)
@@ -971,6 +933,14 @@ public class SettlerFarmingGoal extends Goal
 			return null;
 
 		return storageTarget.items.keySet().iterator().next();
+	}
+
+	private int getSeedFetchRequestCount(ServerWorld world, ItemStack seedStack)
+	{
+		if (seedStack.isEmpty() || !canAcceptItem(seedStack.getItem()) || !isNeededSeedStack(world, seedStack))
+			return 0;
+
+		return getSeedFetchRequestCount(seedStack.getItem());
 	}
 
 	private int getSeedFetchRequestCount(Item seedItem)
@@ -987,28 +957,6 @@ public class SettlerFarmingGoal extends Goal
 		}
 
 		return Math.max(0, SEED_FETCH_TARGET_COUNT - inventoryCount);
-	}
-
-	private List<Structure> getSeedStorageStructures(ServerWorld world)
-	{
-		Settlement settlement = farmer.getSettlement();
-		if (settlement == null)
-			return List.of();
-
-		List<Structure> structures = new ArrayList<>();
-		House ownedHouse = farmer.getOwnedHouse(world);
-		if (ownedHouse != null)
-			structures.add(ownedHouse);
-
-		for (Structure structure : settlement.getStructures())
-			if (structure.isConstructed() && structure.getType() == StructureType.WAREHOUSE && !structures.contains(structure))
-				structures.add(structure);
-
-		for (Structure structure : settlement.getStructures())
-			if (structure.isConstructed() && structure.getType() == StructureType.TOWNHALL && !structures.contains(structure))
-				structures.add(structure);
-
-		return structures;
 	}
 
 	private boolean isAllowedPlantingPosition(ServerWorld world, BlockPos farmlandPos)
@@ -1385,53 +1333,7 @@ public class SettlerFarmingGoal extends Goal
 
 	private BlockPos getNavigationTarget(BlockPos workPos)
 	{
-		if (mode == FarmingMode.HARVESTING_CROPS)
-			return workPos;
-
-		BlockPos standingTarget = findNonFarmlandStandingTarget(workPos);
-		if (standingTarget != null)
-			return standingTarget;
-
-		return mode == FarmingMode.TILLING_LAND ? workPos.up() : workPos;
-	}
-
-	private BlockPos findNonFarmlandStandingTarget(BlockPos workPos)
-	{
-		if (!(farmer.getWorld() instanceof ServerWorld world) || workPos == null)
-			return null;
-
-		BlockPos feetLevelWorkPos = mode == FarmingMode.TILLING_LAND ? workPos.up() : workPos;
-		BlockPos nearestStandingPos = null;
-		double nearestDistance = Double.MAX_VALUE;
-
-		for (Direction direction : CARDINAL_DIRECTIONS)
-		{
-			BlockPos standingPos = feetLevelWorkPos.offset(direction);
-			if (!isSafeNonFarmlandStandingPos(world, standingPos))
-				continue;
-
-			double distance = farmer.getPos().squaredDistanceTo(Vec3d.ofCenter(standingPos));
-			if (distance < nearestDistance)
-			{
-				nearestDistance = distance;
-				nearestStandingPos = standingPos;
-			}
-		}
-
-		return nearestStandingPos;
-	}
-
-	private boolean isSafeNonFarmlandStandingPos(ServerWorld world, BlockPos standingPos)
-	{
-		BlockPos floorPos = standingPos.down();
-		BlockState floorState = world.getBlockState(floorPos);
-		BlockState feetState = world.getBlockState(standingPos);
-		BlockState headState = world.getBlockState(standingPos.up());
-
-		return !floorState.isOf(Blocks.FARMLAND)
-			&& floorState.isSolidBlock(world, floorPos)
-			&& feetState.getCollisionShape(world, standingPos).isEmpty()
-			&& headState.getCollisionShape(world, standingPos.up()).isEmpty();
+		return workPos;
 	}
 
 	private void playPlantSound(ServerWorld world, BlockPos cropPos, BlockState cropState)

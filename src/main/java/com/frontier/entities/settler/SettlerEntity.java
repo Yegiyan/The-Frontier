@@ -13,6 +13,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -49,6 +50,7 @@ import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.ai.pathing.EntityNavigation;
@@ -128,6 +130,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private static final int STORAGE_INTERACTION_LINGER_TICKS = 40;
 	private static final int STORAGE_INTERACTION_REPATH_TICKS = 20;
 	private static final double STORAGE_INTERACTION_DISTANCE_SQUARED = 4.0D;
+	private static final int ITEM_PICKUP_SCAN_INTERVAL_TICKS = 5;
 	private static final int BED_CLAIM_CHECK_INTERVAL_TICKS = 20 * 10;
 	private static final int MAX_SETTLER_STAT = 100;
 	private static final int HUNGER_DRAIN_INTERVAL_TICKS = 480;
@@ -262,6 +265,34 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 				{
 					if (containerHasItem(world, containerPos, item))
 						return new StorageItemTarget(containerPos, item);
+				}
+			}
+		}
+
+		return null;
+	}
+
+	public StorageItemsTarget findStorageItemsTarget(ServerWorld world, List<Structure> storageStructures, Function<ItemStack, Integer> getRequestCount)
+	{
+		if (world == null || storageStructures == null || getRequestCount == null)
+			return null;
+
+		for (Structure storageStructure : storageStructures)
+		{
+			for (BlockPos containerPos : getStorageContainerPositions(world, storageStructure))
+			{
+				if (!(world.getBlockEntity(containerPos) instanceof Inventory inventory))
+					continue;
+
+				for (int slot = 0; slot < inventory.size(); slot++)
+				{
+					ItemStack stack = inventory.getStack(slot);
+					if (stack.isEmpty())
+						continue;
+
+					int requestCount = getRequestCount.apply(stack);
+					if (requestCount > 0)
+						return new StorageItemsTarget(containerPos, Map.of(stack.getItem(), requestCount));
 				}
 			}
 		}
@@ -436,6 +467,25 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			.forEach(structures::add);
 		settlement.getStructures().stream()
 			.filter(structure -> structure.isConstructed() && structure.getType() == StructureType.WAREHOUSE)
+			.forEach(structures::add);
+		return structures;
+	}
+
+	public List<Structure> getConstructedOwnedWarehouseTownHallStorageStructures()
+	{
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+			return List.of();
+
+		List<Structure> structures = new ArrayList<>();
+		settlement.getStructures().stream()
+			.filter(structure -> structure.isConstructed() && isOwnedHouseStorage(structure))
+			.forEach(structures::add);
+		settlement.getStructures().stream()
+			.filter(structure -> structure.isConstructed() && structure.getType() == StructureType.WAREHOUSE)
+			.forEach(structures::add);
+		settlement.getStructures().stream()
+			.filter(structure -> structure.isConstructed() && structure.getType() == StructureType.TOWNHALL)
 			.forEach(structures::add);
 		return structures;
 	}
@@ -1793,6 +1843,9 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	        closeOpenedContainersIfReady(world);
 	        tickHunger();
 	    }
+
+	    if (!this.getWorld().isClient && this.age % ITEM_PICKUP_SCAN_INTERVAL_TICKS == Math.floorMod(getUuid().hashCode(), ITEM_PICKUP_SCAN_INTERVAL_TICKS))
+	    	pickUpNearbyItems();
 	    
 	    if (!this.getWorld().isClient && this.guiViewerUuid != null && this.getServer() != null)
 	    {
@@ -1833,6 +1886,27 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		if (getSettlerHunger() <= 0 && getSettlerMorale() > 0 && getRandom().nextFloat() < STARVING_MORALE_LOSS_CHANCE)
 			setSettlerMorale(getSettlerMorale() - 1);
 	}
+
+	private void pickUpNearbyItems()
+	{
+		List<ItemEntity> items = this.getWorld().getEntitiesByClass(ItemEntity.class, this.getBoundingBox().expand(2.0D, 1.0D, 2.0D), itemEntity -> !itemEntity.cannotPickup());
+		for (ItemEntity itemEntity : items)
+		{
+			ItemStack itemStack = itemEntity.getStack();
+			ItemStack remainder = this.getInventory().addStack(itemStack);
+
+			if (remainder.isEmpty())
+				itemEntity.discard();
+			else
+				itemEntity.setStack(remainder);
+
+			syncInventory();
+			markDirty();
+			afterNearbyItemPickedUp();
+		}
+	}
+
+	protected void afterNearbyItemPickedUp() {}
 
 	private boolean shouldCheckForClaimedBed()
 	{

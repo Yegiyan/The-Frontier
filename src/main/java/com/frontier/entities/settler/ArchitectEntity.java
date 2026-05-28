@@ -27,7 +27,6 @@ import net.minecraft.block.DoorBlock;
 import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
-import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.damage.DamageTypes;
@@ -58,7 +57,6 @@ public class ArchitectEntity extends SettlerEntity
 {
 	private static final TrackedData<Integer> ARCHITECT_STATE = DataTracker.registerData(ArchitectEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Boolean> AUTO_REPAIR_ENABLED = DataTracker.registerData(ArchitectEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
-	private static final int ITEM_PICKUP_SCAN_INTERVAL_TICKS = 5;
 
 	public static final Identifier[] ARCHITECT_TEXTURES_MALE = new Identifier[]
 	{
@@ -121,8 +119,6 @@ public class ArchitectEntity extends SettlerEntity
 	    	if (getState() == ArchitectState.BUILD_STRUCTURE || getState() == ArchitectState.UPGRADE_STRUCTURE)
 	    		moveOutOfSuffocatingSpace();
 
-            if (this.age % ITEM_PICKUP_SCAN_INTERVAL_TICKS == Math.floorMod(getUuid().hashCode(), ITEM_PICKUP_SCAN_INTERVAL_TICKS))
-            	pickUpNearbyItems();
             if (this.age % 20 == 0)
             	refreshBuildAssignment();
 	    }
@@ -159,26 +155,6 @@ public class ArchitectEntity extends SettlerEntity
 	    return super.interactAt(player, hitPos, hand);
 	}
 
-	private void pickUpNearbyItems()
-	{
-        List<ItemEntity> items = this.getWorld().getEntitiesByClass(ItemEntity.class, this.getBoundingBox().expand(2.0D, 1.0D, 2.0D), itemEntity -> !itemEntity.cannotPickup());
-        for (ItemEntity itemEntity : items)
-        {
-            ItemStack itemStack = itemEntity.getStack();
-            ItemStack remainder = this.getInventory().addStack(itemStack);
-
-            if (remainder.isEmpty())
-                itemEntity.discard();
-            else
-                itemEntity.setStack(remainder);
-            
-            if (!getWorld().isClient)
-            	syncInventory();
-            
-            markDirty();
-        }
-    }
-	
 	@Override
 	public void readCustomDataFromNbt(NbtCompound nbt)
 	{

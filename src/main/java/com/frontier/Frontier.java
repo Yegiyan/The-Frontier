@@ -28,10 +28,11 @@ public class Frontier implements ModInitializer
     // Idling in home goal should letter settler do a variety of things (resting in bed, sitting on "chair", cooking food, crafting items, putting up paintings, etc)
     // Implement dialogue system
 
-    // Implement farmer going to and tilling, planting, and harvesting
     //  - Use farm blueprint to designate a plot
     //  - Farmer can toggle working at only designated plots
 
+    // Fix farmers not persisting their goals
+    // Fix farmers (settlers?) keeping item equipped in hand during world reload
     // !! Fix architect only grabbing a single material block/item from a container at a time
 
     // Skill can determine what tool they use, how fast they work, and how much they harvest

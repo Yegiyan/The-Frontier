@@ -18,7 +18,6 @@ import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.EntityType;
-import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
@@ -63,7 +62,6 @@ public class FarmerEntity extends SettlerEntity
 	private static final int HOE_STATUS_READY = 0;
 	private static final int HOE_STATUS_MISSING = 1;
 	private static final int HOE_STATUS_TOO_ADVANCED = 2;
-	private static final int ITEM_PICKUP_SCAN_INTERVAL_TICKS = 5;
 	private static final int HOE_CHECK_INTERVAL_TICKS = 20;
 	private static final int HOE_UPGRADE_CHECK_INTERVAL_TICKS = 200;
 	private static final double HOE_FETCH_SPEED = 0.45D;
@@ -264,8 +262,6 @@ public class FarmerEntity extends SettlerEntity
 		super.mobTick();
 		if (!getWorld().isClient)
 		{
-			if (this.age % ITEM_PICKUP_SCAN_INTERVAL_TICKS == Math.floorMod(getUuid().hashCode(), ITEM_PICKUP_SCAN_INTERVAL_TICKS))
-				pickUpNearbyItems();
 			if (this.age % HOE_CHECK_INTERVAL_TICKS == 0)
 				refreshHoeStatus();
 			if (this.age % HOE_UPGRADE_CHECK_INTERVAL_TICKS == 0 && getWorld() instanceof ServerWorld world)
@@ -292,6 +288,23 @@ public class FarmerEntity extends SettlerEntity
 		equipStack(EquipmentSlot.MAINHAND, displayStack);
 	}
 
+	public void updateDisplayedFarmingHoe(ItemStack hoeStack)
+	{
+		if (!farmingHoeDisplayActive)
+			return;
+
+		if (hoeStack == null || hoeStack.isEmpty())
+		{
+			clearFarmingHoeEquipment();
+			return;
+		}
+
+		ItemStack displayStack = hoeStack.copy();
+		displayStack.setCount(1);
+		displayedFarmingHoeStack = displayStack;
+		equipStack(EquipmentSlot.MAINHAND, displayStack);
+	}
+
 	private void tickFarmingHoeEquipment()
 	{
 		if (!farmingHoeDisplayActive || isEatingFood() || this.age < farmingHoeEquippedUntilAge)
@@ -315,23 +328,22 @@ public class FarmerEntity extends SettlerEntity
 		farmingHoeEquippedUntilAge = 0;
 	}
 
-	private void pickUpNearbyItems()
+	public void clearMissingFarmingHoeEquipment()
 	{
-		List<ItemEntity> items = this.getWorld().getEntitiesByClass(ItemEntity.class, this.getBoundingBox().expand(2.0D, 1.0D, 2.0D), itemEntity -> !itemEntity.cannotPickup());
-		for (ItemEntity itemEntity : items)
-		{
-			ItemStack itemStack = itemEntity.getStack();
-			ItemStack remainder = this.getInventory().addStack(itemStack);
+		ItemStack equippedStack = getEquippedStack(EquipmentSlot.MAINHAND);
+		if (isHoe(equippedStack.getItem()))
+			equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
 
-			if (remainder.isEmpty())
-				itemEntity.discard();
-			else
-				itemEntity.setStack(remainder);
+		previousFarmingMainHandStack = ItemStack.EMPTY;
+		displayedFarmingHoeStack = ItemStack.EMPTY;
+		farmingHoeDisplayActive = false;
+		farmingHoeEquippedUntilAge = 0;
+	}
 
-			syncInventory();
-			markDirty();
-			refreshHoeStatus();
-		}
+	@Override
+	protected void afterNearbyItemPickedUp()
+	{
+		refreshHoeStatus();
 	}
 
 	@Override
@@ -430,6 +442,8 @@ public class FarmerEntity extends SettlerEntity
 	{
 		int status = determineHoeStatus();
 		this.dataTracker.set(HOE_STATUS, status);
+		if (status != HOE_STATUS_READY)
+			clearMissingFarmingHoeEquipment();
 	}
 
 	private void refreshPassiveState()
