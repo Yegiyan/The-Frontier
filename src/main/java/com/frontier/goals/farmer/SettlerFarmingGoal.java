@@ -49,6 +49,7 @@ public class SettlerFarmingGoal extends Goal
 	private static final int SKIPPED_TARGET_COOLDOWN_TICKS = 200;
 	private static final int CROP_INSPECTION_MIN_TICKS = 60;
 	private static final int CROP_INSPECTION_RANDOM_TICKS = 80;
+	private static final int CROP_INSPECTION_PRIORITY_CHECK_TICKS = 20;
 	private static final int SEED_FETCH_TARGET_COUNT = 16;
 	private static final int FARMLAND_WATER_RADIUS = 4;
 
@@ -81,6 +82,7 @@ public class SettlerFarmingGoal extends Goal
 	private int repathCooldown;
 	private int nextWorkAge;
 	private int nextCropInspectionAge;
+	private int nextCropInspectionPriorityCheckAge;
 	private BlockPos trackedTargetPos;
 	private int trackedTargetStartAge;
 	private int trackedTargetLastProgressAge;
@@ -116,6 +118,7 @@ public class SettlerFarmingGoal extends Goal
 		setFarmerStateForMode();
 		repathCooldown = 0;
 		nextWorkAge = farmer.age;
+		nextCropInspectionPriorityCheckAge = farmer.age;
 	}
 
 	@Override
@@ -135,7 +138,8 @@ public class SettlerFarmingGoal extends Goal
 		if (mode == FarmingMode.TILLING_LAND)
 			return hasUsableTillingTarget();
 		if (mode == FarmingMode.INSPECTING_CROPS)
-			return farmer.getWorld() instanceof ServerWorld world && hasInspectionWork(world);
+			return hasUsableInspectingTarget()
+				|| farmer.getWorld() instanceof ServerWorld world && hasInspectionWork(world);
 
 		return hasUsableTargetForMode() || refreshTargetForMode();
 	}
@@ -187,6 +191,10 @@ public class SettlerFarmingGoal extends Goal
 	{
 		if (farmer.getWorld() instanceof ServerWorld world)
 		{
+			FarmingMode persistedMode = getPersistedMode();
+			if (persistedMode != null && hasAvailableWorkForMode(world, persistedMode))
+				return persistedMode;
+
 			if (findHarvestingTarget(world) != null)
 				return FarmingMode.HARVESTING_CROPS;
 
@@ -204,6 +212,39 @@ public class SettlerFarmingGoal extends Goal
 		}
 
 		return FarmingMode.PLANTING_SEEDS;
+	}
+
+	private FarmingMode getPersistedMode()
+	{
+		FarmerState persistedState = farmer.getFarmingActivityState();
+		if (persistedState == FarmerState.HARVEST_CROPS)
+			return FarmingMode.HARVESTING_CROPS;
+		if (persistedState == FarmerState.PLANT_CROPS)
+			return FarmingMode.PLANTING_SEEDS;
+		if (persistedState == FarmerState.TILL_SOIL)
+			return FarmingMode.TILLING_LAND;
+		if (persistedState == FarmerState.GATHER_SEEDS)
+			return FarmingMode.GATHERING_SEEDS;
+		if (persistedState == FarmerState.INSPECT_CROPS)
+			return FarmingMode.INSPECTING_CROPS;
+
+		return null;
+	}
+
+	private boolean hasAvailableWorkForMode(ServerWorld world, FarmingMode farmingMode)
+	{
+		if (farmingMode == FarmingMode.HARVESTING_CROPS)
+			return findHarvestingTarget(world) != null;
+		if (farmingMode == FarmingMode.PLANTING_SEEDS)
+			return findPlantingTarget(world) != null;
+		if (farmingMode == FarmingMode.TILLING_LAND)
+			return findTillingTarget(world) != null;
+		if (farmingMode == FarmingMode.GATHERING_SEEDS)
+			return findSeedStorageTarget(world) != null;
+		if (farmingMode == FarmingMode.INSPECTING_CROPS)
+			return hasInspectionWork(world);
+
+		return false;
 	}
 
 	private boolean refreshTargetForMode()
@@ -226,6 +267,14 @@ public class SettlerFarmingGoal extends Goal
 	{
 		if (mode == FarmingMode.GATHERING_SEEDS)
 			return false;
+
+		if (mode == FarmingMode.INSPECTING_CROPS)
+		{
+			if (farmer.age < nextCropInspectionPriorityCheckAge)
+				return false;
+
+			nextCropInspectionPriorityCheckAge = farmer.age + CROP_INSPECTION_PRIORITY_CHECK_TICKS;
+		}
 
 		if (mode != FarmingMode.HARVESTING_CROPS && findHarvestingTarget(world) != null)
 			return switchMode(FarmingMode.HARVESTING_CROPS);
@@ -257,6 +306,7 @@ public class SettlerFarmingGoal extends Goal
 		seedSlot = -1;
 		repathCooldown = 0;
 		nextWorkAge = farmer.age;
+		nextCropInspectionPriorityCheckAge = farmer.age;
 		setFarmerStateForMode();
 		return refreshTargetForMode();
 	}
@@ -391,19 +441,13 @@ public class SettlerFarmingGoal extends Goal
 
 	private void tickInspectingCrops(ServerWorld world)
 	{
-		if (findHarvestingTarget(world) != null)
-		{
-			switchMode(FarmingMode.HARVESTING_CROPS);
-			return;
-		}
-
 		if (!hasUsableInspectingTarget() && !refreshInspectingTarget())
 			return;
 
 		farmer.getLookControl().lookAt(targetCropPos.getX() + 0.5D, targetCropPos.getY() + 0.5D, targetCropPos.getZ() + 0.5D);
 		if (farmer.getPos().squaredDistanceTo(Vec3d.ofCenter(targetCropPos)) > WORK_DISTANCE_SQUARED)
 		{
-			if (isTargetStuck() || !moveCloser(targetCropPos))
+			if (!moveCloser(targetCropPos))
 				refreshInspectingTarget();
 			return;
 		}

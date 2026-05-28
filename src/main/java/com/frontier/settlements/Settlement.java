@@ -261,6 +261,7 @@ public class Settlement
 
     private void rebuildFarmPlotsFromScanCache()
     {
+        List<FarmPlot> previousPlots = this.farmPlots;
         Set<BlockPos> farmlandBlocks = new HashSet<>();
         for (Set<BlockPos> chunkFarmlandBlocks : farmScanCache.values())
             farmlandBlocks.addAll(chunkFarmlandBlocks);
@@ -275,7 +276,11 @@ public class Settlement
 
             List<BlockPos> connectedBlocks = findConnectedFarmlandBlocks(farmlandBlock, farmlandBlocks, visited);
             if (connectedBlocks.size() >= FARM_PLOT_MIN_BLOCKS)
-                discoveredPlots.add(new FarmPlot(connectedBlocks));
+            {
+                FarmPlot plot = new FarmPlot(connectedBlocks);
+                copyAssignmentsFromMatchingPlot(plot, previousPlots);
+                discoveredPlots.add(plot);
+            }
         }
 
         this.farmPlots = discoveredPlots;
@@ -284,9 +289,12 @@ public class Settlement
     public void assignFarmersToFarmPlots(ServerWorld world)
     {
         List<FarmerEntity> farmers = getActiveFarmers(world);
-        clearFarmerPlotAssignments(farmers);
 
-        if (world == null || !world.isDay() || farmers.isEmpty() || farmPlots.isEmpty())
+        if (world == null || !world.isDay() || farmers.isEmpty())
+            return;
+
+        clearFarmerPlotAssignments(farmers);
+        if (farmPlots.isEmpty())
             return;
 
         List<FarmPlot> sortedPlots = farmPlots.stream()
@@ -397,6 +405,68 @@ public class Settlement
 
         for (FarmerEntity farmer : farmers)
             farmer.setAssignedFarmPlots(List.of());
+    }
+
+    private void copyAssignmentsFromMatchingPlot(FarmPlot plot, List<FarmPlot> previousPlots)
+    {
+        FarmPlot matchingPlot = findMatchingPlot(plot, previousPlots);
+        if (matchingPlot == null)
+            return;
+
+        for (UUID farmerUuid : matchingPlot.getAssignedFarmerUuids())
+            plot.assignFarmer(farmerUuid);
+    }
+
+    private FarmPlot findMatchingPlot(FarmPlot plot, List<FarmPlot> previousPlots)
+    {
+        if (previousPlots == null || previousPlots.isEmpty())
+            return null;
+
+        for (FarmPlot previousPlot : previousPlots)
+            if (previousPlot.getCenter().equals(plot.getCenter()))
+                return previousPlot;
+
+        Set<BlockPos> plotBlocks = new HashSet<>(plot.getFarmlandBlocks());
+        for (FarmPlot previousPlot : previousPlots)
+            for (BlockPos farmlandBlock : previousPlot.getFarmlandBlocks())
+                if (plotBlocks.contains(farmlandBlock))
+                    return previousPlot;
+
+        return null;
+    }
+
+    public void restoreFarmerPlotAssignments(ServerWorld world)
+    {
+        for (SettlerEntity settler : settlers)
+        {
+            if (settler instanceof FarmerEntity farmer)
+                restoreFarmerPlotAssignment(farmer, true);
+
+            if (world != null && world.getEntity(settler.getUuid()) instanceof FarmerEntity liveFarmer)
+                restoreFarmerPlotAssignment(liveFarmer, true);
+        }
+    }
+
+    public boolean restoreFarmerPlotAssignment(FarmerEntity farmer)
+    {
+        return restoreFarmerPlotAssignment(farmer, false);
+    }
+
+    private boolean restoreFarmerPlotAssignment(FarmerEntity farmer, boolean clearMissingAssignment)
+    {
+        if (farmer == null)
+            return false;
+
+        List<FarmPlot> assignments = new ArrayList<>();
+        for (FarmPlot plot : farmPlots)
+            if (plot.getAssignedFarmerUuids().contains(farmer.getUuid()))
+                assignments.add(plot);
+
+        if (assignments.isEmpty() && !clearMissingAssignment)
+            return false;
+
+        farmer.setAssignedFarmPlots(assignments);
+        return !assignments.isEmpty();
     }
 
     private FarmerEntity getLeastAssignedFarmer(List<FarmerEntity> farmers, Map<FarmerEntity, List<FarmPlot>> assignments, FarmPlot plot)
@@ -548,6 +618,10 @@ public class Settlement
 
     public List<FarmPlot> getFarmPlots() {
         return farmPlots;
+    }
+
+    public void setFarmPlots(List<FarmPlot> farmPlots) {
+        this.farmPlots = farmPlots == null ? new ArrayList<>() : new ArrayList<>(farmPlots);
     }
     
     public void addGrave(Grave grave) {

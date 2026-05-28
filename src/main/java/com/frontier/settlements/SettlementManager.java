@@ -105,6 +105,8 @@ public class SettlementManager
 				liveSettler.readCustomDataFromNbt(settlerNbt);
 				settlement.replaceSettlerReference(savedSettler.getUuid(), liveSettler);
 			}
+
+			settlement.restoreFarmerPlotAssignments(server.getOverworld());
 		}
 	}
     
@@ -377,6 +379,9 @@ public class SettlementManager
 				structuresNbt.add(structureNbt);
 			}
 
+	        // save farm plots
+			NbtList farmPlotsNbt = serializeFarmPlots(settlement.getFarmPlots());
+
 	        // save statistics
 	        NbtCompound statisticsNbt = new NbtCompound();
 	        for (Map.Entry<String, Integer> statEntry : settlement.getStatistics().entrySet())
@@ -395,6 +400,7 @@ public class SettlementManager
 	        settlementNbt.put("EnemyFactions", enemyFactionsNbt);
 	        settlementNbt.put("Graves", gravesNbt);
 	        settlementNbt.put("Structures", structuresNbt);
+	        settlementNbt.put("FarmPlots", farmPlotsNbt);
 	        settlementNbt.put("Statistics", statisticsNbt);
 
 	        settlementsNbt.put(factionName, settlementNbt);
@@ -538,6 +544,13 @@ public class SettlementManager
 						if (structure != null)
 							settlement.getStructures().add(structure);
 					}
+
+					if (settlementNbt.contains("FarmPlots", 9))
+					{
+						NbtList farmPlotsNbt = settlementNbt.getList("FarmPlots", 10);
+						settlement.setFarmPlots(deserializeFarmPlots(farmPlotsNbt));
+						settlement.restoreFarmerPlotAssignments(server.getOverworld());
+					}
 	                
 	                // load statistics
 	                NbtCompound statisticsNbt = settlementNbt.getCompound("Statistics");
@@ -564,6 +577,59 @@ public class SettlementManager
 			list.add(mapEntry);
 		}
 		return list;
+	}
+
+	private static NbtList serializeFarmPlots(List<FarmPlot> farmPlots)
+	{
+		NbtList plotsNbt = new NbtList();
+		for (FarmPlot plot : farmPlots)
+		{
+			NbtCompound plotNbt = new NbtCompound();
+			NbtList blocksNbt = new NbtList();
+			for (BlockPos farmlandBlock : plot.getFarmlandBlocks())
+				blocksNbt.add(NbtLong.of(farmlandBlock.asLong()));
+
+			NbtList farmersNbt = new NbtList();
+			for (UUID farmerUuid : plot.getAssignedFarmerUuids())
+				farmersNbt.add(NbtString.of(farmerUuid.toString()));
+
+			plotNbt.put("Blocks", blocksNbt);
+			plotNbt.put("AssignedFarmers", farmersNbt);
+			plotsNbt.add(plotNbt);
+		}
+
+		return plotsNbt;
+	}
+
+	private static List<FarmPlot> deserializeFarmPlots(NbtList plotsNbt)
+	{
+		List<FarmPlot> farmPlots = new ArrayList<>();
+		for (int i = 0; i < plotsNbt.size(); i++)
+		{
+			NbtCompound plotNbt = plotsNbt.getCompound(i);
+			NbtList blocksNbt = plotNbt.getList("Blocks", 4);
+			List<BlockPos> farmlandBlocks = new ArrayList<>();
+			for (int blockIndex = 0; blockIndex < blocksNbt.size(); blockIndex++)
+				farmlandBlocks.add(BlockPos.fromLong(((NbtLong) blocksNbt.get(blockIndex)).longValue()));
+
+			if (farmlandBlocks.isEmpty())
+				continue;
+
+			FarmPlot plot = new FarmPlot(farmlandBlocks);
+			NbtList farmersNbt = plotNbt.getList("AssignedFarmers", 8);
+			for (int farmerIndex = 0; farmerIndex < farmersNbt.size(); farmerIndex++)
+			{
+				try
+				{
+					plot.assignFarmer(UUID.fromString(farmersNbt.getString(farmerIndex)));
+				}
+				catch (IllegalArgumentException ignored) { }
+			}
+
+			farmPlots.add(plot);
+		}
+
+		return farmPlots;
 	}
 
 	public static Map<BlockPos, BlockState> deserializeMap(NbtList list)

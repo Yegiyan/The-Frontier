@@ -13,6 +13,7 @@ import com.frontier.goals.farmer.GoToFarmPlotGoal;
 import com.frontier.goals.farmer.FarmerState;
 import com.frontier.goals.farmer.SettlerFarmingGoal;
 import com.frontier.settlements.FarmPlot;
+import com.frontier.settlements.Settlement;
 
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityData;
@@ -52,7 +53,10 @@ public class FarmerEntity extends SettlerEntity
 	};
 
 	private boolean searchingForBetterHoe;
+	private boolean readingCustomData;
+	private boolean waitingForFarmPlotAssignmentRestore;
 	private FarmerState currentState = FarmerState.IDLE;
+	private FarmerState currentFarmingActivity = FarmerState.PLANT_CROPS;
 	private List<FarmPlot> assignedFarmPlots = new ArrayList<>();
 	private ItemStack previousFarmingMainHandStack = ItemStack.EMPTY;
 	private ItemStack displayedFarmingHoeStack = ItemStack.EMPTY;
@@ -65,15 +69,18 @@ public class FarmerEntity extends SettlerEntity
 	private static final int HOE_CHECK_INTERVAL_TICKS = 20;
 	private static final int HOE_UPGRADE_CHECK_INTERVAL_TICKS = 200;
 	private static final double HOE_FETCH_SPEED = 0.45D;
+	
 	private static final double FARM_PLOT_TRAVEL_SPEED = 0.45D;
 	private static final double FARM_PLOT_ARRIVAL_DISTANCE_SQUARED = 4.0D;
 	private static final double FARM_PLOT_ARRIVAL_Y_DISTANCE = 1.0D;
+
 	private static final int WOOD_HOE_SKILL = 0;
 	private static final int STONE_HOE_SKILL = 20;
 	private static final int IRON_HOE_SKILL = 40;
 	private static final int DIAMOND_HOE_SKILL = 60;
 	private static final int NETHERITE_HOE_SKILL = 80;
 	private static final int MAX_HOE_SKILL = 100;
+
 	private static final Item[] HOES_BEST_TO_WORST = new Item[]
 	{
 		Items.NETHERITE_HOE,
@@ -186,7 +193,15 @@ public class FarmerEntity extends SettlerEntity
 	@Override
 	public void readCustomDataFromNbt(NbtCompound nbt)
 	{
-	    super.readCustomDataFromNbt(nbt);
+		readingCustomData = true;
+		try
+		{
+		    super.readCustomDataFromNbt(nbt);
+		}
+		finally
+		{
+			readingCustomData = false;
+		}
 
 	    if (nbt.contains("FarmerState"))
 	    {
@@ -194,13 +209,34 @@ public class FarmerEntity extends SettlerEntity
 	        {
 	            String state = nbt.getString("FarmerState");
 	            this.currentState = FarmerState.valueOf(state);
+	            if (isPersistableFarmingActivity(this.currentState))
+	            	this.currentFarmingActivity = this.currentState;
 	        }
 	        catch (IllegalArgumentException e)
 	        {
 	            this.currentState = FarmerState.IDLE;
 	        }
 	    }
+
+	    if (nbt.contains("FarmerActivity"))
+	    {
+	        try
+	        {
+	            this.currentFarmingActivity = FarmerState.valueOf(nbt.getString("FarmerActivity"));
+	        }
+	        catch (IllegalArgumentException e)
+	        {
+	            this.currentFarmingActivity = FarmerState.PLANT_CROPS;
+	        }
+	    }
+
+	    if (!isPersistableFarmingActivity(this.currentFarmingActivity))
+	    	this.currentFarmingActivity = FarmerState.PLANT_CROPS;
+
+	    waitingForFarmPlotAssignmentRestore = isPersistableFarmingActivity(this.currentFarmingActivity);
 	    this.dataTracker.set(FARMER_STATE, this.currentState.ordinal());
+	    refreshHoeStatus();
+	    restoreFarmPlotAssignmentIfNeeded();
 	}
 
 	@Override
@@ -208,6 +244,7 @@ public class FarmerEntity extends SettlerEntity
 	{
 	    super.writeCustomDataToNbt(nbt);
 	    nbt.putString("FarmerState", this.currentState.name());
+	    nbt.putString("FarmerActivity", this.currentFarmingActivity.name());
 	}
 
 	public FarmerState getState()
@@ -225,13 +262,23 @@ public class FarmerEntity extends SettlerEntity
 	    	return;
 
 	    this.currentState = state;
+	    if (isPersistableFarmingActivity(state))
+	    	this.currentFarmingActivity = state;
 	    this.dataTracker.set(FARMER_STATE, state.ordinal());
 	    Frontier.LOGGER.info("Farmer state changed to: " + state);
+	}
+
+	public FarmerState getFarmingActivityState()
+	{
+		return currentFarmingActivity;
 	}
 
 	@Override
 	public boolean shouldIdleInTownHall()
 	{
+		if (shouldWaitForFarmPlotAssignmentRestore())
+			return false;
+
 		if (shouldWorkAtFarmPlot())
 			return false;
 
@@ -253,6 +300,9 @@ public class FarmerEntity extends SettlerEntity
 	@Override
 	public boolean shouldIdleInHome()
 	{
+		if (shouldWaitForFarmPlotAssignmentRestore())
+			return false;
+
 		return !shouldWorkAtFarmPlot() && super.shouldIdleInHome();
 	}
 
@@ -262,6 +312,7 @@ public class FarmerEntity extends SettlerEntity
 		super.mobTick();
 		if (!getWorld().isClient)
 		{
+			restoreFarmPlotAssignmentIfNeeded();
 			if (this.age % HOE_CHECK_INTERVAL_TICKS == 0)
 				refreshHoeStatus();
 			if (this.age % HOE_UPGRADE_CHECK_INTERVAL_TICKS == 0 && getWorld() instanceof ServerWorld world)
@@ -413,6 +464,8 @@ public class FarmerEntity extends SettlerEntity
 	public void setAssignedFarmPlots(List<FarmPlot> assignedFarmPlots)
 	{
 		this.assignedFarmPlots = assignedFarmPlots == null ? new ArrayList<>() : new ArrayList<>(assignedFarmPlots);
+		waitingForFarmPlotAssignmentRestore = false;
+		restoreFarmWorkStateAfterAssignment();
 	}
 
 	public boolean hasFarmPlotAssignment()
@@ -440,6 +493,9 @@ public class FarmerEntity extends SettlerEntity
 
 	private void refreshHoeStatus()
 	{
+		if (readingCustomData)
+			return;
+
 		int status = determineHoeStatus();
 		this.dataTracker.set(HOE_STATUS, status);
 		if (status != HOE_STATUS_READY)
@@ -468,7 +524,7 @@ public class FarmerEntity extends SettlerEntity
 
 		if (shouldWorkAtFarmPlot())
 		{
-			setState(isWithinAssignedFarmPlotRange() ? FarmerState.IDLE : FarmerState.GOING_TO_FARM);
+			setState(getPassiveFarmWorkState());
 			return;
 		}
 
@@ -503,6 +559,46 @@ public class FarmerEntity extends SettlerEntity
 			|| state == FarmerState.HARVEST_CROPS
 			|| state == FarmerState.DEPOSIT_CROPS
 			|| state == FarmerState.INSPECT_CROPS;
+	}
+
+	private boolean isPersistableFarmingActivity(FarmerState state)
+	{
+		return state == FarmerState.GATHER_SEEDS
+			|| state == FarmerState.TILL_SOIL
+			|| state == FarmerState.PLANT_CROPS
+			|| state == FarmerState.HARVEST_CROPS
+			|| state == FarmerState.INSPECT_CROPS;
+	}
+
+	private boolean shouldWaitForFarmPlotAssignmentRestore()
+	{
+		return waitingForFarmPlotAssignmentRestore
+			&& getWorld() instanceof ServerWorld world
+			&& world.isDay();
+	}
+
+	private void restoreFarmWorkStateAfterAssignment()
+	{
+		if (shouldWorkAtFarmPlot())
+			setState(getPassiveFarmWorkState());
+	}
+
+	private void restoreFarmPlotAssignmentIfNeeded()
+	{
+		if (!waitingForFarmPlotAssignmentRestore || hasFarmPlotAssignment())
+			return;
+
+		Settlement settlement = getSettlement();
+		if (settlement != null)
+			settlement.restoreFarmerPlotAssignment(this);
+	}
+
+	private FarmerState getPassiveFarmWorkState()
+	{
+		if (isPersistableFarmingActivity(currentFarmingActivity))
+			return currentFarmingActivity;
+
+		return isWithinAssignedFarmPlotRange() ? FarmerState.IDLE : FarmerState.GOING_TO_FARM;
 	}
 
 	private boolean isWithinOneBlockOfFarmland(BlockPos farmlandBlock)
