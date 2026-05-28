@@ -49,12 +49,15 @@ public class SettlerFarmingGoal extends Goal
 	private static final double WORK_DISTANCE_SQUARED = 4.0D;
 	private static final int REPATH_COOLDOWN_TICKS = 20;
 	private static final int WORK_COOLDOWN_TICKS = 20;
-	private static final int TILL_ATTEMPT_INTERVAL_TICKS = 40;
+	private static final int TILL_ATTEMPT_INTERVAL_TICKS = 20;
 	private static final int HOE_EQUIP_LINGER_TICKS = 100;
 	private static final int TARGET_STUCK_TIMEOUT_TICKS = 100;
 	private static final int SKIPPED_TARGET_COOLDOWN_TICKS = 200;
+	private static final int CROP_INSPECTION_MIN_TICKS = 60;
+	private static final int CROP_INSPECTION_RANDOM_TICKS = 80;
+	private static final int SEED_FETCH_TARGET_COUNT = 16;
 	private static final int FARMLAND_WATER_RADIUS = 4;
-	private static final float TILL_CHANCE = 0.1F;
+	private static final float TILL_CHANCE = 1.0F;
 	private static final Direction[] CARDINAL_DIRECTIONS = new Direction[]
 	{
 		Direction.NORTH,
@@ -78,11 +81,12 @@ public class SettlerFarmingGoal extends Goal
 	private final double speed;
 	private FarmingMode mode = FarmingMode.PLANTING_SEEDS;
 	private BlockPos targetCropPos;
-	private FarmerEntity.StorageItemTarget seedStorageTarget;
+	private FarmerEntity.StorageItemsTarget seedStorageTarget;
 	private int seedSlot = -1;
 	private int repathCooldown;
 	private int nextWorkAge;
 	private int nextTillAttemptAge;
+	private int nextCropInspectionAge;
 	private BlockPos trackedTargetPos;
 	private int trackedTargetStartAge;
 	private int trackedTargetLastProgressAge;
@@ -128,13 +132,16 @@ public class SettlerFarmingGoal extends Goal
 
 		if (mode == FarmingMode.GATHERING_SEEDS)
 			return farmer.isLingeringAfterStorageInteraction()
-				|| (!hasInventoryPlantingTarget() && (hasUsableSeedStorageTarget() || refreshSeedStorageTarget()));
+				|| hasUsableSeedStorageTarget()
+				|| (seedStorageTarget == null && !hasInventoryPlantingTarget() && refreshSeedStorageTarget());
 
 		if (!farmer.isWithinAssignedFarmPlotRange())
 			return false;
 
 		if (mode == FarmingMode.TILLING_LAND)
 			return hasUsableTillingTarget();
+		if (mode == FarmingMode.INSPECTING_CROPS)
+			return farmer.getWorld() instanceof ServerWorld world && hasInspectionWork(world);
 
 		return hasUsableTargetForMode() || refreshTargetForMode();
 	}
@@ -161,6 +168,8 @@ public class SettlerFarmingGoal extends Goal
 			tickTilling(world);
 		else if (mode == FarmingMode.GATHERING_SEEDS)
 			tickSeedGathering(world);
+		else if (mode == FarmingMode.INSPECTING_CROPS)
+			tickInspectingCrops(world);
 	}
 
 	@Override
@@ -193,8 +202,15 @@ public class SettlerFarmingGoal extends Goal
 			if (findSeedStorageTarget(world) != null)
 				return FarmingMode.GATHERING_SEEDS;
 
-			if (shouldAttemptTilling(world) && findTillingTarget(world) != null)
-				return FarmingMode.TILLING_LAND;
+			if (shouldAttemptTilling(world))
+			{
+				BlockPos tillingTarget = findTillingTarget(world);
+				if (tillingTarget != null)
+					return FarmingMode.TILLING_LAND;
+			}
+
+			if (findInspectingCropTarget(world) != null)
+				return FarmingMode.INSPECTING_CROPS;
 		}
 
 		return FarmingMode.PLANTING_SEEDS;
@@ -210,6 +226,8 @@ public class SettlerFarmingGoal extends Goal
 			return refreshTillingTarget();
 		if (mode == FarmingMode.GATHERING_SEEDS)
 			return refreshSeedStorageTarget();
+		if (mode == FarmingMode.INSPECTING_CROPS)
+			return refreshInspectingTarget();
 
 		return false;
 	}
@@ -224,6 +242,16 @@ public class SettlerFarmingGoal extends Goal
 
 		if (mode == FarmingMode.TILLING_LAND && findPlantingTarget(world) != null)
 			return switchMode(FarmingMode.PLANTING_SEEDS);
+
+		if (mode == FarmingMode.INSPECTING_CROPS)
+		{
+			if (findPlantingTarget(world) != null)
+				return switchMode(FarmingMode.PLANTING_SEEDS);
+			if (findSeedStorageTarget(world) != null)
+				return switchMode(FarmingMode.GATHERING_SEEDS);
+			if (shouldAttemptTilling(world) && findTillingTarget(world) != null)
+				return switchMode(FarmingMode.TILLING_LAND);
+		}
 
 		return false;
 	}
@@ -253,6 +281,8 @@ public class SettlerFarmingGoal extends Goal
 			farmer.setState(FarmerState.TILL_SOIL);
 		else if (mode == FarmingMode.GATHERING_SEEDS)
 			farmer.setState(FarmerState.GATHER_SEEDS);
+		else if (mode == FarmingMode.INSPECTING_CROPS)
+			farmer.setState(FarmerState.INSPECT_CROPS);
 	}
 
 	private boolean hasUsableTargetForMode()
@@ -263,6 +293,8 @@ public class SettlerFarmingGoal extends Goal
 			return hasUsablePlantingTarget();
 		if (mode == FarmingMode.TILLING_LAND)
 			return hasUsableTillingTarget();
+		if (mode == FarmingMode.INSPECTING_CROPS)
+			return hasUsableInspectingTarget();
 
 		return false;
 	}
@@ -350,16 +382,13 @@ public class SettlerFarmingGoal extends Goal
 			return;
 		}
 
-		if (hasInventoryPlantingTarget())
-		{
-			seedStorageTarget = null;
+		if (seedStorageTarget == null && hasInventoryPlantingTarget())
 			return;
-		}
 
 		if (!hasUsableSeedStorageTarget() && !refreshSeedStorageTarget())
 			return;
 
-		FarmerEntity.StorageFetchResult fetchResult = farmer.tickStorageItemFetch(world, seedStorageTarget, speed);
+		FarmerEntity.StorageFetchResult fetchResult = farmer.tickStorageItemsFetch(world, seedStorageTarget, speed);
 		if (fetchResult == FarmerEntity.StorageFetchResult.TRANSFERRED)
 		{
 			seedStorageTarget = null;
@@ -368,6 +397,30 @@ public class SettlerFarmingGoal extends Goal
 
 		if (fetchResult == FarmerEntity.StorageFetchResult.TARGET_MISSING || fetchResult == FarmerEntity.StorageFetchResult.TRANSFER_FAILED)
 			refreshSeedStorageTarget();
+	}
+
+	private void tickInspectingCrops(ServerWorld world)
+	{
+		if (findHarvestingTarget(world) != null)
+		{
+			switchMode(FarmingMode.HARVESTING_CROPS);
+			return;
+		}
+
+		if (!hasUsableInspectingTarget() && !refreshInspectingTarget())
+			return;
+
+		farmer.getLookControl().lookAt(targetCropPos.getX() + 0.5D, targetCropPos.getY() + 0.5D, targetCropPos.getZ() + 0.5D);
+		if (farmer.getPos().squaredDistanceTo(Vec3d.ofCenter(targetCropPos)) > WORK_DISTANCE_SQUARED)
+		{
+			if (isTargetStuck() || !moveCloser(targetCropPos))
+				refreshInspectingTarget();
+			return;
+		}
+
+		farmer.getNavigation().stop();
+		if (farmer.age >= nextCropInspectionAge)
+			refreshInspectingTarget();
 	}
 
 	private boolean refreshHarvestingTarget()
@@ -411,9 +464,21 @@ public class SettlerFarmingGoal extends Goal
 		return targetCropPos != null;
 	}
 
+	private boolean refreshInspectingTarget()
+	{
+		if (!(farmer.getWorld() instanceof ServerWorld world))
+			return false;
+
+		seedSlot = -1;
+		targetCropPos = findInspectingCropTarget(world);
+		nextCropInspectionAge = farmer.age + CROP_INSPECTION_MIN_TICKS + world.getRandom().nextInt(CROP_INSPECTION_RANDOM_TICKS);
+		trackTarget(targetCropPos);
+		return targetCropPos != null;
+	}
+
 	private boolean refreshSeedStorageTarget()
 	{
-		if (!(farmer.getWorld() instanceof ServerWorld world) || hasInventoryPlantingTarget())
+		if (!(farmer.getWorld() instanceof ServerWorld world))
 		{
 			seedStorageTarget = null;
 			return false;
@@ -467,10 +532,28 @@ public class SettlerFarmingGoal extends Goal
 		if (!(farmer.getWorld() instanceof ServerWorld world) || seedStorageTarget == null)
 			return false;
 
-		return !hasInventoryPlantingTarget()
-			&& canAcceptItem(seedStorageTarget.item)
-			&& farmer.containerHasItem(world, seedStorageTarget.containerPos, seedStorageTarget.item)
-			&& isNeededSeedItem(world, seedStorageTarget.item);
+		Item targetItem = getSingleSeedTargetItem(seedStorageTarget);
+		return targetItem != null
+			&& canAcceptItem(targetItem)
+			&& getSeedFetchRequestCount(targetItem) > 0
+			&& farmer.containerHasAnyRequestedItem(world, seedStorageTarget.containerPos, seedStorageTarget.items)
+			&& isNeededSeedItem(world, targetItem);
+	}
+
+	private boolean hasInspectionWork(ServerWorld world)
+	{
+		return findHarvestingTarget(world) == null
+			&& findPlantingTarget(world) == null
+			&& findSeedStorageTarget(world) == null
+			&& findInspectingCropTarget(world) != null;
+	}
+
+	private boolean hasUsableInspectingTarget()
+	{
+		if (!(farmer.getWorld() instanceof ServerWorld world) || targetCropPos == null)
+			return false;
+
+		return isPlantedCrop(world, targetCropPos) && !isHarvestableTarget(world, targetCropPos);
 	}
 
 	private boolean harvestCrop(ServerWorld world)
@@ -799,6 +882,21 @@ public class SettlerFarmingGoal extends Goal
 		return nearestTarget;
 	}
 
+	private BlockPos findInspectingCropTarget(ServerWorld world)
+	{
+		List<BlockPos> cropPositions = new ArrayList<>();
+		for (BlockPos cropPos : findPlantedCropPositions(world))
+			if (!isHarvestableTarget(world, cropPos) && !cropPos.equals(targetCropPos))
+				cropPositions.add(cropPos);
+
+		if (cropPositions.isEmpty() && targetCropPos != null && isPlantedCrop(world, targetCropPos) && !isHarvestableTarget(world, targetCropPos))
+			return targetCropPos;
+		if (cropPositions.isEmpty())
+			return null;
+
+		return cropPositions.get(world.getRandom().nextInt(cropPositions.size()));
+	}
+
 	private Set<BlockPos> getHarvestCandidatePositions(ServerWorld world)
 	{
 		Set<BlockPos> candidates = new HashSet<>();
@@ -842,7 +940,7 @@ public class SettlerFarmingGoal extends Goal
 		return nearestTarget;
 	}
 
-	private FarmerEntity.StorageItemTarget findSeedStorageTarget(ServerWorld world)
+	private FarmerEntity.StorageItemsTarget findSeedStorageTarget(ServerWorld world)
 	{
 		for (Structure storageStructure : getSeedStorageStructures(world))
 		{
@@ -855,12 +953,40 @@ public class SettlerFarmingGoal extends Goal
 				{
 					ItemStack stack = inventory.getStack(slot);
 					if (!stack.isEmpty() && canAcceptItem(stack.getItem()) && isNeededSeedStack(world, stack))
-						return new FarmerEntity.StorageItemTarget(containerPos, stack.getItem());
+					{
+						int requestCount = getSeedFetchRequestCount(stack.getItem());
+						if (requestCount > 0)
+							return new FarmerEntity.StorageItemsTarget(containerPos, Map.of(stack.getItem(), requestCount));
+					}
 				}
 			}
 		}
 
 		return null;
+	}
+
+	private Item getSingleSeedTargetItem(FarmerEntity.StorageItemsTarget storageTarget)
+	{
+		if (storageTarget == null || storageTarget.items == null || storageTarget.items.size() != 1)
+			return null;
+
+		return storageTarget.items.keySet().iterator().next();
+	}
+
+	private int getSeedFetchRequestCount(Item seedItem)
+	{
+		if (seedItem == null)
+			return 0;
+
+		int inventoryCount = 0;
+		for (int slot = 0; slot < farmer.getInventory().size(); slot++)
+		{
+			ItemStack stack = farmer.getInventory().getStack(slot);
+			if (!stack.isEmpty() && stack.getItem() == seedItem)
+				inventoryCount += stack.getCount();
+		}
+
+		return Math.max(0, SEED_FETCH_TARGET_COUNT - inventoryCount);
 	}
 
 	private List<Structure> getSeedStorageStructures(ServerWorld world)
@@ -944,13 +1070,13 @@ public class SettlerFarmingGoal extends Goal
 		return connectedFarmland;
 	}
 
+	@SuppressWarnings("unused")
 	private BlockPos findSampleEmptyFarmlandCropPos(ServerWorld world)
 	{
 		for (FarmPlot plot : farmer.getAssignedFarmPlots())
 			for (BlockPos farmlandPos : plot.getFarmlandBlocks())
 				if (isEmptyFarmlandCropPos(world, farmlandPos))
 					return farmlandPos.up();
-
 		return null;
 	}
 
@@ -1340,7 +1466,8 @@ public class SettlerFarmingGoal extends Goal
 		PLANTING_SEEDS,
 		HARVESTING_CROPS,
 		TILLING_LAND,
-		GATHERING_SEEDS
+		GATHERING_SEEDS,
+		INSPECTING_CROPS
 	}
 
 	private record PlantingTarget(BlockPos cropPos, int seedSlot) {}

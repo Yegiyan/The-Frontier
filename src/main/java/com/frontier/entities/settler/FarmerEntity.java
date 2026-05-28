@@ -487,7 +487,8 @@ public class FarmerEntity extends SettlerEntity
 			|| state == FarmerState.TILL_SOIL
 			|| state == FarmerState.PLANT_CROPS
 			|| state == FarmerState.HARVEST_CROPS
-			|| state == FarmerState.DEPOSIT_CROPS;
+			|| state == FarmerState.DEPOSIT_CROPS
+			|| state == FarmerState.INSPECT_CROPS;
 	}
 
 	private boolean isWithinOneBlockOfFarmland(BlockPos farmlandBlock)

@@ -180,6 +180,7 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     		case PLANT_CROPS -> "Planting Crops";
     		case HARVEST_CROPS -> "Harvesting Crops";
     		case DEPOSIT_CROPS -> "Depositing Crops";
+    		case INSPECT_CROPS -> "Inspecting Crops";
     	};
     }
 

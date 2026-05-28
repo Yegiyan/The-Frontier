@@ -13,5 +13,6 @@ public enum FarmerState
 	TILL_SOIL,          // preparing farmland
 	PLANT_CROPS,        // planting crops
 	HARVEST_CROPS,      // harvesting mature crops
-	DEPOSIT_CROPS       // returning harvested crops to storage
+	DEPOSIT_CROPS,      // returning harvested crops to storage
+	INSPECT_CROPS       // walking the farm and checking growing crops
 }
