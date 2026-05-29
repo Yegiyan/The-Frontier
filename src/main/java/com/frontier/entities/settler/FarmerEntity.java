@@ -236,6 +236,7 @@ public class FarmerEntity extends SettlerEntity
 	    waitingForFarmPlotAssignmentRestore = isPersistableFarmingActivity(this.currentFarmingActivity);
 	    this.dataTracker.set(FARMER_STATE, this.currentState.ordinal());
 	    refreshHoeStatus();
+	    clearLoadedTransientMainHandEquipment();
 	    restoreFarmPlotAssignmentIfNeeded();
 	}
 
@@ -385,6 +386,16 @@ public class FarmerEntity extends SettlerEntity
 		if (isHoe(equippedStack.getItem()))
 			equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
 
+		previousFarmingMainHandStack = ItemStack.EMPTY;
+		displayedFarmingHoeStack = ItemStack.EMPTY;
+		farmingHoeDisplayActive = false;
+		farmingHoeEquippedUntilAge = 0;
+	}
+
+	private void clearLoadedTransientMainHandEquipment()
+	{
+		equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+		setEatingFood(false);
 		previousFarmingMainHandStack = ItemStack.EMPTY;
 		displayedFarmingHoeStack = ItemStack.EMPTY;
 		farmingHoeDisplayActive = false;
