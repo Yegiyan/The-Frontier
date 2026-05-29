@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -799,9 +800,7 @@ public class SettlerFarmingGoal extends Goal
 					continue;
 
 				Block localCropBlock = findMostCommonSurroundingCropBlock(world, candidateCropPos);
-				int slot = localCropBlock == null
-					? findPlantableSeedSlot(world, candidateCropPos)
-					: findPlantableSeedSlotForCropBlock(world, candidateCropPos, localCropBlock);
+				int slot = findPreferredPlantableSeedSlot(world, candidateCropPos, localCropBlock);
 				if (slot >= 0)
 					return new PlantingTarget(candidateCropPos, slot);
 			}
@@ -827,7 +826,8 @@ public class SettlerFarmingGoal extends Goal
 					continue;
 
 				Block localCropBlock = findMostCommonSurroundingCropBlock(world, candidateCropPos);
-				if (localCropBlock != null && getCropBlockFromStack(seedStack) != localCropBlock)
+				if (localCropBlock != null
+					&& !seedStackMatchesCropBlock(seedStack, localCropBlock))
 					continue;
 
 				if (isPlantableSeed(seedStack, world, candidateCropPos))
@@ -870,7 +870,7 @@ public class SettlerFarmingGoal extends Goal
 		if (mostCommonCropBlock == null)
 			return true;
 
-		return getCropBlockFromSeedSlot(slot) == mostCommonCropBlock;
+		return seedSlotMatchesCropBlock(slot, mostCommonCropBlock);
 	}
 
 	private Set<BlockPos> findPlantedCropPositions(ServerWorld world)
@@ -1089,19 +1089,85 @@ public class SettlerFarmingGoal extends Goal
 		for (int slot = 0; slot < farmer.getInventory().size(); slot++)
 		{
 			ItemStack stack = farmer.getInventory().getStack(slot);
-			if (getCropBlockFromStack(stack) == cropBlock && isPlantableSeed(stack, world, cropPos))
+			if (seedStackMatchesCropBlock(stack, cropBlock) && isPlantableSeed(stack, world, cropPos))
 				return slot;
 		}
 
 		return -1;
 	}
 
-	private Block getCropBlockFromSeedSlot(int slot)
+	private int findPreferredPlantableSeedSlot(ServerWorld world, BlockPos cropPos, Block localCropBlock)
+	{
+		if (localCropBlock != null)
+			return findPlantableSeedSlotForCropBlock(world, cropPos, localCropBlock);
+
+		return findPlantableSeedSlot(world, cropPos);
+	}
+
+	private boolean seedSlotMatchesCropBlock(int slot, Block cropBlock)
 	{
 		if (slot < 0 || slot >= farmer.getInventory().size())
-			return null;
+			return false;
 
-		return getCropBlockFromStack(farmer.getInventory().getStack(slot));
+		return seedStackMatchesCropBlock(farmer.getInventory().getStack(slot), cropBlock);
+	}
+
+	private boolean seedStackMatchesCropBlock(ItemStack stack, Block cropBlock)
+	{
+		Block seedCropBlock = getCropBlockFromStack(stack);
+		if (seedCropBlock == null || cropBlock == null)
+			return false;
+
+		if (seedCropBlock == cropBlock)
+			return true;
+
+		return registryNamesMatchCrop(stack, seedCropBlock, cropBlock);
+	}
+
+	private boolean registryNamesMatchCrop(ItemStack stack, Block seedCropBlock, Block cropBlock)
+	{
+		net.minecraft.util.Identifier cropId = Registries.BLOCK.getId(cropBlock);
+		if (cropId == null)
+			return false;
+
+		net.minecraft.util.Identifier seedItemId = Registries.ITEM.getId(stack.getItem());
+		if (seedItemId != null && registryNamesMatchCrop(seedItemId, cropId))
+			return true;
+
+		net.minecraft.util.Identifier seedBlockId = Registries.BLOCK.getId(seedCropBlock);
+		return seedBlockId != null && registryNamesMatchCrop(seedBlockId, cropId);
+	}
+
+	private boolean registryNamesMatchCrop(net.minecraft.util.Identifier seedId, net.minecraft.util.Identifier cropId)
+	{
+		if (!seedId.getNamespace().equals(cropId.getNamespace()))
+			return false;
+
+		String seedName = normalizeCropRegistryPath(seedId.getPath());
+		String cropName = normalizeCropRegistryPath(cropId.getPath());
+		return seedName.equals(cropName)
+			|| seedName.startsWith(cropName + "_")
+			|| cropName.startsWith(seedName + "_");
+	}
+
+	private String normalizeCropRegistryPath(String path)
+	{
+		String normalized = path.toLowerCase(Locale.ROOT);
+		for (String suffix : new String[] { "_seeds", "_seed", "_crops", "_crop", "_plants", "_plant", "_bush", "_stem" })
+			if (normalized.endsWith(suffix))
+			{
+				normalized = normalized.substring(0, normalized.length() - suffix.length());
+				break;
+			}
+
+		if (normalized.endsWith("ies"))
+			return normalized.substring(0, normalized.length() - 3) + "y";
+		if (normalized.endsWith("oes"))
+			return normalized.substring(0, normalized.length() - 2);
+		if (normalized.endsWith("s") && normalized.length() > 1)
+			return normalized.substring(0, normalized.length() - 1);
+
+		return normalized;
 	}
 
 	private Block getCropBlockFromStack(ItemStack stack)
@@ -1259,9 +1325,9 @@ public class SettlerFarmingGoal extends Goal
 	private boolean isPlantedCrop(ServerWorld world, BlockPos cropPos)
 	{
 		BlockState state = world.getBlockState(cropPos);
-		return state.getBlock() instanceof PlantBlock
+		return !state.isAir()
 			&& world.getBlockState(cropPos.down()).isOf(Blocks.FARMLAND)
-			&& state.canPlaceAt(world, cropPos);
+			&& (state.getBlock() instanceof PlantBlock || getAgeProperty(state) != null);
 	}
 
 	private boolean isEmptyFarmlandCropPos(ServerWorld world, BlockPos farmlandPos)

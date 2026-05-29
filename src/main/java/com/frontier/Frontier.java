@@ -31,11 +31,10 @@ public class Frontier implements ModInitializer
     //  - Use farm blueprint to designate a plot
     //  - Farmer can toggle working at only designated plots
 
-    // Fix farmers not persisting their goals
-    // Fix farmers (settlers?) keeping item equipped in hand during world reload
-    // !! Fix architect only grabbing a single material block/item from a container at a time
+    // Fix farmers (settlers?) keeping item equipped in hand during world reloads
+    // Determine how skill affects the efficiency of the farmer and their work ethic
 
-    // Skill can determine what tool they use, how fast they work, and how much they harvest
+    // !! Fix architect only grabbing a single material block/item from a container at a time
 
     @Override
     public void onInitialize()
