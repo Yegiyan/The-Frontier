@@ -44,7 +44,7 @@ public class GoToBuildSiteGoal extends Goal
 
 		if (!architect.hasRequiredMaterials(world, structure))
 		{
-			architect.setState(ArchitectState.GATHER_MATERIALS);
+			architect.updateAssignedWorkStateFromResources(world, structure);
 			return false;
 		}
 
@@ -81,7 +81,7 @@ public class GoToBuildSiteGoal extends Goal
 
 		if (architect.getWorld() instanceof ServerWorld world && !architect.hasRequiredMaterials(world, structure))
 		{
-			architect.setState(ArchitectState.GATHER_MATERIALS);
+			architect.updateAssignedWorkStateFromResources(world, structure);
 			return false;
 		}
 
@@ -110,7 +110,7 @@ public class GoToBuildSiteGoal extends Goal
 		Structure structure = architect.getAssignedStructure();
 		if (structure != null && architect.getWorld() instanceof ServerWorld world && !architect.hasRequiredMaterials(world, structure))
 		{
-			architect.setState(ArchitectState.GATHER_MATERIALS);
+			architect.updateAssignedWorkStateFromResources(world, structure);
 			return;
 		}
 

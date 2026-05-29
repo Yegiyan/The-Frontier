@@ -55,7 +55,7 @@ public class UpgradeStructureGoal extends Goal
 			structure.getUpgradeManager().startArchitectUpgrade(world);
 
 		if (!architect.hasRequiredMaterials(world, structure))
-			architect.setState(ArchitectState.GATHER_MATERIALS);
+			architect.updateAssignedWorkStateFromResources(world, structure);
 	}
 
 	@Override
@@ -90,7 +90,7 @@ public class UpgradeStructureGoal extends Goal
 		if (!architect.hasRequiredMaterials(world, structure))
 		{
 			architect.clearDisplayedWorkBlock();
-			architect.setState(ArchitectState.GATHER_MATERIALS);
+			architect.updateAssignedWorkStateFromResources(world, structure);
 			return;
 		}
 
@@ -129,7 +129,7 @@ public class UpgradeStructureGoal extends Goal
 			if (nextUpgradeState != null && !nextUpgradeState.isAir() && !architect.consumeMaterialForBlock(nextUpgradeState))
 			{
 				architect.clearDisplayedWorkBlock();
-				architect.setState(ArchitectState.GATHER_MATERIALS);
+				architect.updateAssignedWorkStateFromResources(world, structure);
 				return;
 			}
 

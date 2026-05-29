@@ -122,7 +122,7 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     		firstAlert = "Needs Housing";
     	}
 
-    	if (entity instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS)
+    	if (entity instanceof ArchitectEntity architect && architect.needsMaterials())
     	{
     		alertCount++;
     		if (firstAlert == null)

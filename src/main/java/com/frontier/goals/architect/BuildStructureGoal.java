@@ -54,7 +54,7 @@ public class BuildStructureGoal extends Goal
 		if (!architect.hasRequiredMaterials(world, structure))
 		{
 			architect.clearDisplayedWorkBlock();
-			architect.setState(ArchitectState.GATHER_MATERIALS);
+			architect.updateAssignedWorkStateFromResources(world, structure);
 			return;
 		}
 
@@ -148,7 +148,7 @@ public class BuildStructureGoal extends Goal
 			if (nextPlacementPos != null && nextPlacementState != null && structure.getConstructionManager().needsMaterialForPlacement(world, nextPlacementPos, nextPlacementState) && !architect.consumeMaterialForBlock(nextPlacementState))
 			{
 				architect.clearDisplayedWorkBlock();
-				architect.setState(ArchitectState.GATHER_MATERIALS);
+				architect.updateAssignedWorkStateFromResources(world, structure);
 				return;
 			}
 

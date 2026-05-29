@@ -67,7 +67,7 @@ public class GatherMaterialsGoal extends Goal
 
 		if (architect.hasRequiredMaterials(world, buildTarget) && !architect.shouldForceUpgradeMaterialGather())
 		{
-			architect.setState(ArchitectState.GOING_TO_BUILD_SITE);
+			architect.updateAssignedWorkStateFromResources(world, buildTarget);
 			return false;
 		}
 
@@ -86,13 +86,18 @@ public class GatherMaterialsGoal extends Goal
 
 		if (architect.hasRequiredMaterials(world, buildTarget) && !architect.shouldForceUpgradeMaterialGather())
 		{
-			architect.setState(ArchitectState.GOING_TO_BUILD_SITE);
+			architect.updateAssignedWorkStateFromResources(world, buildTarget);
 			return;
 		}
 
 		if (targetStorage == null || targetStorage.isConstructed() == false)
 		{
 			resolveTargetStorage();
+			if (targetStorage == null && !architect.shouldForceUpgradeMaterialGather())
+			{
+				architect.updateAssignedWorkStateFromResources(world, buildTarget);
+				return;
+			}
 			navigateToTarget();
 			return;
 		}
@@ -112,7 +117,10 @@ public class GatherMaterialsGoal extends Goal
 				return;
 
 			if (fetchResult == SettlerEntity.StorageFetchResult.TRANSFERRED)
+			{
 				SettlementManager.saveSettlements(world.getServer());
+				storageTarget = null;
+			}
 
 			if (fetchResult == SettlerEntity.StorageFetchResult.TARGET_MISSING || fetchResult == SettlerEntity.StorageFetchResult.TRANSFER_FAILED)
 				storageTarget = null;
@@ -152,7 +160,7 @@ public class GatherMaterialsGoal extends Goal
 
 		if (architect.hasRequiredMaterials(world, buildTarget))
 		{
-			architect.setState(ArchitectState.GOING_TO_BUILD_SITE);
+			architect.updateAssignedWorkStateFromResources(world, buildTarget);
 			return;
 		}
 
@@ -161,6 +169,17 @@ public class GatherMaterialsGoal extends Goal
 		{
 			targetStorage = nextStorage;
 			navigateToTarget();
+			gatherCooldown = GATHER_COOLDOWN_TICKS;
+			return;
+		}
+
+		if (nextStorage == null && !architect.shouldForceUpgradeMaterialGather())
+		{
+			storageTarget = null;
+			targetStorage = null;
+			targetPos = null;
+			architect.updateAssignedWorkStateFromResources(world, buildTarget);
+			return;
 		}
 
 		gatherCooldown = GATHER_COOLDOWN_TICKS;

@@ -48,6 +48,7 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.LocalDifficulty;
 import net.minecraft.world.ServerWorldAccess;
@@ -57,6 +58,7 @@ public class ArchitectEntity extends SettlerEntity
 {
 	private static final TrackedData<Integer> ARCHITECT_STATE = DataTracker.registerData(ArchitectEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Boolean> AUTO_REPAIR_ENABLED = DataTracker.registerData(ArchitectEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+	private static final TrackedData<Boolean> NEEDS_MATERIALS = DataTracker.registerData(ArchitectEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
 
 	public static final Identifier[] ARCHITECT_TEXTURES_MALE = new Identifier[]
 	{
@@ -81,6 +83,7 @@ public class ArchitectEntity extends SettlerEntity
 	    super(entityType, world);
 	    this.dataTracker.startTracking(ARCHITECT_STATE, currentState.ordinal());
 	    this.dataTracker.startTracking(AUTO_REPAIR_ENABLED, false);
+	    this.dataTracker.startTracking(NEEDS_MATERIALS, false);
 	    if (!world.isClient)
 		{
 	    	getInventory().setStack(0, new ItemStack(Items.WOODEN_SHOVEL, 1));
@@ -244,6 +247,7 @@ public class ArchitectEntity extends SettlerEntity
 
 		this.assignedStructureUuid = null;
 		this.forceUpgradeMaterialGather = false;
+		setNeedsMaterials(false);
 	}
 
 	public boolean hasConstructedTownHall()
@@ -262,6 +266,57 @@ public class ArchitectEntity extends SettlerEntity
 	public boolean hasRequiredMaterials(ServerWorld world, Structure structure)
 	{
 		return getMissingMaterials(world, structure).isEmpty();
+	}
+
+	public ArchitectState getAssignedWorkResourceState(ServerWorld world, Structure structure)
+	{
+		if (world == null || structure == null)
+			return getMaterialWaitState(world);
+
+		Map<Item, Integer> missingMaterials = getMissingMaterials(world, structure);
+		if (missingMaterials.isEmpty())
+			return ArchitectState.GOING_TO_BUILD_SITE;
+
+		if (hasAvailableMissingMaterials(world, missingMaterials))
+			return ArchitectState.GATHER_MATERIALS;
+
+		return getMaterialWaitState(world);
+	}
+
+	public ArchitectState updateAssignedWorkStateFromResources(ServerWorld world, Structure structure)
+	{
+		setNeedsMaterials(world != null && structure != null && !getMissingMaterials(world, structure).isEmpty());
+		ArchitectState nextState = getAssignedWorkResourceState(world, structure);
+		if (getState() != nextState)
+			setState(nextState);
+		return nextState;
+	}
+
+	public boolean hasAvailableMissingMaterials(ServerWorld world, Structure structure)
+	{
+		if (world == null || structure == null)
+			return false;
+
+		return hasAvailableMissingMaterials(world, getMissingMaterials(world, structure));
+	}
+
+	private boolean hasAvailableMissingMaterials(ServerWorld world, Map<Item, Integer> missingMaterials)
+	{
+		if (world == null || missingMaterials == null || missingMaterials.isEmpty())
+			return false;
+
+		Map<Item, Integer> availableMaterials = getAvailableStorageMaterials(world);
+		for (Map.Entry<Item, Integer> entry : missingMaterials.entrySet())
+			if (availableMaterials.getOrDefault(entry.getKey(), 0) > 0)
+				return true;
+
+		return false;
+	}
+
+	public boolean isInsideStructureBounds(Structure structure)
+	{
+		Box bounds = getStrictStructureBounds(structure);
+		return bounds != null && bounds.expand(0.5D).contains(getX(), getY(), getZ());
 	}
 
 	public Map<Item, Integer> getMissingMaterials(ServerWorld world, Structure structure)
@@ -541,11 +596,36 @@ public class ArchitectEntity extends SettlerEntity
 		return 2;
 	}
 
+	private ArchitectState getMaterialWaitState(ServerWorld world)
+	{
+		if (!hasConstructedTownHall())
+			return ArchitectState.IDLE;
+
+		Structure townHall = getConstructedTownHall();
+		if (world != null && townHall != null && (isInsideStructure(world, townHall) || isInsideStructureBounds(townHall)))
+			return ArchitectState.IDLE_IN_TOWNHALL;
+
+		return ArchitectState.GOING_TO_TOWNHALL;
+	}
+
+	private Structure getConstructedTownHall()
+	{
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+			return null;
+
+		for (Structure structure : settlement.getStructures())
+			if (structure.getType() == StructureType.TOWNHALL && structure.isConstructed())
+				return structure;
+
+		return null;
+	}
+
 	private boolean storageHasAnyNeededMaterials(ServerWorld world, Structure storageStructure, Map<Item, Integer> missingMaterials)
 	{
 		Map<Item, Integer> availableMaterials = new HashMap<>();
-		for (ItemStack stack : storageStructure.getInventoryManager().getContainerInventory(world))
-			availableMaterials.merge(stack.getItem(), stack.getCount(), Integer::sum);
+		for (BlockPos containerPos : getStorageContainerPositions(world, storageStructure))
+			addContainerMaterials(world, containerPos, availableMaterials);
 
 		for (Map.Entry<Item, Integer> entry : missingMaterials.entrySet())
 		{
@@ -554,6 +634,29 @@ public class ArchitectEntity extends SettlerEntity
 		}
 
 		return false;
+	}
+
+	private Map<Item, Integer> getAvailableStorageMaterials(ServerWorld world)
+	{
+		Map<Item, Integer> availableMaterials = new HashMap<>();
+		for (Structure storageStructure : getConstructedStorageStructures())
+			for (BlockPos containerPos : getStorageContainerPositions(world, storageStructure))
+				addContainerMaterials(world, containerPos, availableMaterials);
+
+		return availableMaterials;
+	}
+
+	private void addContainerMaterials(ServerWorld world, BlockPos containerPos, Map<Item, Integer> availableMaterials)
+	{
+		if (!(world.getBlockEntity(containerPos) instanceof Inventory inventory))
+			return;
+
+		for (int slot = 0; slot < inventory.size(); slot++)
+		{
+			ItemStack stack = inventory.getStack(slot);
+			if (!stack.isEmpty())
+				availableMaterials.merge(stack.getItem(), stack.getCount(), Integer::sum);
+		}
 	}
 
 	private Map<Item, Integer> getInventoryCounts()
@@ -654,8 +757,7 @@ public class ArchitectEntity extends SettlerEntity
 					return;
 				}
 
-				if (canLeaveTownHallForWork() && getState() != ArchitectState.GATHER_MATERIALS && getState() != ArchitectState.GOING_TO_BUILD_SITE && getState() != ArchitectState.REPAIR_STRUCTURE)
-					setState(ArchitectState.GATHER_MATERIALS);
+				updateAssignedWorkStateUnlessActive(world, assignedStructure, ArchitectState.REPAIR_STRUCTURE);
 				return;
 			}
 			
@@ -679,8 +781,7 @@ public class ArchitectEntity extends SettlerEntity
 				if (assignedStructure.getAssignedArchitectUuid() == null && getUuid() != null)
 					assignedStructure.setAssignedArchitectUuid(getUuid());
 
-				if (canLeaveTownHallForWork() && getState() != ArchitectState.GATHER_MATERIALS && getState() != ArchitectState.GOING_TO_BUILD_SITE && getState() != ArchitectState.UPGRADE_STRUCTURE)
-					setState(ArchitectState.GATHER_MATERIALS);
+				updateAssignedWorkStateUnlessActive(world, assignedStructure, ArchitectState.UPGRADE_STRUCTURE);
 				return;
 			}
 
@@ -703,8 +804,7 @@ public class ArchitectEntity extends SettlerEntity
 			if (assignedStructure.getAssignedArchitectUuid() == null && getUuid() != null)
 				assignedStructure.setAssignedArchitectUuid(getUuid());
 
-			if (canLeaveTownHallForWork() && getState() != ArchitectState.GATHER_MATERIALS && getState() != ArchitectState.GOING_TO_BUILD_SITE && getState() != ArchitectState.BUILD_STRUCTURE)
-				setState(ArchitectState.GATHER_MATERIALS);
+			updateAssignedWorkStateUnlessActive(world, assignedStructure, ArchitectState.BUILD_STRUCTURE);
 			return;
 		}
 
@@ -716,7 +816,7 @@ public class ArchitectEntity extends SettlerEntity
 		{
 			nextUpgradeStructure.setAssignedArchitectUuid(getUuid());
 			setAssignedStructureUuid(nextUpgradeStructure.getUUID());
-			setState(ArchitectState.GATHER_MATERIALS);
+			updateAssignedWorkStateFromResources(world, nextUpgradeStructure);
 			Frontier.LOGGER.info("Architect assigned to continue upgrade: " + nextUpgradeStructure.getUUID() + " tier " + nextUpgradeStructure.getTier());
 			return;
 		}
@@ -726,7 +826,7 @@ public class ArchitectEntity extends SettlerEntity
 		{
 			nextStructure.setAssignedArchitectUuid(getUuid());
 			setAssignedStructureUuid(nextStructure.getUUID());
-			setState(ArchitectState.GATHER_MATERIALS);
+			updateAssignedWorkStateFromResources(world, nextStructure);
 			Frontier.LOGGER.info("Architect assigned to build structure: " + nextStructure.getUUID());
 			return;
 		}
@@ -736,7 +836,7 @@ public class ArchitectEntity extends SettlerEntity
 		{
 			nextRepairStructure.setAssignedArchitectUuid(getUuid());
 			setAssignedStructureUuid(nextRepairStructure.getUUID());
-			setState(ArchitectState.GATHER_MATERIALS);
+			updateAssignedWorkStateFromResources(world, nextRepairStructure);
 			Frontier.LOGGER.info("Architect assigned to repair structure: " + nextRepairStructure.getUUID() + " tier " + nextRepairStructure.getTier());
 		}
 	}
@@ -744,6 +844,14 @@ public class ArchitectEntity extends SettlerEntity
 	private boolean canLeaveTownHallForWork()
 	{
 		return getState() == ArchitectState.IDLE || getState() == ArchitectState.IDLE_IN_TOWNHALL || !hasConstructedTownHall();
+	}
+
+	private void updateAssignedWorkStateUnlessActive(ServerWorld world, Structure assignedStructure, ArchitectState activeWorkState)
+	{
+		if (getState() == ArchitectState.GOING_TO_BUILD_SITE || getState() == activeWorkState)
+			return;
+
+		updateAssignedWorkStateFromResources(world, assignedStructure);
 	}
 
 	private Structure getNextPendingStructure()
@@ -867,7 +975,10 @@ public class ArchitectEntity extends SettlerEntity
 		setAssignedStructureUuid(structure.getUUID());
 		getNavigation().stop();
 		clearDisplayedWorkBlock();
-		setState(ArchitectState.GATHER_MATERIALS);
+		if (getWorld() instanceof ServerWorld world)
+			updateAssignedWorkStateFromResources(world, structure);
+		else
+			setState(ArchitectState.GATHER_MATERIALS);
 		return true;
 	}
 	
@@ -888,7 +999,10 @@ public class ArchitectEntity extends SettlerEntity
 		this.forceUpgradeMaterialGather = structure.isUpgrading();
 		getNavigation().stop();
 		clearDisplayedWorkBlock();
-		setState(ArchitectState.GATHER_MATERIALS);
+		if (getWorld() instanceof ServerWorld world)
+			updateAssignedWorkStateFromResources(world, structure);
+		else
+			setState(ArchitectState.GATHER_MATERIALS);
 		return true;
 	}
 	
@@ -996,5 +1110,15 @@ public class ArchitectEntity extends SettlerEntity
 	public void setAutoRepairEnabled(boolean autoRepairEnabled)
 	{
 		this.dataTracker.set(AUTO_REPAIR_ENABLED, autoRepairEnabled);
+	}
+
+	public boolean needsMaterials()
+	{
+		return this.dataTracker.get(NEEDS_MATERIALS);
+	}
+
+	private void setNeedsMaterials(boolean needsMaterials)
+	{
+		this.dataTracker.set(NEEDS_MATERIALS, needsMaterials);
 	}
 }

@@ -9,7 +9,6 @@ import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.gui.util.CheckboxElement;
 import com.frontier.entities.settler.SettlerEntity;
-import com.frontier.goals.architect.ArchitectState;
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextureElement;
 import com.frontier.gui.util.TextUtil.TextAlign;
@@ -312,7 +311,7 @@ public class SettlerCardScreen extends Screen
 
     private boolean hasMaterialNeed()
     {
-    	return settler instanceof ArchitectEntity architect && architect.getState() == ArchitectState.GATHER_MATERIALS;
+    	return settler instanceof ArchitectEntity architect && architect.needsMaterials();
     }
 
     private boolean hasBedNeed()

@@ -153,7 +153,8 @@ public class IdleInTownHallGoal extends Goal
 	{
 		if (architect.getAssignedStructure() != null)
 		{
-			architect.setState(ArchitectState.GATHER_MATERIALS);
+			if (architect.getWorld() instanceof ServerWorld world)
+				architect.updateAssignedWorkStateFromResources(world, architect.getAssignedStructure());
 			return;
 		}
 

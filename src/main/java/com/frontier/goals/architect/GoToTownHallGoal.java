@@ -20,7 +20,7 @@ public class GoToTownHallGoal extends Goal
 	private Structure townHall;
 	private final SettlerDoorHandler doorHandler;
 
-	private final double DISTANCE = 1D; // how close to consider "arrived"
+	private static final double ARRIVAL_DISTANCE_SQUARED = 4.0D;
 
 	public GoToTownHallGoal(ArchitectEntity architect, double speed)
 	{
@@ -66,6 +66,11 @@ public class GoToTownHallGoal extends Goal
 
 		BlockPos navigationTarget = this.architect.findStructureNavigationTarget(world, this.townHall, Vec3d.ofCenter(centerPos));
 		this.townHallCenter = navigationTarget != null ? navigationTarget : centerPos;
+		if (isAtTownHall())
+		{
+			this.architect.setState(ArchitectState.IDLE_IN_TOWNHALL);
+			return false;
+		}
 		return true;
 	}
 
@@ -80,8 +85,11 @@ public class GoToTownHallGoal extends Goal
 	{
 		if (this.architect.getState() != ArchitectState.GOING_TO_TOWNHALL)
 			return false;
+
+		if (resumeAssignedWorkIfReady())
+			return false;
 		
-		if (isAtTownHallCenter())
+		if (isAtTownHall())
 		{
 			this.architect.setState(ArchitectState.IDLE_IN_TOWNHALL);
 			return false;
@@ -93,8 +101,11 @@ public class GoToTownHallGoal extends Goal
 	@Override
 	public void tick()
 	{
+		if (resumeAssignedWorkIfReady())
+			return;
+
 		doorHandler.tick(townHallCenter, speed);
-		if (this.townHallCenter != null && this.architect.getNavigation().isIdle() && !isAtTownHallCenter())
+		if (this.townHallCenter != null && this.architect.getNavigation().isIdle() && !isAtTownHall())
 			navigateToTownHall();
 	}
 	
@@ -110,13 +121,35 @@ public class GoToTownHallGoal extends Goal
 		this.architect.getNavigation().startMovingTo(this.townHallCenter.getX(), this.townHallCenter.getY(), this.townHallCenter.getZ(), this.speed);
 	}
 
-	private boolean isAtTownHallCenter()
+	private boolean isAtTownHall()
 	{
+		if (this.townHall != null && this.architect.getWorld() instanceof ServerWorld world && (this.architect.isInsideStructure(world, this.townHall) || this.architect.isInsideStructureBounds(this.townHall)))
+			return true;
+
 		if (this.townHallCenter == null)
 			return false;
 		
 		double distanceSquared = this.architect.getPos().squaredDistanceTo(this.townHallCenter.getX(), this.townHallCenter.getY(), this.townHallCenter.getZ());
-		return distanceSquared <= DISTANCE * DISTANCE;
+		return distanceSquared <= ARRIVAL_DISTANCE_SQUARED;
+	}
+
+	private boolean resumeAssignedWorkIfReady()
+	{
+		if (!(this.architect.getWorld() instanceof ServerWorld world))
+			return false;
+
+		Structure assignedStructure = this.architect.getAssignedStructure();
+		if (assignedStructure == null)
+			return false;
+
+		ArchitectState nextState = this.architect.getAssignedWorkResourceState(world, assignedStructure);
+		if (nextState != ArchitectState.GOING_TO_TOWNHALL)
+		{
+			this.architect.setState(nextState);
+			return true;
+		}
+
+		return false;
 	}
 
 }

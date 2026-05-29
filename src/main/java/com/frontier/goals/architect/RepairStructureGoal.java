@@ -53,7 +53,7 @@ public class RepairStructureGoal extends Goal
 
 		structure.getRepairManager().startArchitectRepair(world);
 		if (!architect.hasRequiredMaterials(world, structure))
-			architect.setState(ArchitectState.GATHER_MATERIALS);
+			architect.updateAssignedWorkStateFromResources(world, structure);
 	}
 
 	@Override
@@ -88,7 +88,7 @@ public class RepairStructureGoal extends Goal
 		if (!architect.hasRequiredMaterials(world, structure))
 		{
 			architect.clearDisplayedWorkBlock();
-			architect.setState(ArchitectState.GATHER_MATERIALS);
+			architect.updateAssignedWorkStateFromResources(world, structure);
 			return;
 		}
 
@@ -124,7 +124,7 @@ public class RepairStructureGoal extends Goal
 			if (nextRepairState != null && !architect.consumeMaterialForBlock(nextRepairState))
 			{
 				architect.clearDisplayedWorkBlock();
-				architect.setState(ArchitectState.GATHER_MATERIALS);
+				architect.updateAssignedWorkStateFromResources(world, structure);
 				return;
 			}
 
