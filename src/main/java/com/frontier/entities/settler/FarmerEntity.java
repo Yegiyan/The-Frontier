@@ -266,7 +266,7 @@ public class FarmerEntity extends SettlerEntity
 	    if (isPersistableFarmingActivity(state))
 	    	this.currentFarmingActivity = state;
 	    this.dataTracker.set(FARMER_STATE, state.ordinal());
-	    Frontier.LOGGER.info("Farmer state changed to: " + state);
+	    //Frontier.LOGGER.info("Farmer state changed to: " + state);
 	}
 
 	public FarmerState getFarmingActivityState()

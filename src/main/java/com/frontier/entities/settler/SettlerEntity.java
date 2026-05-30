@@ -53,6 +53,7 @@ import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.SpawnReason;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.ai.pathing.EntityNavigation;
 import net.minecraft.entity.ai.pathing.Path;
 import net.minecraft.entity.ai.pathing.PathNodeType;
@@ -120,6 +121,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private int openedContainerChestCloseAge;
 	private int openedContainerBarrelCloseAge;
 	private final SettlerDoorHandler storageInteractionDoorHandler;
+	private ItemStack previousEatingMainHandStack = ItemStack.EMPTY;
+	private boolean continueEatingMeal;
 	private int storageInteractionLingerUntilAge;
 	private int storageInteractionRepathCooldown;
 
@@ -1447,6 +1450,14 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    nbt.putString("Gender", getSettlerGender());
 	    nbt.putInt("Texture", this.getDataTracker().get(SETTLER_TEXTURE));
 	    nbt.putBoolean("HasClaimedBed", hasClaimedBed());
+	    nbt.putBoolean("ContinueEatingMeal", continueEatingMeal);
+	    nbt.putBoolean("EatingFood", isEatingFood());
+	    if (!previousEatingMainHandStack.isEmpty())
+	    {
+	        NbtCompound previousEatingMainHandNbt = new NbtCompound();
+	        previousEatingMainHandStack.writeNbt(previousEatingMainHandNbt);
+	        nbt.put("PreviousEatingMainHand", previousEatingMainHandNbt);
+	    }
 	    
 	    nbt.putString("EntityType", this.getType().toString());
 	    
@@ -1495,6 +1506,9 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	        this.getDataTracker().set(SETTLER_TEXTURE, nbt.getInt("Texture"));
 	    if (nbt.contains("HasClaimedBed"))
 	    	this.getDataTracker().set(SETTLER_HAS_CLAIMED_BED, nbt.getBoolean("HasClaimedBed"));
+	    continueEatingMeal = nbt.getBoolean("ContinueEatingMeal");
+	    if (nbt.contains("PreviousEatingMainHand"))
+	        previousEatingMainHandStack = ItemStack.fromNbt(nbt.getCompound("PreviousEatingMainHand"));
 	    
 	    NbtList inventoryList = nbt.getList("Inventory", NbtElement.COMPOUND_TYPE);
 	    for (int i = 0; i < inventoryList.size(); i++)
@@ -1504,6 +1518,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	        if (slot >= 0 && slot < inventory.size())
 	            inventory.setStack(slot, ItemStack.fromNbt(itemTag));
 	    }
+
+	    restoreReloadedEatingState(nbt);
 	}
 
 	public static void saveEntityData(SettlerEntity settler, World world)
@@ -2240,6 +2256,38 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	public void setEatingFood(boolean isEatingFood) {
 	    this.dataTracker.set(SETTLER_IS_EATING, isEatingFood);
 	}
+
+	public boolean shouldContinueEatingMeal()
+	{
+		return continueEatingMeal;
+	}
+
+	public void setContinueEatingMeal(boolean continueEatingMeal)
+	{
+		this.continueEatingMeal = continueEatingMeal;
+	}
+
+	public void beginEatingFoodDisplay(ItemStack displayStack)
+	{
+		if (displayStack == null || displayStack.isEmpty())
+			return;
+
+		if (!isEatingFood())
+			previousEatingMainHandStack = getEquippedStack(EquipmentSlot.MAINHAND).copy();
+
+		setEatingFood(true);
+		continueEatingMeal = true;
+		equipStack(EquipmentSlot.MAINHAND, displayStack.copy());
+	}
+
+	public void clearEatingFoodDisplay()
+	{
+		if (isEatingFood())
+			equipStack(EquipmentSlot.MAINHAND, previousEatingMainHandStack.copy());
+
+		setEatingFood(false);
+		previousEatingMainHandStack = ItemStack.EMPTY;
+	}
 	
 	public String getSettlerGender() {
 	    return this.dataTracker.get(SETTLER_GENDER);
@@ -2298,6 +2346,41 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private boolean shouldContinueEatingThroughInteraction()
 	{
 		return getSettlerHunger() < SettlerEatFoodGoal.HUNGER_EAT_TARGET;
+	}
+
+	private void restoreReloadedEatingState(NbtCompound nbt)
+	{
+		boolean wasEatingFood = nbt.getBoolean("EatingFood");
+		ItemStack mainHandStack = getEquippedStack(EquipmentSlot.MAINHAND);
+
+		if (!wasEatingFood && !continueEatingMeal && isInventoryFood(mainHandStack) && getSettlerHunger() < SettlerEatFoodGoal.HUNGER_EAT_TARGET)
+		{
+			wasEatingFood = true;
+			continueEatingMeal = true;
+			previousEatingMainHandStack = ItemStack.EMPTY;
+		}
+
+		setEatingFood(wasEatingFood);
+		if (!continueEatingMeal && wasEatingFood)
+			continueEatingMeal = getSettlerHunger() < SettlerEatFoodGoal.HUNGER_EAT_TARGET;
+
+		if (!isEatingFood() && isInventoryFood(mainHandStack))
+			equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+	}
+
+	private boolean isInventoryFood(ItemStack stack)
+	{
+		if (stack == null || stack.isEmpty() || !stack.isFood())
+			return false;
+
+		for (int slot = 0; slot < inventory.size(); slot++)
+		{
+			ItemStack inventoryStack = inventory.getStack(slot);
+			if (!inventoryStack.isEmpty() && inventoryStack.getItem() == stack.getItem())
+				return true;
+		}
+
+		return false;
 	}
 
 	public static class StorageItemTarget

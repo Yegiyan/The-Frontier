@@ -36,7 +36,6 @@ public class SettlerEatFoodGoal extends Goal
 	private final SettlerEntity settler;
 	private final double speed;
 	private SettlerEntity.StorageItemsTarget storageTarget;
-	private ItemStack previousMainHandStack = ItemStack.EMPTY;
 	private int eatingSlot = -1;
 	private int eatingTicksRemaining;
 
@@ -50,7 +49,10 @@ public class SettlerEatFoodGoal extends Goal
 	@Override
 	public boolean canStart()
 	{
-		if (!(settler.getWorld() instanceof ServerWorld world) || !settler.isHungry())
+		if (!(settler.getWorld() instanceof ServerWorld world))
+			return false;
+
+		if (!settler.isHungry() && !settler.shouldContinueEatingMeal() && !settler.isEatingFood())
 			return false;
 
 		if (hasInventoryFood())
@@ -85,6 +87,8 @@ public class SettlerEatFoodGoal extends Goal
 	public void start()
 	{
 		settler.resetStorageInteractionPathing();
+		if (settler.isEatingFood())
+			resumeEatingDisplayedFood();
 	}
 
 	@Override
@@ -100,7 +104,10 @@ public class SettlerEatFoodGoal extends Goal
 		}
 
 		if (!shouldKeepEating())
+		{
+			settler.setContinueEatingMeal(false);
 			return;
+		}
 
 		if (hasEnoughInventoryFoodForMeal() && startEatingBestInventoryFood())
 		{
@@ -142,7 +149,7 @@ public class SettlerEatFoodGoal extends Goal
 	@Override
 	public void stop()
 	{
-		clearEatingState();
+		clearEatingState(shouldKeepEating());
 		storageTarget = null;
 		if (!settler.isLingeringAfterStorageInteraction())
 			settler.clearStorageInteractionState();
@@ -167,11 +174,26 @@ public class SettlerEatFoodGoal extends Goal
 		ItemStack stack = settler.getInventory().getStack(slot);
 		ItemStack displayStack = stack.copy();
 		displayStack.setCount(1);
-		previousMainHandStack = settler.getEquippedStack(EquipmentSlot.MAINHAND).copy();
 		eatingSlot = slot;
 		eatingTicksRemaining = Math.max(1, stack.getMaxUseTime());
-		settler.setEatingFood(true);
-		settler.equipStack(EquipmentSlot.MAINHAND, displayStack);
+		settler.beginEatingFoodDisplay(displayStack);
+		settler.getNavigation().stop();
+		playEatingEffects((ServerWorld) settler.getWorld());
+		return true;
+	}
+
+	private boolean resumeEatingDisplayedFood()
+	{
+		int slot = findBestFoodSlot(settler.getInventory());
+		if (slot < 0)
+		{
+			clearEatingState(false);
+			return false;
+		}
+
+		ItemStack stack = settler.getInventory().getStack(slot);
+		eatingSlot = slot;
+		eatingTicksRemaining = Math.max(1, stack.getMaxUseTime());
 		settler.getNavigation().stop();
 		playEatingEffects((ServerWorld) settler.getWorld());
 		return true;
@@ -208,16 +230,13 @@ public class SettlerEatFoodGoal extends Goal
 			}
 		}
 
-		clearEatingState();
+		clearEatingState(shouldKeepEating());
 	}
 
-	private void clearEatingState()
+	private void clearEatingState(boolean continueMeal)
 	{
-		if (settler.isEatingFood())
-			settler.equipStack(EquipmentSlot.MAINHAND, previousMainHandStack.copy());
-
-		settler.setEatingFood(false);
-		previousMainHandStack = ItemStack.EMPTY;
+		settler.clearEatingFoodDisplay();
+		settler.setContinueEatingMeal(continueMeal);
 		eatingSlot = -1;
 		eatingTicksRemaining = 0;
 	}
