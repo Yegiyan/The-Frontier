@@ -19,7 +19,7 @@
 			"com.frontier.Frontier"
 		],
 		"client": [
-		      "com.frontier.network.FrontierClient"
+		      "com.frontier.client.FrontierClient"
 		    ]
 	},
 	"mixins": [

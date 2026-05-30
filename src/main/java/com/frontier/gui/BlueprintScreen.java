@@ -4,7 +4,7 @@ import java.awt.Color;
 
 import com.frontier.PlayerData;
 import com.frontier.blueprint.BlueprintState;
-import com.frontier.network.FrontierPacketsServer;
+import com.frontier.network.FrontierPacketIds;
 
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -83,7 +83,7 @@ public class BlueprintScreen extends Screen
             passedData.writeString(nameField.getText());
             passedData.writeBlockPos(blueprintState.getPlacementPos());
             passedData.writeEnumConstant(blueprintState.getFacing());
-            ClientPlayNetworking.send(FrontierPacketsServer.BLUEPRINT_PLACEMENT_ID, passedData);
+            ClientPlayNetworking.send(FrontierPacketIds.BLUEPRINT_PLACEMENT_ID, passedData);
             
             blueprintState.reset();
             MinecraftClient.getInstance().setScreen(null);

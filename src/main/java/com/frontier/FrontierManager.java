@@ -4,7 +4,7 @@ import java.util.UUID;
 
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.PlayerCardScreen;
-import com.frontier.network.FrontierPacketsServer;
+import com.frontier.network.FrontierPacketIds;
 import com.frontier.regions.RegionManager;
 import com.frontier.register.FrontierKeyBindings;
 import com.frontier.renderers.RegionMapRenderer;
@@ -143,7 +143,7 @@ public class FrontierManager
 				if (client.currentScreen instanceof PlayerCardScreen)
 					client.setScreen(null);
 				else
-					ClientPlayNetworking.send(FrontierPacketsServer.SETTLEMENT_RESOURCES_REQUEST_PLAYER_ID, new PacketByteBuf(Unpooled.buffer()));
+					ClientPlayNetworking.send(FrontierPacketIds.SETTLEMENT_RESOURCES_REQUEST_PLAYER_ID, new PacketByteBuf(Unpooled.buffer()));
 			}
 
 			if (FrontierKeyBindings.keyToggleRegions.wasPressed())

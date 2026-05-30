@@ -12,7 +12,7 @@ import com.frontier.gui.util.CheckboxElement;
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextUtil.TextAlign;
 import com.frontier.gui.util.TextureElement;
-import com.frontier.network.FrontierPacketsServer;
+import com.frontier.network.FrontierPacketIds;
 import com.frontier.settlements.Blueprint;
 import com.frontier.settlements.Settlement;
 import com.frontier.structures.Structure;
@@ -403,7 +403,7 @@ public class ArchitectScreen extends Screen
 				PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
 				passedData.writeUuid(structure.getUUID());
 				passedData.writeUuid(architect.getUuid());
-				ClientPlayNetworking.send(FrontierPacketsServer.UPGRADE_STRUCTURE_ID, passedData);
+				ClientPlayNetworking.send(FrontierPacketIds.UPGRADE_STRUCTURE_ID, passedData);
 				MinecraftClient.getInstance().setScreen(null);
 			}).dimensions(startX, startY + (i * UPGRADE_ROW_SPACING), UPGRADE_BUTTON_WIDTH, UPGRADE_BUTTON_HEIGHT).build();
 			upgradeButton.active = canUpgradeStructure(structure);
@@ -424,7 +424,7 @@ public class ArchitectScreen extends Screen
                 PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
                 passedData.writeInt(getEffectiveBlueprintCost(blueprint));
                 passedData.writeEnumConstant(blueprint);
-                ClientPlayNetworking.send(FrontierPacketsServer.BUY_BLUEPRINT_ID, passedData);
+                ClientPlayNetworking.send(FrontierPacketIds.BUY_BLUEPRINT_ID, passedData);
                 MinecraftClient.getInstance().setScreen(null);
             }
         }).dimensions(backgroundPosX + 192, backgroundPosY + 63, 45, 20).build();
@@ -1906,7 +1906,7 @@ public class ArchitectScreen extends Screen
 					PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
 					passedData.writeUuid(structure.getUUID());
 					passedData.writeUuid(architect.getUuid());
-					ClientPlayNetworking.send(FrontierPacketsServer.REPAIR_STRUCTURE_ID, passedData);
+					ClientPlayNetworking.send(FrontierPacketIds.REPAIR_STRUCTURE_ID, passedData);
 					MinecraftClient.getInstance().setScreen(null);
 					return true;
 				}
@@ -1964,6 +1964,6 @@ public class ArchitectScreen extends Screen
     	PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
     	passedData.writeUuid(this.architect.getUuid());
     	passedData.writeBoolean(isOpen);
-    	ClientPlayNetworking.send(FrontierPacketsServer.SETTLER_GUI_FOCUS_ID, passedData);
+		ClientPlayNetworking.send(FrontierPacketIds.SETTLER_GUI_FOCUS_ID, passedData);
     }
 }

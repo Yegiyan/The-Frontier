@@ -12,7 +12,7 @@ import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextureElement;
 import com.frontier.gui.util.TextUtil.TextAlign;
-import com.frontier.network.FrontierPacketsServer;
+import com.frontier.network.FrontierPacketIds;
 import com.mojang.authlib.minecraft.MinecraftProfileTexture;
 
 import io.netty.buffer.Unpooled;
@@ -148,7 +148,7 @@ public class SettlerCardScreen extends Screen
         		PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
         		passedData.writeUuid(settler.getUuid());
                 passedData.writeString(settler.getSettlerFaction());
-        		ClientPlayNetworking.send(FrontierPacketsServer.SETTLEMENT_RESOURCES_REQUEST_ARCHITECT_ID, passedData);
+				ClientPlayNetworking.send(FrontierPacketIds.SETTLEMENT_RESOURCES_REQUEST_ARCHITECT_ID, passedData);
         	}).dimensions(backgroundPosX + 84, backgroundPosY - 25, 80, 20).build();
         	addDrawableChild(architectButton);
         	this.autoRepairCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 38, "Auto Repair", 0.50f);
@@ -302,7 +302,7 @@ public class SettlerCardScreen extends Screen
     		passedData.writeUuid(architect.getUuid());
     		passedData.writeString(architect.getSettlerFaction());
     		passedData.writeBoolean(autoRepairEnabled);
-    		ClientPlayNetworking.send(FrontierPacketsServer.TOGGLE_ARCHITECT_AUTO_REPAIR_ID, passedData);
+			ClientPlayNetworking.send(FrontierPacketIds.TOGGLE_ARCHITECT_AUTO_REPAIR_ID, passedData);
     		return true;
     	}
 
@@ -542,7 +542,7 @@ public class SettlerCardScreen extends Screen
     	PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
     	passedData.writeUuid(settler.getUuid());
     	passedData.writeString(settler.getSettlerFaction());
-    	ClientPlayNetworking.send(FrontierPacketsServer.SETTLER_NEEDS_REQUEST_ID, passedData);
+		ClientPlayNetworking.send(FrontierPacketIds.SETTLER_NEEDS_REQUEST_ID, passedData);
     }
     
     private void sendGuiFocusState(boolean isOpen)
@@ -553,7 +553,7 @@ public class SettlerCardScreen extends Screen
     	PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
     	passedData.writeUuid(this.settler.getUuid());
     	passedData.writeBoolean(isOpen);
-    	ClientPlayNetworking.send(FrontierPacketsServer.SETTLER_GUI_FOCUS_ID, passedData);
+		ClientPlayNetworking.send(FrontierPacketIds.SETTLER_GUI_FOCUS_ID, passedData);
     }
 
     private enum NotificationAction

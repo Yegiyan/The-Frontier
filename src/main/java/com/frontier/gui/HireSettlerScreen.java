@@ -10,7 +10,7 @@ import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextUtil.TextAlign;
 import com.frontier.gui.util.TextureElement;
-import com.frontier.network.FrontierPacketsServer;
+import com.frontier.network.FrontierPacketIds;
 import com.frontier.util.FrontierUtil;
 
 import io.netty.buffer.Unpooled;
@@ -413,7 +413,7 @@ public class HireSettlerScreen extends Screen
                 passedData.writeUuid(settler.getUuid());
                 passedData.writeBlockPos(settler.getBlockPos());
                 passedData.writeInt(getEffectiveHireCost(hire));
-                ClientPlayNetworking.send(FrontierPacketsServer.HIRE_SETTLER_ID, passedData);
+                ClientPlayNetworking.send(FrontierPacketIds.HIRE_SETTLER_ID, passedData);
                 MinecraftClient.getInstance().setScreen(null);
             }
         }).dimensions(backgroundPosX + 180, backgroundPosY + 55, 45, 20).build();

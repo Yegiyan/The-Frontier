@@ -6,7 +6,6 @@ import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
-import com.frontier.goals.architect.ArchitectState;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;

@@ -8,7 +8,7 @@ import java.util.UUID;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextUtil.TextAlign;
-import com.frontier.network.FrontierPacketsServer;
+import com.frontier.network.FrontierPacketIds;
 
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -112,7 +112,7 @@ public class SettlerNeedsScreen extends Screen
 		PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
 		passedData.writeUuid(settler.getUuid());
 		passedData.writeString(settler.getSettlerFaction());
-		ClientPlayNetworking.send(FrontierPacketsServer.SETTLER_NEEDS_REQUEST_ID, passedData);
+		ClientPlayNetworking.send(FrontierPacketIds.SETTLER_NEEDS_REQUEST_ID, passedData);
 	}
 
 	private void renderNameplateText(DrawContext context)

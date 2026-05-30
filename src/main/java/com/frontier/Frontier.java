@@ -7,7 +7,7 @@ import com.frontier.calendar.FrontierCalendarManager;
 import com.frontier.events.RequestNomads;
 import com.frontier.items.FrontierItemGroup;
 import com.frontier.items.FrontierItems;
-import com.frontier.network.FrontierPacketsServer;
+import com.frontier.network.server.FrontierPacketsServer;
 import com.frontier.regions.RegionManager;
 import com.frontier.register.FrontierCommands;
 import com.frontier.register.FrontierEntities;
@@ -32,8 +32,6 @@ public class Frontier implements ModInitializer
     //  - Farmer can toggle working at only designated plots
 
     // Determine how skill affects the efficiency of the farmer and their work ethic
-
-    // !! is FrontierPacketsServer becoming too big?
 
     @Override
     public void onInitialize()

@@ -27,7 +27,7 @@ import com.frontier.goals.SettlerGoToHomeGoal;
 import com.frontier.goals.SettlerGoToTownHallGoal;
 import com.frontier.goals.SettlerIdleInHomeGoal;
 import com.frontier.goals.SettlerIdleInTownHallGoal;
-import com.frontier.network.FrontierPacketsServer;
+import com.frontier.network.FrontierPacketIds;
 import com.frontier.pathing.SettlerNavigation;
 import com.frontier.settlements.Grave;
 import com.frontier.settlements.Settlement;
@@ -2068,7 +2068,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    for (int i = 0; i < inventory.size(); i++)
 	        buf.writeItemStack(inventory.getStack(i));
 	    for (ServerPlayerEntity player : PlayerLookup.tracking(this))
-	        ServerPlayNetworking.send(player, FrontierPacketsServer.SYNC_SETTLER_INVENTORY_ID, buf);
+	        ServerPlayNetworking.send(player, FrontierPacketIds.SYNC_SETTLER_INVENTORY_ID, buf);
 	}
 
 	public void setClientInventory(DefaultedList<ItemStack> inventory)

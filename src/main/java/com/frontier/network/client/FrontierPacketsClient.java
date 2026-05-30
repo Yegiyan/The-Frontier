@@ -1,10 +1,9 @@
-package com.frontier.network;
+package com.frontier.network.client;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import com.frontier.Frontier;
 import com.frontier.PlayerData;
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.SettlerEntity;
@@ -12,24 +11,20 @@ import com.frontier.gui.ArchitectScreen;
 import com.frontier.gui.PlayerCardScreen;
 import com.frontier.gui.SettlerCardScreen;
 import com.frontier.gui.SettlerNeedsScreen;
+import com.frontier.network.FrontierPacketIds;
 import com.frontier.settlements.SettlementManager;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.collection.DefaultedList;
 
 public class FrontierPacketsClient
 {
-	public static final Identifier SETTLEMENT_RESOURCES_RESPONSE_ARCHITECT_ID = new Identifier(Frontier.MOD_ID, "settlement_resources_response_architect");
-	public static final Identifier SETTLEMENT_RESOURCES_RESPONSE_PLAYER_ID = new Identifier(Frontier.MOD_ID, "settlement_resources_response_player");
-	public static final Identifier SETTLER_NEEDS_RESPONSE_ID = new Identifier(Frontier.MOD_ID, "settler_needs_response");
-	
 	public static void registerClientPacketHandlers()
 	{
-		ClientPlayNetworking.registerGlobalReceiver(FrontierPacketsServer.SYNC_SETTLER_INVENTORY_ID, (client, handler, buf, responseSender) ->
+		ClientPlayNetworking.registerGlobalReceiver(FrontierPacketIds.SYNC_SETTLER_INVENTORY_ID, (client, handler, buf, responseSender) ->
 		{
 			int entityId = buf.readInt();
 			DefaultedList<ItemStack> inventory = DefaultedList.ofSize(buf.readInt(), ItemStack.EMPTY);
@@ -43,7 +38,7 @@ public class FrontierPacketsClient
 			});
 		});
 		
-		ClientPlayNetworking.registerGlobalReceiver(SETTLEMENT_RESOURCES_RESPONSE_ARCHITECT_ID, (client, handler, buf, responseSender) ->
+		ClientPlayNetworking.registerGlobalReceiver(FrontierPacketIds.SETTLEMENT_RESOURCES_RESPONSE_ARCHITECT_ID, (client, handler, buf, responseSender) ->
 		{
 			int size = buf.readInt();
 			UUID settlerUUID = buf.readUuid();
@@ -66,7 +61,7 @@ public class FrontierPacketsClient
 		    });
 		});
 		
-		ClientPlayNetworking.registerGlobalReceiver(SETTLEMENT_RESOURCES_RESPONSE_PLAYER_ID, (client, handler, buf, responseSender) ->
+		ClientPlayNetworking.registerGlobalReceiver(FrontierPacketIds.SETTLEMENT_RESOURCES_RESPONSE_PLAYER_ID, (client, handler, buf, responseSender) ->
 		{
 			PlayerData playerData = PlayerData.players.get(client.player.getUuid());
 			List<ItemStack> structureInventory = new ArrayList<>();
@@ -89,7 +84,7 @@ public class FrontierPacketsClient
 		    });
 		});
 
-		ClientPlayNetworking.registerGlobalReceiver(SETTLER_NEEDS_RESPONSE_ID, (client, handler, buf, responseSender) ->
+		ClientPlayNetworking.registerGlobalReceiver(FrontierPacketIds.SETTLER_NEEDS_RESPONSE_ID, (client, handler, buf, responseSender) ->
 		{
 			UUID settlerUUID = buf.readUuid();
 			String structureName = buf.readString(32767);

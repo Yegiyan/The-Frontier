@@ -4,7 +4,7 @@ import java.awt.Color;
 
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextUtil.TextAlign;
-import com.frontier.network.FrontierPacketsServer;
+import com.frontier.network.FrontierPacketIds;
 
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -67,7 +67,7 @@ public class CreateSettlementScreen extends Screen
         	
         	PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
     	    passedData.writeString(factionName);
-    	    ClientPlayNetworking.send(FrontierPacketsServer.CREATE_SETTLEMENT_ID, passedData);
+			ClientPlayNetworking.send(FrontierPacketIds.CREATE_SETTLEMENT_ID, passedData);
         	
             MinecraftClient.getInstance().setScreen(null);
         }).dimensions(backgroundPosX + 105, backgroundPosY + 193, 60, 20).build();

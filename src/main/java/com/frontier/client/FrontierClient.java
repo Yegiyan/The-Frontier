@@ -1,6 +1,7 @@
-package com.frontier.network;
+package com.frontier.client;
 
 import com.frontier.items.BlueprintItem;
+import com.frontier.network.client.FrontierPacketsClient;
 import com.frontier.renderers.BlueprintItemFrameLabelRenderer;
 import com.frontier.renderers.TerritoryRenderer;
 
