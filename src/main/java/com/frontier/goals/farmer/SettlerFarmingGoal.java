@@ -133,14 +133,14 @@ public class SettlerFarmingGoal extends Goal
 				|| hasUsableSeedStorageTarget()
 				|| (seedStorageTarget == null && !hasInventoryPlantingTarget() && refreshSeedStorageTarget());
 
-		if (!farmer.isWithinAssignedFarmPlotRange())
-			return false;
-
 		if (mode == FarmingMode.TILLING_LAND)
 			return hasUsableTillingTarget();
 		if (mode == FarmingMode.INSPECTING_CROPS)
 			return hasUsableInspectingTarget()
 				|| farmer.getWorld() instanceof ServerWorld world && hasInspectionWork(world);
+
+		if (!farmer.isWithinAssignedFarmPlotRange() && !hasUsableTargetForMode())
+			return false;
 
 		return hasUsableTargetForMode() || refreshTargetForMode();
 	}

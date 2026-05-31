@@ -70,6 +70,8 @@ public class LumberjackEntity extends SettlerEntity
 	private static final int NETHERITE_AXE_SKILL = 80;
 	private static final int MAX_AXE_SKILL = 100;
 	private static final int SHEARS_LEAF_COLLECT_SKILL = 30;
+	private static final int BONE_MEAL_SKILL = 50;
+	private static final int BONE_MEAL_TARGET_COUNT = 16;
 
 	private static final Item[] AXES_BEST_TO_WORST = new Item[]
 	{
@@ -178,8 +180,57 @@ public class LumberjackEntity extends SettlerEntity
 		}
 	};
 
+	private static final SettlerCraftingRequest BONE_MEAL_CRAFTING_REQUEST = new SettlerCraftingRequest()
+	{
+		@Override
+		public Item[] getOutputCandidatesBestToWorst()
+		{
+			return new Item[] { Items.BONE_MEAL };
+		}
+
+		@Override
+		public boolean canUseOutput(SettlerEntity settler, Item item)
+		{
+			return item == Items.BONE_MEAL
+				&& settler instanceof LumberjackEntity lumberjack
+				&& lumberjack.canUseBoneMeal();
+		}
+
+		@Override
+		public net.minecraft.block.Block getWorkstationBlock()
+		{
+			return Blocks.CRAFTING_TABLE;
+		}
+
+		@Override
+		public List<Structure> getStorageStructures(SettlerEntity settler)
+		{
+			return settler.getConstructedOwnedWarehouseTownHallStorageStructures();
+		}
+
+		@Override
+		public boolean isSatisfied(SettlerEntity settler)
+		{
+			if (settler.shouldRestInHome())
+				return true;
+
+			if (!(settler instanceof LumberjackEntity lumberjack))
+				return true;
+
+			return !lumberjack.shouldTryAcquireBoneMeal();
+		}
+
+		@Override
+		public void afterInventoryChanged(SettlerEntity settler)
+		{
+			if (settler instanceof LumberjackEntity lumberjack && lumberjack.getBoneMealCount() >= BONE_MEAL_TARGET_COUNT)
+				lumberjack.setSearchingForBoneMeal(false);
+		}
+	};
+
 	private LumberjackState currentState = LumberjackState.IDLE;
 	private boolean searchingForBetterAxe;
+	private boolean searchingForBoneMeal;
 	private boolean readingCustomData;
 	private ItemStack previousLumberjackMainHandStack = ItemStack.EMPTY;
 	private ItemStack displayedLumberjackAxeStack = ItemStack.EMPTY;
@@ -205,7 +256,8 @@ public class LumberjackEntity extends SettlerEntity
 				lumberjack.refreshAxeStatus();
 		}));
 		this.goalSelector.add(4, new SettlerCraftingGoal(this, SHEARS_CRAFTING_REQUEST, AXE_FETCH_SPEED));
-		this.goalSelector.add(5, new SettlerLumberjackGoal(this, LUMBERJACK_WORK_SPEED));
+		this.goalSelector.add(5, new SettlerCraftingGoal(this, BONE_MEAL_CRAFTING_REQUEST, AXE_FETCH_SPEED));
+		this.goalSelector.add(6, new SettlerLumberjackGoal(this, LUMBERJACK_WORK_SPEED));
 	}
 
 	@Override
@@ -340,6 +392,11 @@ public class LumberjackEntity extends SettlerEntity
 	public void setSearchingTreesState()
 	{
 		setState(LumberjackState.SEARCHING_TREES);
+	}
+
+	public void setTendingSaplingsState()
+	{
+		setState(LumberjackState.TENDING_SAPLINGS);
 	}
 
 	public void setDepositingLogsState()
@@ -591,13 +648,19 @@ public class LumberjackEntity extends SettlerEntity
 			return;
 		}
 
-		if (getState() == LumberjackState.CUTTING_TREE && shouldWorkAsLumberjack())
+		if ((getState() == LumberjackState.CUTTING_TREE || getState() == LumberjackState.TENDING_SAPLINGS) && shouldWorkAsLumberjack())
 			return;
 
 		if (getState() == LumberjackState.DEPOSIT_LOGS && hasInventoryLogs())
 			return;
 
 		if ((needsUsableAxe() || isSearchingForBetterAxe()) && getWorld() instanceof ServerWorld world && SettlerCraftingGoal.hasAvailableWork(this, AXE_CRAFTING_REQUEST, world))
+		{
+			setState(LumberjackState.GATHER_TOOLS);
+			return;
+		}
+
+		if (shouldTryAcquireBoneMeal() && getWorld() instanceof ServerWorld world && SettlerCraftingGoal.hasAvailableWork(this, BONE_MEAL_CRAFTING_REQUEST, world))
 		{
 			setState(LumberjackState.GATHER_TOOLS);
 			return;
@@ -847,6 +910,66 @@ public class LumberjackEntity extends SettlerEntity
 	public boolean shouldTryAcquireShears()
 	{
 		return canUseShears() && hasInventoryForestryDrops() && getUsableShearsStack().isEmpty();
+	}
+
+	public boolean shouldTryAcquireBoneMeal()
+	{
+		return searchingForBoneMeal && canUseBoneMeal() && shouldWorkAsLumberjack() && getBoneMealCount() < BONE_MEAL_TARGET_COUNT;
+	}
+
+	public void setSearchingForBoneMeal(boolean searchingForBoneMeal)
+	{
+		this.searchingForBoneMeal = searchingForBoneMeal;
+	}
+
+	public boolean requestBoneMealIfAvailable(ServerWorld world)
+	{
+		searchingForBoneMeal = true;
+		if (hasAvailableBoneMealWork(world))
+			return true;
+
+		searchingForBoneMeal = false;
+		return false;
+	}
+
+	public boolean hasAvailableBoneMealWork(ServerWorld world)
+	{
+		return world != null && SettlerCraftingGoal.hasAvailableWork(this, BONE_MEAL_CRAFTING_REQUEST, world);
+	}
+
+	public boolean hasBoneMeal()
+	{
+		return !getBoneMealStack().isEmpty();
+	}
+
+	public boolean canUseBoneMeal()
+	{
+		return getSettlerSkill() >= BONE_MEAL_SKILL;
+	}
+
+	public int getBoneMealCount()
+	{
+		int count = 0;
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (!stack.isEmpty() && stack.getItem() == Items.BONE_MEAL)
+				count += stack.getCount();
+		}
+
+		return count;
+	}
+
+	public ItemStack getBoneMealStack()
+	{
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (!stack.isEmpty() && stack.getItem() == Items.BONE_MEAL)
+				return stack;
+		}
+
+		return ItemStack.EMPTY;
 	}
 
 	private boolean canUseShears()

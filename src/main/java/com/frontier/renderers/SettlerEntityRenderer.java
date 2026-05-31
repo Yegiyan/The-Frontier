@@ -211,6 +211,7 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     		case GATHER_TOOLS -> "Gathering Tools";
     		case SEARCHING_TREES -> "Searching for Trees";
     		case CUTTING_TREE -> "Cutting Tree";
+    		case TENDING_SAPLINGS -> "Tending to Saplings";
     		case DEPOSIT_LOGS -> "Depositing Resources";
     	};
     }
