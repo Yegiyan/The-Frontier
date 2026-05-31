@@ -69,6 +69,7 @@ public class LumberjackEntity extends SettlerEntity
 	private static final int DIAMOND_AXE_SKILL = 60;
 	private static final int NETHERITE_AXE_SKILL = 80;
 	private static final int MAX_AXE_SKILL = 100;
+	private static final int SHEARS_LEAF_COLLECT_SKILL = 30;
 
 	private static final Item[] AXES_BEST_TO_WORST = new Item[]
 	{
@@ -142,6 +143,41 @@ public class LumberjackEntity extends SettlerEntity
 		}
 	};
 
+	private static final SettlerCraftingRequest SHEARS_CRAFTING_REQUEST = new SettlerCraftingRequest()
+	{
+		@Override
+		public Item[] getOutputCandidatesBestToWorst()
+		{
+			return new Item[] { Items.SHEARS };
+		}
+
+		@Override
+		public boolean canUseOutput(SettlerEntity settler, Item item)
+		{
+			return item == Items.SHEARS
+				&& settler instanceof LumberjackEntity lumberjack
+				&& lumberjack.canUseShears();
+		}
+
+		@Override
+		public net.minecraft.block.Block getWorkstationBlock()
+		{
+			return Blocks.CRAFTING_TABLE;
+		}
+
+		@Override
+		public boolean isSatisfied(SettlerEntity settler)
+		{
+			if (settler.shouldRestInHome())
+				return true;
+
+			if (!(settler instanceof LumberjackEntity lumberjack))
+				return true;
+
+			return !lumberjack.shouldTryAcquireShears();
+		}
+	};
+
 	private LumberjackState currentState = LumberjackState.IDLE;
 	private boolean searchingForBetterAxe;
 	private boolean readingCustomData;
@@ -168,7 +204,8 @@ public class LumberjackEntity extends SettlerEntity
 			if (settler instanceof LumberjackEntity lumberjack)
 				lumberjack.refreshAxeStatus();
 		}));
-		this.goalSelector.add(4, new SettlerLumberjackGoal(this, LUMBERJACK_WORK_SPEED));
+		this.goalSelector.add(4, new SettlerCraftingGoal(this, SHEARS_CRAFTING_REQUEST, AXE_FETCH_SPEED));
+		this.goalSelector.add(5, new SettlerLumberjackGoal(this, LUMBERJACK_WORK_SPEED));
 	}
 
 	@Override
@@ -312,13 +349,18 @@ public class LumberjackEntity extends SettlerEntity
 
 	public void equipLumberjackAxe(ItemStack axeStack, int lingerTicks)
 	{
-		if (axeStack == null || axeStack.isEmpty())
+		equipLumberjackTool(axeStack, lingerTicks);
+	}
+
+	public void equipLumberjackTool(ItemStack toolStack, int lingerTicks)
+	{
+		if (toolStack == null || toolStack.isEmpty())
 			return;
 
 		if (!lumberjackAxeDisplayActive)
 			previousLumberjackMainHandStack = getEquippedStack(EquipmentSlot.MAINHAND).copy();
 
-		ItemStack displayStack = axeStack.copy();
+		ItemStack displayStack = toolStack.copy();
 		displayStack.setCount(1);
 		displayedLumberjackAxeStack = displayStack;
 		lumberjackAxeDisplayActive = true;
@@ -328,16 +370,21 @@ public class LumberjackEntity extends SettlerEntity
 
 	public void updateDisplayedLumberjackAxe(ItemStack axeStack)
 	{
+		updateDisplayedLumberjackTool(axeStack);
+	}
+
+	public void updateDisplayedLumberjackTool(ItemStack toolStack)
+	{
 		if (!lumberjackAxeDisplayActive)
 			return;
 
-		if (axeStack == null || axeStack.isEmpty())
+		if (toolStack == null || toolStack.isEmpty())
 		{
 			clearLumberjackAxeEquipment();
 			return;
 		}
 
-		ItemStack displayStack = axeStack.copy();
+		ItemStack displayStack = toolStack.copy();
 		displayStack.setCount(1);
 		displayedLumberjackAxeStack = displayStack;
 		equipStack(EquipmentSlot.MAINHAND, displayStack);
@@ -437,10 +484,15 @@ public class LumberjackEntity extends SettlerEntity
 
 	public boolean hasInventoryLogs()
 	{
+		return hasInventoryForestryDrops();
+	}
+
+	public boolean hasInventoryForestryDrops()
+	{
 		for (int slot = 0; slot < getInventory().size(); slot++)
 		{
 			ItemStack stack = getInventory().getStack(slot);
-			if (!stack.isEmpty() && isLogItem(stack.getItem()))
+			if (!stack.isEmpty() && isForestryDropItem(stack.getItem()))
 				return true;
 		}
 
@@ -463,7 +515,7 @@ public class LumberjackEntity extends SettlerEntity
 
 	public StorageFetchResult tickDepositLogsToStorage(ServerWorld world, BlockPos containerPos, double speed)
 	{
-		return tickInventoryItemsDepositToContainer(world, containerPos, LumberjackEntity::isLogItem, speed);
+		return tickInventoryItemsDepositToContainer(world, containerPos, LumberjackEntity::isForestryDropItem, speed);
 	}
 
 	public List<ChunkPos> getSettlementTerritoryChunks()
@@ -527,6 +579,9 @@ public class LumberjackEntity extends SettlerEntity
 
 	private void refreshPassiveState()
 	{
+		if (isMovementPausedForInteraction())
+			return;
+
 		if (shouldRestInHome())
 		{
 			if (getWorld() instanceof ServerWorld world && isInsideOwnedHouse(world))
@@ -756,5 +811,61 @@ public class LumberjackEntity extends SettlerEntity
 			return false;
 
 		return blockItem.getBlock().getDefaultState().isIn(BlockTags.LOGS);
+	}
+
+	public static boolean isForestryDropItem(Item item)
+	{
+		if (isLogItem(item))
+			return true;
+
+		if (item == Items.STICK || item == Items.APPLE)
+			return true;
+
+		if (item == Items.OAK_SAPLING
+			|| item == Items.SPRUCE_SAPLING
+			|| item == Items.BIRCH_SAPLING
+			|| item == Items.JUNGLE_SAPLING
+			|| item == Items.ACACIA_SAPLING
+			|| item == Items.DARK_OAK_SAPLING
+			|| item == Items.CHERRY_SAPLING
+			|| item == Items.MANGROVE_PROPAGULE
+			|| item == Items.AZALEA
+			|| item == Items.FLOWERING_AZALEA)
+			return true;
+
+		if (!(item instanceof BlockItem blockItem))
+			return false;
+
+		return blockItem.getBlock().getDefaultState().isIn(BlockTags.LEAVES);
+	}
+
+	public boolean canCollectLeafBlocks()
+	{
+		return canUseShears() && !getUsableShearsStack().isEmpty();
+	}
+
+	public boolean shouldTryAcquireShears()
+	{
+		return canUseShears() && hasInventoryForestryDrops() && getUsableShearsStack().isEmpty();
+	}
+
+	private boolean canUseShears()
+	{
+		return getSettlerSkill() >= SHEARS_LEAF_COLLECT_SKILL;
+	}
+
+	public ItemStack getUsableShearsStack()
+	{
+		if (!canUseShears())
+			return ItemStack.EMPTY;
+
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (!stack.isEmpty() && stack.getItem() == Items.SHEARS)
+				return stack;
+		}
+
+		return ItemStack.EMPTY;
 	}
 }

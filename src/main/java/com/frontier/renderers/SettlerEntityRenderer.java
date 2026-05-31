@@ -209,9 +209,9 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     		case GOING_TO_TOWNHALL -> "Going to Town Hall";
     		case IDLE_IN_TOWNHALL -> "Waiting in Town Hall";
     		case GATHER_TOOLS -> "Gathering Tools";
-    		case SEARCHING_TREES -> "Searching Trees";
+    		case SEARCHING_TREES -> "Searching for Trees";
     		case CUTTING_TREE -> "Cutting Tree";
-    		case DEPOSIT_LOGS -> "Depositing Logs";
+    		case DEPOSIT_LOGS -> "Depositing Resources";
     	};
     }
 

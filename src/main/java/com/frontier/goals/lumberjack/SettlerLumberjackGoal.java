@@ -12,6 +12,7 @@ import java.util.Set;
 
 import com.frontier.entities.settler.LumberjackEntity;
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.entities.util.SettlerDoorHandler;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -43,11 +44,13 @@ public class SettlerLumberjackGoal extends Goal
 	private static final int TREE_COLUMN_SCAN_DEPTH = 32;
 	private static final int MAX_TREE_LOGS = 96;
 	private static final int LEAF_SEARCH_RADIUS = 2;
+	private static final int MAX_TREE_LEAVES = 160;
 	private static final int NATURAL_LEAF_RADIUS = 5;
 	private static final int AXE_EQUIP_LINGER_TICKS = 100;
 
 	private final LumberjackEntity lumberjack;
 	private final double speed;
+	private final SettlerDoorHandler doorHandler;
 	private final Map<BlockPos, Integer> skippedTreeBases = new HashMap<>();
 	private final List<BlockPos> skippedDepositContainers = new ArrayList<>();
 
@@ -57,6 +60,7 @@ public class SettlerLumberjackGoal extends Goal
 	private BlockPos depositContainerPos;
 	private boolean depositingLogs;
 	private boolean depositAfterTree;
+	private int leavesClearedForTree;
 	private int nextWorkAge;
 	private int nextSearchAge;
 	private int repathCooldown;
@@ -69,6 +73,7 @@ public class SettlerLumberjackGoal extends Goal
 	{
 		this.lumberjack = lumberjack;
 		this.speed = speed;
+		this.doorHandler = new SettlerDoorHandler(lumberjack);
 		this.setControls(EnumSet.of(Goal.Control.MOVE, Goal.Control.LOOK));
 	}
 
@@ -78,7 +83,7 @@ public class SettlerLumberjackGoal extends Goal
 		if (lumberjack.isMovementPausedForInteraction() || !(lumberjack.getWorld() instanceof ServerWorld world))
 			return false;
 
-		if (lumberjack.hasInventoryLogs())
+		if (lumberjack.hasInventoryLogs() && shouldPrioritizeDeposit())
 		{
 			if (lumberjack.age < nextSearchAge)
 				return false;
@@ -88,11 +93,29 @@ public class SettlerLumberjackGoal extends Goal
 		if (!lumberjack.shouldWorkAsLumberjack())
 			return false;
 
+		if (treeTarget != null)
+		{
+			if (findNextLogTarget(world) == null)
+				return finishCurrentTreeAndContinue(world);
+
+			if (hasUsableTreeTarget(world))
+				return true;
+
+			clearWorkTargets();
+		}
+
 		if (lumberjack.age < nextSearchAge)
 			return false;
 
 		nextSearchAge = lumberjack.age + TREE_SEARCH_INTERVAL_TICKS;
-		return refreshTreeTarget(world);
+		if (refreshTreeTarget(world))
+			return true;
+
+		if (lumberjack.hasInventoryLogs())
+			return startDepositing(world);
+
+		lumberjack.setSearchingTreesState();
+		return false;
 	}
 
 	@Override
@@ -118,6 +141,9 @@ public class SettlerLumberjackGoal extends Goal
 
 		if (!lumberjack.shouldWorkAsLumberjack())
 			return false;
+
+		if (treeTarget != null && findNextLogTarget(world) == null)
+			return finishCurrentTreeAndContinue(world);
 
 		if (depositAfterTree || !hasInventorySpaceForNextLog())
 			return lumberjack.hasInventoryLogs() && startDepositing(world);
@@ -146,9 +172,18 @@ public class SettlerLumberjackGoal extends Goal
 	@Override
 	public void stop()
 	{
+		boolean pausedForInteraction = lumberjack.isMovementPausedForInteraction();
+		doorHandler.stop();
 		lumberjack.getNavigation().stop();
 		if (!lumberjack.isLingeringAfterStorageInteraction())
 			lumberjack.clearStorageInteractionState();
+
+		if (pausedForInteraction)
+		{
+			repathCooldown = 0;
+			trackedTargetPos = null;
+			return;
+		}
 
 		clearWorkTargets();
 		depositContainerPos = null;
@@ -174,6 +209,20 @@ public class SettlerLumberjackGoal extends Goal
 		lumberjack.setDepositingLogsState();
 		lumberjack.resetStorageInteractionPathing();
 		return true;
+	}
+
+	private boolean shouldPrioritizeDeposit()
+	{
+		if (!lumberjack.hasInventoryLogs() || lumberjack.shouldRestInHome())
+			return false;
+
+		if (depositAfterTree || lumberjack.getState() == LumberjackState.DEPOSIT_LOGS)
+			return true;
+
+		if (!lumberjack.shouldWorkAsLumberjack())
+			return true;
+
+		return !hasInventorySpaceForNextLog();
 	}
 
 	private void tickDepositing(ServerWorld world)
@@ -239,15 +288,19 @@ public class SettlerLumberjackGoal extends Goal
 		targetLogPos = findNextLogTarget(world);
 		if (targetLogPos == null)
 		{
-			depositAfterTree = true;
-			if (!lumberjack.hasInventoryLogs())
-				refreshTreeTarget(world);
+			finishCurrentTreeAndContinue(world);
 			return;
 		}
 		trackTarget(targetLogPos);
 
 		lumberjack.setCuttingState();
 		lumberjack.getLookControl().lookAt(targetLogPos.getX() + 0.5D, targetLogPos.getY() + 0.5D, targetLogPos.getZ() + 0.5D);
+
+		if (refreshLeafTarget(world, targetLogPos))
+		{
+			tickLeafClearing(world);
+			return;
+		}
 
 		if (!canReachWorkPos(targetLogPos))
 		{
@@ -276,9 +329,24 @@ public class SettlerLumberjackGoal extends Goal
 			nextWorkAge = lumberjack.age + WORK_COOLDOWN_TICKS;
 			targetLogPos = null;
 			targetLeafPos = null;
+			if (findNextLogTarget(world) == null)
+				finishCurrentTreeAndContinue(world);
 		}
 		else
 			skipTreeTarget();
+	}
+
+	private boolean finishCurrentTreeAndContinue(ServerWorld world)
+	{
+		clearWorkTargets();
+		if (lumberjack.hasInventoryLogs())
+		{
+			depositAfterTree = true;
+			return startDepositing(world);
+		}
+
+		depositAfterTree = false;
+		return refreshTreeTarget(world);
 	}
 
 	private void tickLeafClearing(ServerWorld world)
@@ -302,14 +370,49 @@ public class SettlerLumberjackGoal extends Goal
 			return;
 
 		BlockState leafState = world.getBlockState(targetLeafPos);
+		BlockEntity blockEntity = world.getBlockEntity(targetLeafPos);
+		ItemStack shearsStack = lumberjack.getUsableShearsStack();
+		boolean useShears = lumberjack.canCollectLeafBlocks() && !shearsStack.isEmpty();
+		ItemStack toolStack = useShears ? shearsStack : lumberjack.getBestUsableAxeStack();
+		List<ItemStack> drops = new ArrayList<>(Block.getDroppedStacks(leafState, world, targetLeafPos, blockEntity, lumberjack, toolStack));
+		if (useShears)
+		{
+			ItemStack leafStack = leafState.getBlock().getPickStack(world, targetLeafPos, leafState);
+			if (!leafStack.isEmpty() && !containsDrop(drops, leafStack))
+				drops.add(leafStack);
+		}
+		if (!toolStack.isEmpty())
+			lumberjack.equipLumberjackTool(toolStack, AXE_EQUIP_LINGER_TICKS);
+
 		if (world.breakBlock(targetLeafPos, false, lumberjack, World.MAX_UPDATE_DEPTH))
 		{
+			collectDrops(world, targetLeafPos, drops);
+			if (useShears)
+			{
+				shearsStack.damage(1, lumberjack, brokenLumberjack -> brokenLumberjack.sendEquipmentBreakStatus(EquipmentSlot.MAINHAND));
+				if (!shearsStack.isEmpty())
+					lumberjack.updateDisplayedLumberjackTool(shearsStack);
+				else
+					lumberjack.clearLumberjackAxeEquipment();
+			}
 			lumberjack.triggerWorkSwing();
 			playBreakSound(world, targetLeafPos, leafState);
+			lumberjack.syncInventory();
+			lumberjack.markDirty();
+			leavesClearedForTree++;
 			nextWorkAge = lumberjack.age + WORK_COOLDOWN_TICKS;
 		}
 
 		targetLeafPos = null;
+	}
+
+	private boolean containsDrop(List<ItemStack> drops, ItemStack stack)
+	{
+		for (ItemStack drop : drops)
+			if (ItemStack.canCombine(drop, stack))
+				return true;
+
+		return false;
 	}
 
 	private boolean refreshTreeTarget(ServerWorld world)
@@ -319,6 +422,7 @@ public class SettlerLumberjackGoal extends Goal
 		if (treeTarget == null)
 			return false;
 
+		leavesClearedForTree = 0;
 		targetLogPos = findNextLogTarget(world);
 		trackTarget(targetLogPos);
 		return targetLogPos != null;
@@ -544,12 +648,15 @@ public class SettlerLumberjackGoal extends Goal
 
 	private BlockPos findReachableLeafNear(ServerWorld world, BlockPos logPos)
 	{
+		if (leavesClearedForTree >= MAX_TREE_LEAVES)
+			return null;
+
 		BlockPos bestLeaf = null;
 		double bestDistance = Double.MAX_VALUE;
 		for (BlockPos pos : BlockPos.iterate(logPos.add(-LEAF_SEARCH_RADIUS, -LEAF_SEARCH_RADIUS, -LEAF_SEARCH_RADIUS), logPos.add(LEAF_SEARCH_RADIUS, LEAF_SEARCH_RADIUS, LEAF_SEARCH_RADIUS)))
 		{
 			BlockPos leafPos = pos.toImmutable();
-			if (!isLeaf(world, leafPos))
+			if (!isLeaf(world, leafPos) || lumberjack.isInsideSettlementStructureBounds(world, leafPos))
 				continue;
 
 			double distance = leafPos.getSquaredDistance(lumberjack.getBlockPos());
@@ -595,6 +702,9 @@ public class SettlerLumberjackGoal extends Goal
 
 	private boolean moveCloser(BlockPos workPos)
 	{
+		BlockPos navigationTarget = getNavigationTarget(workPos);
+		doorHandler.tick(navigationTarget, speed);
+
 		if (repathCooldown > 0 && !lumberjack.getNavigation().isIdle())
 		{
 			repathCooldown--;
@@ -602,7 +712,6 @@ public class SettlerLumberjackGoal extends Goal
 		}
 
 		repathCooldown = REPATH_COOLDOWN_TICKS;
-		BlockPos navigationTarget = getNavigationTarget(workPos);
 		return lumberjack.getNavigation().startMovingTo(navigationTarget.getX() + 0.5D, navigationTarget.getY(), navigationTarget.getZ() + 0.5D, speed);
 	}
 
@@ -668,6 +777,7 @@ public class SettlerLumberjackGoal extends Goal
 		if (treeTarget != null)
 			skippedTreeBases.put(treeTarget.base, lumberjack.age + TREE_RETRY_COOLDOWN_TICKS);
 
+		doorHandler.stop();
 		lumberjack.getNavigation().stop();
 		clearWorkTargets();
 	}
@@ -678,6 +788,7 @@ public class SettlerLumberjackGoal extends Goal
 		targetLogPos = null;
 		targetLeafPos = null;
 		trackedTargetPos = null;
+		leavesClearedForTree = 0;
 	}
 
 	private void playBreakSound(ServerWorld world, BlockPos pos, BlockState state)
