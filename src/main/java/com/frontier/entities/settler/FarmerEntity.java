@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import com.frontier.Frontier;
 import com.frontier.goals.SettlerDepositExcessItemsGoal;
 import com.frontier.goals.SettlerCraftingGoal;
 import com.frontier.entities.util.SettlerCraftingRequest;

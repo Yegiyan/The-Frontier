@@ -284,7 +284,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		{
 			for (BlockPos containerPos : getStorageContainerPositions(world, storageStructure))
 			{
-				if (!(world.getBlockEntity(containerPos) instanceof Inventory inventory))
+				Inventory inventory = getContainerInventory(world, containerPos);
+				if (inventory == null)
 					continue;
 
 				for (int slot = 0; slot < inventory.size(); slot++)
@@ -306,7 +307,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	protected boolean transferOneItemFromContainer(ServerWorld world, BlockPos containerPos, Item item)
 	{
 		BlockEntity blockEntity = world.getBlockEntity(containerPos);
-		if (!(blockEntity instanceof Inventory inventory))
+		Inventory inventory = getContainerInventory(world, containerPos);
+		if (inventory == null)
 			return false;
 
 		for (int slot = 0; slot < inventory.size(); slot++)
@@ -336,8 +338,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	public boolean containerHasItem(ServerWorld world, BlockPos containerPos, Item item)
 	{
-		BlockEntity blockEntity = world.getBlockEntity(containerPos);
-		if (!(blockEntity instanceof Inventory inventory))
+		Inventory inventory = getContainerInventory(world, containerPos);
+		if (inventory == null)
 			return false;
 
 		for (int slot = 0; slot < inventory.size(); slot++)
@@ -348,6 +350,19 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		}
 
 		return false;
+	}
+
+	private Inventory getContainerInventory(ServerWorld world, BlockPos containerPos)
+	{
+		if (world == null || containerPos == null)
+			return null;
+
+		BlockState state = world.getBlockState(containerPos);
+		if (state.getBlock() instanceof ChestBlock chestBlock)
+			return ChestBlock.getInventory(chestBlock, state, world, containerPos, true);
+
+		BlockEntity blockEntity = world.getBlockEntity(containerPos);
+		return blockEntity instanceof Inventory inventory ? inventory : null;
 	}
 
 	public List<BlockPos> getStorageContainerPositions(ServerWorld world, Structure storageStructure)
@@ -568,8 +583,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		if (requestedItems == null || requestedItems.isEmpty())
 			return false;
 
-		BlockEntity blockEntity = world.getBlockEntity(containerPos);
-		if (!(blockEntity instanceof Inventory inventory))
+		Inventory inventory = getContainerInventory(world, containerPos);
+		if (inventory == null)
 			return false;
 
 		for (int slot = 0; slot < inventory.size(); slot++)
@@ -588,7 +603,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			return 0;
 
 		BlockEntity blockEntity = world.getBlockEntity(containerPos);
-		if (!(blockEntity instanceof Inventory inventory))
+		Inventory inventory = getContainerInventory(world, containerPos);
+		if (inventory == null)
 			return 0;
 
 		Map<Item, Integer> remainingItems = new HashMap<>(requestedItems);
@@ -637,7 +653,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			return 0;
 
 		BlockEntity blockEntity = world.getBlockEntity(containerPos);
-		if (!(blockEntity instanceof Inventory containerInventory))
+		Inventory containerInventory = getContainerInventory(world, containerPos);
+		if (containerInventory == null)
 			return 0;
 
 		int transferred = 0;
@@ -685,7 +702,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			return false;
 
 		BlockEntity blockEntity = world.getBlockEntity(containerPos);
-		if (!(blockEntity instanceof Inventory containerInventory))
+		Inventory containerInventory = getContainerInventory(world, containerPos);
+		if (containerInventory == null)
 			return false;
 
 		for (int containerSlot = 0; containerSlot < containerInventory.size(); containerSlot++)
@@ -757,7 +775,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		if (containerPos == null)
 			return StorageFetchResult.NO_TARGET;
 
-		if (!(world.getBlockEntity(containerPos) instanceof Inventory))
+		if (getContainerInventory(world, containerPos) == null)
 			return StorageFetchResult.TARGET_MISSING;
 
 		if (isWithinStorageInteractionDistance(containerPos))
@@ -788,7 +806,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		if (containerPos == null || sourceInventory == null)
 			return StorageFetchResult.NO_TARGET;
 
-		if (!(world.getBlockEntity(containerPos) instanceof Inventory))
+		if (getContainerInventory(world, containerPos) == null)
 			return StorageFetchResult.TARGET_MISSING;
 
 		if (isWithinStorageInteractionDistance(containerPos))
@@ -822,7 +840,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		double nearestDistance = Double.MAX_VALUE;
 		for (BlockPos containerPos : getStorageContainerPositions(world, ownedHouse))
 		{
-			if (!(world.getBlockEntity(containerPos) instanceof Inventory))
+			if (getContainerInventory(world, containerPos) == null)
 				continue;
 
 			double distance = getSquaredDistance(claimedBed, containerPos);
@@ -842,7 +860,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			return 0;
 
 		BlockEntity blockEntity = world.getBlockEntity(containerPos);
-		if (!(blockEntity instanceof Inventory containerInventory))
+		Inventory containerInventory = getContainerInventory(world, containerPos);
+		if (containerInventory == null)
 			return 0;
 
 		int keepItemSlot = getBestInventoryItemSlot(canKeepItem, isBetterItem);
