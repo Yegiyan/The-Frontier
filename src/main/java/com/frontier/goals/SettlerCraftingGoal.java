@@ -31,7 +31,8 @@ public class SettlerCraftingGoal extends Goal
 	private static final int WORK_REPLAN_INTERVAL_TICKS = 20;
 	private static final int WORKSTATION_REPATH_TICKS = 20;
 	private static final int CRAFTING_LINGER_TICKS = 40;
-	private static final double WORKSTATION_DISTANCE_SQUARED = 4.0D;
+	private static final int TARGET_STUCK_TIMEOUT_TICKS = 100;
+	private static final double WORKSTATION_DISTANCE_SQUARED = 9.0D;
 
 	private final SettlerEntity settler;
 	private final SettlerCraftingRequest request;
@@ -46,6 +47,10 @@ public class SettlerCraftingGoal extends Goal
 	private int nextWorkSearchAge;
 	private int workstationRepathCooldown;
 	private int craftingLingerUntilAge;
+	private BlockPos trackedMoveTarget;
+	private int trackedMoveTargetStartAge;
+	private int trackedMoveTargetLastProgressAge;
+	private double trackedMoveTargetBestDistanceSquared;
 
 	public SettlerCraftingGoal(SettlerEntity settler, SettlerCraftingRequest request, double speed)
 	{
@@ -217,6 +222,13 @@ public class SettlerCraftingGoal extends Goal
 			return true;
 		}
 
+		if (fetchResult == SettlerEntity.StorageFetchResult.MOVING && isMovementTargetStuck(outputTarget.containerPos))
+		{
+			clearWorkTarget();
+			nextWorkSearchAge = settler.age;
+			return true;
+		}
+
 		return fetchResult == SettlerEntity.StorageFetchResult.MOVING || fetchResult == SettlerEntity.StorageFetchResult.LINGERING;
 	}
 
@@ -255,6 +267,13 @@ public class SettlerCraftingGoal extends Goal
 			return true;
 		}
 
+		if (fetchResult == SettlerEntity.StorageFetchResult.MOVING && isMovementTargetStuck(ingredientTarget.containerPos))
+		{
+			ingredientTarget = null;
+			nextWorkSearchAge = settler.age;
+			return true;
+		}
+
 		return fetchResult == SettlerEntity.StorageFetchResult.MOVING || fetchResult == SettlerEntity.StorageFetchResult.LINGERING;
 	}
 
@@ -269,7 +288,11 @@ public class SettlerCraftingGoal extends Goal
 		settler.getLookControl().lookAt(workstationPos.getX() + 0.5D, workstationPos.getY() + 0.5D, workstationPos.getZ() + 0.5D);
 		if (!isAtWorkstation())
 		{
-			moveToWorkstation();
+			if (!moveToWorkstation())
+			{
+				clearWorkTarget();
+				nextWorkSearchAge = settler.age;
+			}
 			return;
 		}
 
@@ -291,7 +314,7 @@ public class SettlerCraftingGoal extends Goal
 		}
 
 		clearWorkTarget();
-		nextWorkSearchAge = settler.age + WORK_REPLAN_INTERVAL_TICKS;
+		nextWorkSearchAge = settler.age;
 	}
 
 	private SettlerEntity.StorageItemsTarget findIngredientTarget(ServerWorld world, Map<Item, Integer> missingItems)
@@ -361,18 +384,22 @@ public class SettlerCraftingGoal extends Goal
 		settler.getNavigation().stop();
 	}
 
-	private void moveToWorkstation()
+	private boolean moveToWorkstation()
 	{
 		BlockPos moveTarget = workstationApproachPos != null ? workstationApproachPos : workstationPos;
+		if (isMovementTargetStuck(moveTarget))
+			return false;
+
 		doorHandler.tick(moveTarget, speed);
 		if (workstationRepathCooldown > 0 && !settler.getNavigation().isIdle())
 		{
 			workstationRepathCooldown--;
-			return;
+			return true;
 		}
 
-		settler.getNavigation().startMovingTo(moveTarget.getX() + 0.5D, moveTarget.getY(), moveTarget.getZ() + 0.5D, speed);
+		boolean moving = settler.getNavigation().startMovingTo(moveTarget.getX() + 0.5D, moveTarget.getY(), moveTarget.getZ() + 0.5D, speed);
 		workstationRepathCooldown = WORKSTATION_REPATH_TICKS;
+		return moving;
 	}
 
 	private boolean performCraft(ServerWorld world)
@@ -381,9 +408,6 @@ public class SettlerCraftingGoal extends Goal
 			return false;
 
 		CraftingInventory craftingInventory = craftingPlan.createInventory();
-		if (!craftingPlan.recipe.matches(craftingInventory, world))
-			return false;
-
 		ItemStack outputStack = craftingPlan.recipe.craft(craftingInventory, world.getRegistryManager());
 		if (outputStack.isEmpty())
 			return false;
@@ -495,8 +519,40 @@ public class SettlerCraftingGoal extends Goal
 		workstationApproachPos = null;
 		workstationRepathCooldown = 0;
 		craftingLingerUntilAge = 0;
+		trackedMoveTarget = null;
 		settler.clearStorageInteractionState();
 		doorHandler.stop();
+	}
+
+	private boolean isMovementTargetStuck(BlockPos targetPos)
+	{
+		if (targetPos == null)
+			return false;
+
+		if (!targetPos.equals(trackedMoveTarget))
+		{
+			trackedMoveTarget = targetPos.toImmutable();
+			trackedMoveTargetStartAge = settler.age;
+			trackedMoveTargetLastProgressAge = settler.age;
+			trackedMoveTargetBestDistanceSquared = getSquaredDistanceToTarget(targetPos);
+			return false;
+		}
+
+		double distanceSquared = getSquaredDistanceToTarget(targetPos);
+		if (distanceSquared < trackedMoveTargetBestDistanceSquared - 0.25D)
+		{
+			trackedMoveTargetBestDistanceSquared = distanceSquared;
+			trackedMoveTargetLastProgressAge = settler.age;
+			return false;
+		}
+
+		return settler.age - trackedMoveTargetLastProgressAge >= TARGET_STUCK_TIMEOUT_TICKS
+			|| settler.getNavigation().isIdle() && settler.age - trackedMoveTargetStartAge >= TARGET_STUCK_TIMEOUT_TICKS;
+	}
+
+	private double getSquaredDistanceToTarget(BlockPos targetPos)
+	{
+		return settler.getPos().squaredDistanceTo(targetPos.getX() + 0.5D, targetPos.getY() + 0.5D, targetPos.getZ() + 0.5D);
 	}
 
 	private static CraftingPlan createCraftingPlan(SettlerEntity settler, SettlerCraftingRequest request, ServerWorld world, List<Structure> storageStructures)

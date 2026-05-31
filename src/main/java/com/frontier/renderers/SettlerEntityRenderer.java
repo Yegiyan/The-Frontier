@@ -4,6 +4,7 @@ import java.awt.Color;
 
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.FarmerEntity;
+import com.frontier.entities.settler.LumberjackEntity;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
 
@@ -80,6 +81,11 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
                     return new Identifier("frontier", "textures/entity/farmer/farmer_male_" + index + ".png");
                 else
                     return new Identifier("frontier", "textures/entity/farmer/farmer_female_" + index + ".png");
+        	case "Lumberjack":
+        		if (gender.equals("Male"))
+                    return new Identifier("frontier", "textures/entity/lumberjack/lumberjack_male_" + index + ".png");
+                else
+                    return new Identifier("frontier", "textures/entity/lumberjack/lumberjack_female_" + index + ".png");
         } 
         return null;
     }
@@ -97,6 +103,9 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
 
     	if (entity instanceof FarmerEntity farmer)
     		return getFarmerGoalText(farmer);
+
+    	if (entity instanceof LumberjackEntity lumberjack)
+    		return getLumberjackGoalText(lumberjack);
 
     	if (entity instanceof NomadEntity)
     		return isNight() ? "Leaving Settlement" : "Visiting Settlement";
@@ -142,6 +151,13 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
 				firstAlert = "Needs Hoe";
 		}
 
+		if (entity instanceof LumberjackEntity lumberjack && lumberjack.needsUsableAxe())
+		{
+			alertCount++;
+			if (firstAlert == null)
+				firstAlert = "Needs Axe";
+		}
+
     	if (alertCount == 0)
     		return null;
 
@@ -180,6 +196,22 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     		case HARVEST_CROPS -> "Harvesting Crops";
     		case DEPOSIT_CROPS -> "Depositing Crops";
     		case INSPECT_CROPS -> "Inspecting Crops";
+    	};
+    }
+
+    private String getLumberjackGoalText(LumberjackEntity lumberjack)
+    {
+    	return switch (lumberjack.getState())
+    	{
+    		case IDLE -> "Idle";
+    		case IDLE_IN_HOME -> "Resting at Home";
+    		case GOING_HOME -> "Going Home";
+    		case GOING_TO_TOWNHALL -> "Going to Town Hall";
+    		case IDLE_IN_TOWNHALL -> "Waiting in Town Hall";
+    		case GATHER_TOOLS -> "Gathering Tools";
+    		case SEARCHING_TREES -> "Searching Trees";
+    		case CUTTING_TREE -> "Cutting Tree";
+    		case DEPOSIT_LOGS -> "Depositing Logs";
     	};
     }
 

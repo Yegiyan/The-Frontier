@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.FarmerEntity;
+import com.frontier.entities.settler.LumberjackEntity;
 import com.frontier.gui.util.CheckboxElement;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.util.TextUtil;
@@ -338,6 +339,8 @@ public class SettlerCardScreen extends Screen
     		notifications.add(new NotificationEntry("Needs food", NotificationAction.NONE));
 		if (hasHoeNeed())
 			notifications.add(new NotificationEntry(((FarmerEntity) settler).getHoeNeedTooltip(), NotificationAction.NONE));
+		if (hasAxeNeed())
+			notifications.add(new NotificationEntry(((LumberjackEntity) settler).getAxeNeedTooltip(), NotificationAction.NONE));
 
     	return notifications;
     }
@@ -345,6 +348,11 @@ public class SettlerCardScreen extends Screen
 	private boolean hasHoeNeed()
 	{
 		return settler instanceof FarmerEntity farmer && farmer.needsUsableHoe();
+	}
+
+	private boolean hasAxeNeed()
+	{
+		return settler instanceof LumberjackEntity lumberjack && lumberjack.needsUsableAxe();
 	}
 
     private String getNotificationTooltip()

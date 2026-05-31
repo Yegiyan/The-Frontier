@@ -1,0 +1,760 @@
+package com.frontier.entities.settler;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.frontier.entities.util.SettlerCraftingRequest;
+import com.frontier.goals.SelfDefenseGoal;
+import com.frontier.goals.SettlerCraftingGoal;
+import com.frontier.goals.SettlerDepositExcessItemsGoal;
+import com.frontier.goals.lumberjack.LumberjackState;
+import com.frontier.goals.lumberjack.SettlerLumberjackGoal;
+import com.frontier.settlements.Settlement;
+import com.frontier.structures.Structure;
+import com.frontier.structures.StructureType;
+
+import net.minecraft.block.Blocks;
+import net.minecraft.entity.EntityData;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.SpawnReason;
+import net.minecraft.entity.data.DataTracker;
+import net.minecraft.entity.data.TrackedData;
+import net.minecraft.entity.data.TrackedDataHandlerRegistry;
+import net.minecraft.entity.mob.PathAwareEntity;
+import net.minecraft.item.AxeItem;
+import net.minecraft.item.BlockItem;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.LocalDifficulty;
+import net.minecraft.world.ServerWorldAccess;
+import net.minecraft.world.World;
+
+public class LumberjackEntity extends SettlerEntity
+{
+	private static final TrackedData<Integer> AXE_STATUS = DataTracker.registerData(LumberjackEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	private static final TrackedData<Integer> LUMBERJACK_STATE = DataTracker.registerData(LumberjackEntity.class, TrackedDataHandlerRegistry.INTEGER);
+
+	public static final Identifier[] LUMBERJACK_TEXTURES_MALE = new Identifier[] {
+		new Identifier("frontier", "textures/entity/lumberjack/lumberjack_male_0.png"),
+		new Identifier("frontier", "textures/entity/lumberjack/lumberjack_male_1.png"),
+	};
+
+	public static final Identifier[] LUMBERJACK_TEXTURES_FEMALE = new Identifier[] {
+		new Identifier("frontier", "textures/entity/lumberjack/lumberjack_female_0.png"),
+		new Identifier("frontier", "textures/entity/lumberjack/lumberjack_female_1.png"),
+	};
+
+	private static final int AXE_STATUS_READY = 0;
+	private static final int AXE_STATUS_MISSING = 1;
+	private static final int AXE_STATUS_TOO_ADVANCED = 2;
+	private static final int AXE_CHECK_INTERVAL_TICKS = 20;
+	private static final int AXE_UPGRADE_CHECK_INTERVAL_TICKS = 200;
+	private static final double AXE_FETCH_SPEED = 0.45D;
+	private static final double LUMBERJACK_WORK_SPEED = 0.45D;
+
+	private static final int WOOD_AXE_SKILL = 0;
+	private static final int STONE_AXE_SKILL = 20;
+	private static final int IRON_AXE_SKILL = 40;
+	private static final int DIAMOND_AXE_SKILL = 60;
+	private static final int NETHERITE_AXE_SKILL = 80;
+	private static final int MAX_AXE_SKILL = 100;
+
+	private static final Item[] AXES_BEST_TO_WORST = new Item[]
+	{
+		Items.NETHERITE_AXE,
+		Items.DIAMOND_AXE,
+		Items.IRON_AXE,
+		Items.GOLDEN_AXE,
+		Items.STONE_AXE,
+		Items.WOODEN_AXE
+	};
+
+	private static final SettlerCraftingRequest AXE_CRAFTING_REQUEST = new SettlerCraftingRequest()
+	{
+		@Override
+		public Item[] getOutputCandidatesBestToWorst()
+		{
+			return getAxeCandidatesBestToWorst();
+		}
+
+		@Override
+		public boolean canUseOutput(SettlerEntity settler, Item item)
+		{
+			int requiredSkill = getAxeRequiredSkill(item);
+			if (requiredSkill < 0 || requiredSkill > settler.getSettlerSkill())
+				return false;
+
+			if (settler instanceof LumberjackEntity lumberjack && lumberjack.isSearchingForBetterAxe())
+				return lumberjack.isBetterAxeThanInventory(item);
+
+			return true;
+		}
+
+		@Override
+		public net.minecraft.block.Block getWorkstationBlock()
+		{
+			return Blocks.CRAFTING_TABLE;
+		}
+
+		@Override
+		public boolean tryTransferOutputFromStorage(SettlerEntity settler, ServerWorld world, BlockPos containerPos, Item item)
+		{
+			return settler instanceof LumberjackEntity lumberjack && lumberjack.trySwapAxeFromContainer(world, containerPos, item);
+		}
+
+		@Override
+		public boolean isSatisfied(SettlerEntity settler)
+		{
+			if (settler.shouldRestInHome())
+				return true;
+
+			if (settler instanceof LumberjackEntity lumberjack)
+			{
+				if (lumberjack.isSearchingForBetterAxe())
+					return !lumberjack.canUseBetterAxeThanInventory();
+
+				return lumberjack.hasUsableAxe();
+			}
+
+			return SettlerCraftingRequest.super.isSatisfied(settler);
+		}
+
+		@Override
+		public void afterInventoryChanged(SettlerEntity settler)
+		{
+			if (settler instanceof LumberjackEntity lumberjack)
+			{
+				lumberjack.refreshAxeStatus();
+				if (!lumberjack.canUseBetterAxeThanInventory())
+					lumberjack.setSearchingForBetterAxe(false);
+			}
+		}
+	};
+
+	private LumberjackState currentState = LumberjackState.IDLE;
+	private boolean searchingForBetterAxe;
+	private boolean readingCustomData;
+	private ItemStack previousLumberjackMainHandStack = ItemStack.EMPTY;
+	private ItemStack displayedLumberjackAxeStack = ItemStack.EMPTY;
+	private boolean lumberjackAxeDisplayActive;
+	private int lumberjackAxeEquippedUntilAge;
+
+	public LumberjackEntity(EntityType<? extends PathAwareEntity> entityType, World world)
+	{
+		super(entityType, world);
+		this.dataTracker.startTracking(AXE_STATUS, AXE_STATUS_MISSING);
+		this.dataTracker.startTracking(LUMBERJACK_STATE, currentState.ordinal());
+	}
+
+	@Override
+	protected void initGoals()
+	{
+		super.initGoals();
+		this.goalSelector.add(1, new SelfDefenseGoal(this));
+		this.goalSelector.add(2, new SettlerCraftingGoal(this, AXE_CRAFTING_REQUEST, AXE_FETCH_SPEED));
+		this.goalSelector.add(3, new SettlerDepositExcessItemsGoal(this, AXE_FETCH_SPEED, LumberjackEntity::isAxe, this::canUseAxe, LumberjackEntity::isBetterAxe, settler ->
+		{
+			if (settler instanceof LumberjackEntity lumberjack)
+				lumberjack.refreshAxeStatus();
+		}));
+		this.goalSelector.add(4, new SettlerLumberjackGoal(this, LUMBERJACK_WORK_SPEED));
+	}
+
+	@Override
+	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, EntityData entityData, NbtCompound entityNbt)
+	{
+		entityData = super.initialize(world, difficulty, spawnReason, entityData, entityNbt);
+		refreshAxeStatus();
+		refreshPassiveState();
+		return entityData;
+	}
+
+	@Override
+	public Identifier[] getTextures(boolean isMale)
+	{
+		return isMale ? LUMBERJACK_TEXTURES_MALE : LUMBERJACK_TEXTURES_FEMALE;
+	}
+
+	@Override
+	public void readCustomDataFromNbt(NbtCompound nbt)
+	{
+		readingCustomData = true;
+		try
+		{
+			super.readCustomDataFromNbt(nbt);
+		}
+		finally
+		{
+			readingCustomData = false;
+		}
+
+		if (nbt.contains("LumberjackState"))
+		{
+			try
+			{
+				this.currentState = LumberjackState.valueOf(nbt.getString("LumberjackState"));
+			}
+			catch (IllegalArgumentException e)
+			{
+				this.currentState = LumberjackState.IDLE;
+			}
+		}
+
+		this.dataTracker.set(LUMBERJACK_STATE, this.currentState.ordinal());
+		refreshAxeStatus();
+		clearLoadedTransientMainHandEquipment();
+	}
+
+	@Override
+	public void writeCustomDataToNbt(NbtCompound nbt)
+	{
+		super.writeCustomDataToNbt(nbt);
+		nbt.putString("LumberjackState", this.currentState.name());
+	}
+
+	public LumberjackState getState()
+	{
+		int stateIndex = this.dataTracker.get(LUMBERJACK_STATE);
+		if (stateIndex >= 0 && stateIndex < LumberjackState.values().length)
+			this.currentState = LumberjackState.values()[stateIndex];
+
+		return this.currentState;
+	}
+
+	public void setState(LumberjackState state)
+	{
+		if (state == null || this.currentState == state)
+			return;
+
+		this.currentState = state;
+		this.dataTracker.set(LUMBERJACK_STATE, state.ordinal());
+	}
+
+	@Override
+	public boolean shouldIdleInTownHall()
+	{
+		if (needsClaimedBed())
+			return super.shouldIdleInTownHall();
+
+		if (shouldWorkAsLumberjack() || hasInventoryLogs())
+			return false;
+
+		if (!super.shouldIdleInTownHall() || isLingeringAfterStorageInteraction())
+			return false;
+
+		if (getWorld() instanceof ServerWorld world && hasExcessInventoryItem(LumberjackEntity::isAxe, this::canUseAxe, LumberjackEntity::isBetterAxe) && findOwnedHouseContainerClosestToClaimedBed(world) != null)
+			return false;
+
+		if (!needsUsableAxe())
+			return true;
+
+		if (!(getWorld() instanceof ServerWorld world))
+			return true;
+
+		return !SettlerCraftingGoal.hasAvailableWork(this, AXE_CRAFTING_REQUEST, world);
+	}
+
+	@Override
+	public boolean shouldIdleInHome()
+	{
+		return !shouldWorkAsLumberjack() && !hasInventoryLogs() && super.shouldIdleInHome();
+	}
+
+	@Override
+	public void mobTick()
+	{
+		super.mobTick();
+		if (!getWorld().isClient)
+		{
+			if (this.age % AXE_CHECK_INTERVAL_TICKS == 0)
+				refreshAxeStatus();
+			if (this.age % AXE_UPGRADE_CHECK_INTERVAL_TICKS == 0 && getWorld() instanceof ServerWorld world)
+				refreshAxeUpgradeSearch(world);
+			if (this.age % AXE_CHECK_INTERVAL_TICKS == 0)
+				refreshPassiveState();
+			tickLumberjackAxeEquipment();
+		}
+	}
+
+	public boolean shouldWorkAsLumberjack()
+	{
+		if (isMovementPausedForInteraction() || needsUsableAxe() || !hasClaimedBed())
+			return false;
+
+		return getWorld() instanceof ServerWorld world && world.isDay();
+	}
+
+	public void setCuttingState()
+	{
+		setState(LumberjackState.CUTTING_TREE);
+	}
+
+	public void setSearchingTreesState()
+	{
+		setState(LumberjackState.SEARCHING_TREES);
+	}
+
+	public void setDepositingLogsState()
+	{
+		setState(LumberjackState.DEPOSIT_LOGS);
+	}
+
+	public void equipLumberjackAxe(ItemStack axeStack, int lingerTicks)
+	{
+		if (axeStack == null || axeStack.isEmpty())
+			return;
+
+		if (!lumberjackAxeDisplayActive)
+			previousLumberjackMainHandStack = getEquippedStack(EquipmentSlot.MAINHAND).copy();
+
+		ItemStack displayStack = axeStack.copy();
+		displayStack.setCount(1);
+		displayedLumberjackAxeStack = displayStack;
+		lumberjackAxeDisplayActive = true;
+		lumberjackAxeEquippedUntilAge = this.age + Math.max(0, lingerTicks);
+		equipStack(EquipmentSlot.MAINHAND, displayStack);
+	}
+
+	public void updateDisplayedLumberjackAxe(ItemStack axeStack)
+	{
+		if (!lumberjackAxeDisplayActive)
+			return;
+
+		if (axeStack == null || axeStack.isEmpty())
+		{
+			clearLumberjackAxeEquipment();
+			return;
+		}
+
+		ItemStack displayStack = axeStack.copy();
+		displayStack.setCount(1);
+		displayedLumberjackAxeStack = displayStack;
+		equipStack(EquipmentSlot.MAINHAND, displayStack);
+	}
+
+	public void clearLumberjackAxeEquipment()
+	{
+		if (!lumberjackAxeDisplayActive)
+			return;
+
+		ItemStack equippedStack = getEquippedStack(EquipmentSlot.MAINHAND);
+		if (equippedStack == displayedLumberjackAxeStack || ItemStack.areEqual(equippedStack, displayedLumberjackAxeStack))
+			equipStack(EquipmentSlot.MAINHAND, previousLumberjackMainHandStack.copy());
+
+		previousLumberjackMainHandStack = ItemStack.EMPTY;
+		displayedLumberjackAxeStack = ItemStack.EMPTY;
+		lumberjackAxeDisplayActive = false;
+		lumberjackAxeEquippedUntilAge = 0;
+	}
+
+	public void clearMissingLumberjackAxeEquipment()
+	{
+		ItemStack equippedStack = getEquippedStack(EquipmentSlot.MAINHAND);
+		if (isAxe(equippedStack.getItem()))
+			equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+
+		previousLumberjackMainHandStack = ItemStack.EMPTY;
+		displayedLumberjackAxeStack = ItemStack.EMPTY;
+		lumberjackAxeDisplayActive = false;
+		lumberjackAxeEquippedUntilAge = 0;
+	}
+
+	@Override
+	protected void afterNearbyItemPickedUp()
+	{
+		refreshAxeStatus();
+	}
+
+	@Override
+	public void setSettlerSkill(int skill)
+	{
+		super.setSettlerSkill(skill);
+		refreshAxeStatus();
+	}
+
+	@Override
+	public void setStack(int slot, ItemStack stack)
+	{
+		super.setStack(slot, stack);
+		refreshAxeStatus();
+	}
+
+	@Override
+	public ItemStack removeStack(int slot, int amount)
+	{
+		ItemStack removedStack = super.removeStack(slot, amount);
+		refreshAxeStatus();
+		return removedStack;
+	}
+
+	@Override
+	public ItemStack removeStack(int slot)
+	{
+		ItemStack removedStack = super.removeStack(slot);
+		refreshAxeStatus();
+		return removedStack;
+	}
+
+	@Override
+	public void setClientInventory(net.minecraft.util.collection.DefaultedList<ItemStack> inventory)
+	{
+		super.setClientInventory(inventory);
+		refreshAxeStatus();
+	}
+
+	public boolean hasUsableAxe()
+	{
+		return getAxeStatus() == AXE_STATUS_READY;
+	}
+
+	public boolean needsUsableAxe()
+	{
+		return getAxeStatus() != AXE_STATUS_READY;
+	}
+
+	public String getAxeNeedTooltip()
+	{
+		return getAxeStatus() == AXE_STATUS_TOO_ADVANCED
+			? "Axe requires higher laboring skill"
+			: "Needs an axe";
+	}
+
+	public ItemStack getBestUsableAxeStack()
+	{
+		return getBestInventoryItemStack(this::canUseAxe, LumberjackEntity::isBetterAxe);
+	}
+
+	public boolean hasInventoryLogs()
+	{
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (!stack.isEmpty() && isLogItem(stack.getItem()))
+				return true;
+		}
+
+		return false;
+	}
+
+	public BlockPos findLogDepositContainer(ServerWorld world)
+	{
+		return findLogDepositContainer(world, List.of());
+	}
+
+	public BlockPos findLogDepositContainer(ServerWorld world, List<BlockPos> excludedContainers)
+	{
+		BlockPos warehouseContainer = findDepositContainerInStructures(world, StructureType.WAREHOUSE, excludedContainers);
+		if (warehouseContainer != null)
+			return warehouseContainer;
+
+		return findDepositContainerInStructures(world, StructureType.TOWNHALL, excludedContainers);
+	}
+
+	public StorageFetchResult tickDepositLogsToStorage(ServerWorld world, BlockPos containerPos, double speed)
+	{
+		return tickInventoryItemsDepositToContainer(world, containerPos, LumberjackEntity::isLogItem, speed);
+	}
+
+	public List<ChunkPos> getSettlementTerritoryChunks()
+	{
+		Settlement settlement = getSettlement();
+		if (settlement == null)
+			return List.of();
+
+		return new ArrayList<>(settlement.getTerritory());
+	}
+
+	public boolean isInsideSettlementStructureBounds(ServerWorld world, BlockPos pos)
+	{
+		Settlement settlement = getSettlement();
+		if (world == null || pos == null || settlement == null)
+			return false;
+
+		for (Structure structure : settlement.getStructures())
+		{
+			if (!structure.isConstructed())
+				continue;
+
+			Box bounds = getStructureBounds(structure);
+			if (bounds != null && bounds.contains(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D))
+				return true;
+		}
+
+		return false;
+	}
+
+	private BlockPos findDepositContainerInStructures(ServerWorld world, StructureType structureType, List<BlockPos> excludedContainers)
+	{
+		Settlement settlement = getSettlement();
+		if (world == null || settlement == null)
+			return null;
+
+		for (Structure structure : settlement.getStructures())
+		{
+			if (!structure.isConstructed() || structure.getType() != structureType)
+				continue;
+
+			List<BlockPos> containerPositions = getStorageContainerPositions(world, structure);
+			for (BlockPos containerPos : containerPositions)
+				if (excludedContainers == null || !excludedContainers.contains(containerPos))
+					return containerPos;
+		}
+
+		return null;
+	}
+
+	private void refreshAxeStatus()
+	{
+		if (readingCustomData)
+			return;
+
+		int status = determineAxeStatus();
+		this.dataTracker.set(AXE_STATUS, status);
+		if (status != AXE_STATUS_READY)
+			clearMissingLumberjackAxeEquipment();
+	}
+
+	private void refreshPassiveState()
+	{
+		if (shouldRestInHome())
+		{
+			if (getWorld() instanceof ServerWorld world && isInsideOwnedHouse(world))
+				setState(LumberjackState.IDLE_IN_HOME);
+			else
+				setState(LumberjackState.GOING_HOME);
+			return;
+		}
+
+		if (getState() == LumberjackState.CUTTING_TREE && shouldWorkAsLumberjack())
+			return;
+
+		if (getState() == LumberjackState.DEPOSIT_LOGS && hasInventoryLogs())
+			return;
+
+		if ((needsUsableAxe() || isSearchingForBetterAxe()) && getWorld() instanceof ServerWorld world && SettlerCraftingGoal.hasAvailableWork(this, AXE_CRAFTING_REQUEST, world))
+		{
+			setState(LumberjackState.GATHER_TOOLS);
+			return;
+		}
+
+		if (hasInventoryLogs() && getWorld() instanceof ServerWorld world && findLogDepositContainer(world) != null)
+		{
+			setState(LumberjackState.DEPOSIT_LOGS);
+			return;
+		}
+
+		if (shouldWorkAsLumberjack())
+		{
+			setState(LumberjackState.SEARCHING_TREES);
+			return;
+		}
+
+		if (shouldIdleInTownHall())
+		{
+			setState(getNavigation().isIdle() ? LumberjackState.IDLE_IN_TOWNHALL : LumberjackState.GOING_TO_TOWNHALL);
+			return;
+		}
+
+		if (shouldIdleInHome() && getWorld() instanceof ServerWorld world && isInsideOwnedHouse(world))
+		{
+			setState(LumberjackState.IDLE_IN_HOME);
+			return;
+		}
+
+		if (shouldIdleInHome())
+		{
+			setState(LumberjackState.GOING_HOME);
+			return;
+		}
+
+		setState(LumberjackState.IDLE);
+	}
+
+	private void tickLumberjackAxeEquipment()
+	{
+		if (!lumberjackAxeDisplayActive || isEatingFood() || this.age < lumberjackAxeEquippedUntilAge)
+			return;
+
+		clearLumberjackAxeEquipment();
+	}
+
+	private void clearLoadedTransientMainHandEquipment()
+	{
+		equipStack(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+		setEatingFood(false);
+		previousLumberjackMainHandStack = ItemStack.EMPTY;
+		displayedLumberjackAxeStack = ItemStack.EMPTY;
+		lumberjackAxeDisplayActive = false;
+		lumberjackAxeEquippedUntilAge = 0;
+	}
+
+	private int determineAxeStatus()
+	{
+		boolean hasAnyAxe = false;
+
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			int requiredSkill = getAxeRequiredSkill(stack.getItem());
+			if (requiredSkill < 0)
+				continue;
+
+			hasAnyAxe = true;
+			if (requiredSkill <= getSettlerSkill())
+				return AXE_STATUS_READY;
+		}
+
+		return hasAnyAxe ? AXE_STATUS_TOO_ADVANCED : AXE_STATUS_MISSING;
+	}
+
+	private int getAxeStatus()
+	{
+		return this.dataTracker.get(AXE_STATUS);
+	}
+
+	private boolean isSearchingForBetterAxe()
+	{
+		return searchingForBetterAxe;
+	}
+
+	private void setSearchingForBetterAxe(boolean searchingForBetterAxe)
+	{
+		this.searchingForBetterAxe = searchingForBetterAxe;
+	}
+
+	private void refreshAxeUpgradeSearch(ServerWorld world)
+	{
+		if (needsUsableAxe() || !canUseBetterAxeThanInventory())
+		{
+			searchingForBetterAxe = false;
+			return;
+		}
+
+		searchingForBetterAxe = true;
+		if (!SettlerCraftingGoal.hasAvailableWork(this, AXE_CRAFTING_REQUEST, world))
+			searchingForBetterAxe = false;
+	}
+
+	private boolean canUseBetterAxeThanInventory()
+	{
+		for (Item item : getAxeCandidatesBestToWorst())
+		{
+			if (canUseAxe(item) && isBetterAxeThanInventory(item))
+				return true;
+		}
+
+		return false;
+	}
+
+	private boolean isBetterAxeThanInventory(Item item)
+	{
+		return isBetterAxe(item, getBestUsableAxeStack().getItem());
+	}
+
+	private boolean trySwapAxeFromContainer(ServerWorld world, BlockPos containerPos, Item betterAxeItem)
+	{
+		if (!searchingForBetterAxe)
+			return false;
+
+		boolean swapped = trySwapInventoryItemFromContainer(world, containerPos, betterAxeItem, this::canUseAxe, LumberjackEntity::isBetterAxe);
+		if (swapped)
+		{
+			searchingForBetterAxe = canUseBetterAxeThanInventory();
+			refreshAxeStatus();
+		}
+
+		return swapped;
+	}
+
+	private static boolean isBetterAxe(Item candidate, Item current)
+	{
+		int candidateSkill = getAxeRequiredSkill(candidate);
+		int currentSkill = getAxeRequiredSkill(current);
+		if (candidateSkill < 0)
+			return false;
+		if (currentSkill < 0)
+			return true;
+		if (candidateSkill != currentSkill)
+			return candidateSkill > currentSkill;
+
+		return candidate.getMaxDamage() > current.getMaxDamage();
+	}
+
+	private static Item[] getAxeCandidatesBestToWorst()
+	{
+		List<Item> axes = new ArrayList<>();
+		for (Item item : Registries.ITEM)
+		{
+			if (isAxe(item) && getAxeRequiredSkill(item) >= 0)
+				axes.add(item);
+		}
+
+		if (axes.isEmpty())
+			return AXES_BEST_TO_WORST;
+
+		axes.sort((first, second) -> isBetterAxe(first, second) ? -1 : isBetterAxe(second, first) ? 1 : 0);
+		return axes.toArray(new Item[0]);
+	}
+
+	private static boolean isAxe(Item item)
+	{
+		return item instanceof AxeItem;
+	}
+
+	private boolean canUseAxe(Item item)
+	{
+		int requiredSkill = getAxeRequiredSkill(item);
+		return requiredSkill >= 0 && requiredSkill <= getSettlerSkill();
+	}
+
+	public static int getAxeRequiredSkill(Item item)
+	{
+		if (!(item instanceof AxeItem))
+			return -1;
+
+		if (item == Items.GOLDEN_AXE)
+			return WOOD_AXE_SKILL;
+
+		int durability = item.getMaxDamage();
+		if (durability <= Items.WOODEN_AXE.getMaxDamage())
+			return WOOD_AXE_SKILL;
+		if (durability <= Items.STONE_AXE.getMaxDamage())
+			return interpolateAxeSkill(durability, Items.WOODEN_AXE.getMaxDamage(), Items.STONE_AXE.getMaxDamage(), WOOD_AXE_SKILL, STONE_AXE_SKILL);
+		if (durability <= Items.IRON_AXE.getMaxDamage())
+			return interpolateAxeSkill(durability, Items.STONE_AXE.getMaxDamage(), Items.IRON_AXE.getMaxDamage(), STONE_AXE_SKILL, IRON_AXE_SKILL);
+		if (durability <= Items.DIAMOND_AXE.getMaxDamage())
+			return interpolateAxeSkill(durability, Items.IRON_AXE.getMaxDamage(), Items.DIAMOND_AXE.getMaxDamage(), IRON_AXE_SKILL, DIAMOND_AXE_SKILL);
+		if (durability <= Items.NETHERITE_AXE.getMaxDamage())
+			return interpolateAxeSkill(durability, Items.DIAMOND_AXE.getMaxDamage(), Items.NETHERITE_AXE.getMaxDamage(), DIAMOND_AXE_SKILL, NETHERITE_AXE_SKILL);
+
+		return MAX_AXE_SKILL;
+	}
+
+	private static int interpolateAxeSkill(int durability, int lowerDurability, int upperDurability, int lowerSkill, int upperSkill)
+	{
+		if (upperDurability <= lowerDurability)
+			return upperSkill;
+
+		double progress = (durability - lowerDurability) / (double) (upperDurability - lowerDurability);
+		return MathHelper.clamp((int) Math.round(lowerSkill + progress * (upperSkill - lowerSkill)), lowerSkill, upperSkill);
+	}
+
+	public static boolean isLogItem(Item item)
+	{
+		if (!(item instanceof BlockItem blockItem))
+			return false;
+
+		return blockItem.getBlock().getDefaultState().isIn(BlockTags.LOGS);
+	}
+}

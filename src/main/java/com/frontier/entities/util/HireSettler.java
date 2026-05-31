@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.FarmerEntity;
+import com.frontier.entities.settler.LumberjackEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.settlements.SettlementManager;
 
@@ -71,6 +72,11 @@ public class HireSettler
 	public static void farmer(FarmerEntity farmer, String firstName, String lastName, String name, String faction, String profession, String expertise, int hunger, int morale, int skill, UUID uuid, String gender, World world)
 	{
 		hire(farmer, firstName, lastName, name, faction, profession, expertise, hunger, morale, skill, uuid, gender, world);
+	}
+
+	public static void lumberjack(LumberjackEntity lumberjack, String firstName, String lastName, String name, String faction, String profession, String expertise, int hunger, int morale, int skill, UUID uuid, String gender, World world)
+	{
+		hire(lumberjack, firstName, lastName, name, faction, profession, expertise, hunger, morale, skill, uuid, gender, world);
 	}
 
 	private static void hire(SettlerEntity settler, String firstName, String lastName, String name, String faction, String profession, String expertise, int hunger, int morale, int skill, UUID uuid, String gender, World world)

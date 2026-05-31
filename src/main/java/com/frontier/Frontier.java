@@ -25,13 +25,10 @@ public class Frontier implements ModInitializer
 	public static String MOD_ID = "frontier";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
  
-    // Idling in home goal should letter settler do a variety of things (resting in bed, sitting on "chair", cooking food, crafting items, putting up paintings, etc)
     // Implement dialogue system
 
-    //  - Use farm blueprint to designate a plot
-    //  - Farmer can toggle working at only designated plots
-
-    // Determine how skill affects the efficiency of the farmer and their work ethic
+    //  - Use farm blueprint to designate a plot?
+    //  - Farmer can toggle working at only designated plots!
 
     @Override
     public void onInitialize()

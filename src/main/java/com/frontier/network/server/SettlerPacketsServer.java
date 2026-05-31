@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.frontier.Frontier;
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.FarmerEntity;
+import com.frontier.entities.settler.LumberjackEntity;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.HireSettler;
@@ -97,6 +98,12 @@ final class SettlerPacketsServer
 								FarmerEntity farmer = FrontierEntities.FARMER_ENTITY.create(world);
 								farmer.refreshPositionAndAngles(settlerPos, 0, 0);
 								HireSettler.farmer(farmer, settlerFirstName, settlerLastName, settlerName, settlerFaction, "Farmer", settlerExpertise, settlerHunger, settlerMorale, settlerSkill, settlerUUID, settlerGender, world);
+								break;
+							case "LUMBERJACK":
+								nomad.remove(RemovalReason.DISCARDED);
+								LumberjackEntity lumberjack = FrontierEntities.LUMBERJACK_ENTITY.create(world);
+								lumberjack.refreshPositionAndAngles(settlerPos, 0, 0);
+								HireSettler.lumberjack(lumberjack, settlerFirstName, settlerLastName, settlerName, settlerFaction, "Lumberjack", settlerExpertise, settlerHunger, settlerMorale, settlerSkill, settlerUUID, settlerGender, world);
 								break;
 							default:
 								Frontier.LOGGER.error("FrontierPacketsServer() - No settler profession found!");

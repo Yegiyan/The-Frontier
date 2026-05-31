@@ -826,6 +826,37 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		return StorageFetchResult.MOVING;
 	}
 
+	public StorageFetchResult tickInventoryItemsDepositToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> shouldDepositItem, double speed)
+	{
+		if (isLingeringAfterStorageInteraction())
+		{
+			getNavigation().stop();
+			return StorageFetchResult.LINGERING;
+		}
+
+		if (containerPos == null || shouldDepositItem == null)
+			return StorageFetchResult.NO_TARGET;
+
+		if (getContainerInventory(world, containerPos) == null)
+			return StorageFetchResult.TARGET_MISSING;
+
+		if (isWithinStorageInteractionDistance(containerPos))
+		{
+			if (transferInventoryItemsToContainer(world, containerPos, shouldDepositItem) > 0)
+			{
+				syncInventory();
+				markDirty();
+				startStorageInteractionLinger();
+				return StorageFetchResult.TRANSFERRED;
+			}
+
+			return StorageFetchResult.TRANSFER_FAILED;
+		}
+
+		moveToStorageInteractionTarget(containerPos, speed);
+		return StorageFetchResult.MOVING;
+	}
+
 	public BlockPos findOwnedHouseContainerClosestToClaimedBed(ServerWorld world)
 	{
 		House ownedHouse = getOwnedHouse(world);
@@ -876,6 +907,49 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 			ItemStack sourceStack = getInventory().getStack(slot);
 			if (sourceStack.isEmpty() || !managedItem.test(sourceStack.getItem()))
+				continue;
+
+			ItemStack remainingStack = sourceStack.copy();
+			if (!insertStackIntoInventory(containerInventory, remainingStack))
+			{
+				int moved = sourceStack.getCount() - remainingStack.getCount();
+				if (moved > 0)
+				{
+					sourceStack.setCount(remainingStack.getCount());
+					transferred += moved;
+				}
+				continue;
+			}
+
+			transferred += sourceStack.getCount();
+			getInventory().setStack(slot, ItemStack.EMPTY);
+		}
+
+		if (transferred > 0)
+		{
+			containerInventory.markDirty();
+			blockEntity.markDirty();
+			animateContainerTransfer(world, containerPos, blockEntity);
+		}
+
+		return transferred;
+	}
+
+	private int transferInventoryItemsToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> shouldDepositItem)
+	{
+		if (world == null || containerPos == null || shouldDepositItem == null)
+			return 0;
+
+		BlockEntity blockEntity = world.getBlockEntity(containerPos);
+		Inventory containerInventory = getContainerInventory(world, containerPos);
+		if (containerInventory == null)
+			return 0;
+
+		int transferred = 0;
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack sourceStack = getInventory().getStack(slot);
+			if (sourceStack.isEmpty() || !shouldDepositItem.test(sourceStack.getItem()))
 				continue;
 
 			ItemStack remainingStack = sourceStack.copy();
