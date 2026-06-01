@@ -13,8 +13,10 @@ import net.minecraft.client.render.MapRenderer;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.texture.MapDecorationsAtlasManager;
 import net.minecraft.client.texture.TextureManager;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.component.type.MapIdComponent;
 import net.minecraft.item.map.MapState;
 
 public class RegionMapRenderer extends MapRenderer
@@ -22,18 +24,18 @@ public class RegionMapRenderer extends MapRenderer
     public static int minX, minZ, maxX, maxZ;
     public static boolean isRenderingEnabled = false;
     
-    public RegionMapRenderer(TextureManager textureManager)
+    public RegionMapRenderer(TextureManager textureManager, MapDecorationsAtlasManager mapDecorationsAtlasManager)
     {
-        super(textureManager);
+        super(textureManager, mapDecorationsAtlasManager);
     }
 
     @Override
-    public void draw(MatrixStack matrices, VertexConsumerProvider vertexConsumers, int id, MapState state, boolean hidePlayerIcons, int light)
+    public void draw(MatrixStack matrices, VertexConsumerProvider vertexConsumers, MapIdComponent id, MapState state, boolean hidePlayerIcons, int light)
     {
         renderRegions(matrices, vertexConsumers, id, state, light);
     }
 
-	private void renderRegions(MatrixStack matrices, VertexConsumerProvider vertexConsumers, int id, MapState state, int light)
+	private void renderRegions(MatrixStack matrices, VertexConsumerProvider vertexConsumers, MapIdComponent id, MapState state, int light)
      {
     	if (!isRenderingEnabled)
     		return;
@@ -109,8 +111,8 @@ public class RegionMapRenderer extends MapRenderer
         float endZ = mapToWorldCoord(z2 * scale, state.centerZ, state.scale);
 
         Matrix4f matrix = matrices.peek().getPositionMatrix();
-        vertexConsumer.vertex(matrix, startX, startZ, 0).color(r, g, b, 255).light(light).normal(1, 1, 1).next();
-        vertexConsumer.vertex(matrix, endX, endZ, 0).color(r, g, b, 255).light(light).normal(1, 1, 1).next();
+        vertexConsumer.vertex(matrix, startX, startZ, 0).color(r, g, b, 255).light(light).normal(1, 1, 1);
+        vertexConsumer.vertex(matrix, endX, endZ, 0).color(r, g, b, 255).light(light).normal(1, 1, 1);
     }
 
     private int worldToMapCoord(int worldCoordinate, int scale)

@@ -18,9 +18,11 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.recipe.CraftingRecipe;
 import net.minecraft.recipe.Ingredient;
+import net.minecraft.recipe.RecipeEntry;
 import net.minecraft.recipe.RecipeType;
 import net.minecraft.recipe.ShapedRecipe;
 import net.minecraft.recipe.ShapelessRecipe;
+import net.minecraft.recipe.input.CraftingRecipeInput;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
@@ -407,13 +409,13 @@ public class SettlerCraftingGoal extends Goal
 		if (!hasRequiredIngredientsInInventory())
 			return false;
 
-		CraftingInventory craftingInventory = craftingPlan.createInventory();
-		ItemStack outputStack = craftingPlan.recipe.craft(craftingInventory, world.getRegistryManager());
+		CraftingRecipeInput recipeInput = craftingPlan.createInput();
+		ItemStack outputStack = craftingPlan.recipe.craft(recipeInput, world.getRegistryManager());
 		if (outputStack.isEmpty())
 			return false;
 
 		List<ItemStack> additions = new ArrayList<>();
-		DefaultedList<ItemStack> remainders = craftingPlan.recipe.getRemainder(craftingInventory);
+		DefaultedList<ItemStack> remainders = craftingPlan.recipe.getRemainder(recipeInput);
 		for (ItemStack remainder : remainders)
 		{
 			if (!remainder.isEmpty())
@@ -567,9 +569,10 @@ public class SettlerCraftingGoal extends Goal
 			if (!request.canUseOutput(settler, outputCandidate))
 				continue;
 
-			for (CraftingRecipe recipe : world.getRecipeManager().listAllOfType(RecipeType.CRAFTING))
+			for (RecipeEntry<CraftingRecipe> recipeEntry : world.getRecipeManager().listAllOfType(RecipeType.CRAFTING))
 			{
-				ItemStack outputStack = recipe.getOutput(world.getRegistryManager());
+				CraftingRecipe recipe = recipeEntry.value();
+				ItemStack outputStack = recipe.getResult(world.getRegistryManager());
 				if (outputStack.isEmpty() || outputStack.getItem() != outputCandidate || !recipe.fits(3, 3))
 					continue;
 
@@ -758,7 +761,7 @@ public class SettlerCraftingGoal extends Goal
 		{
 			if (stackToInsert.isEmpty())
 				return true;
-			if (stack.isEmpty() || !ItemStack.canCombine(stack, stackToInsert))
+			if (stack.isEmpty() || !ItemStack.areItemsAndComponentsEqual(stack, stackToInsert))
 				continue;
 
 			int space = stack.getMaxCount() - stack.getCount();
@@ -809,9 +812,10 @@ public class SettlerCraftingGoal extends Goal
 			}
 		}
 
-		private CraftingInventory createInventory()
+		private CraftingRecipeInput createInput()
 		{
-			return new CraftingInventory(null, 3, 3, DefaultedList.copyOf(ItemStack.EMPTY, gridStacks.toArray(new ItemStack[0])));
+			CraftingInventory inventory = new CraftingInventory(null, 3, 3, DefaultedList.copyOf(ItemStack.EMPTY, gridStacks.toArray(new ItemStack[0])));
+			return inventory.createRecipeInput();
 		}
 	}
 

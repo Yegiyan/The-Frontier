@@ -4,7 +4,7 @@ import java.util.UUID;
 
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.PlayerCardScreen;
-import com.frontier.network.FrontierPacketIds;
+import com.frontier.network.FrontierPayloads;
 import com.frontier.regions.RegionManager;
 import com.frontier.register.FrontierKeyBindings;
 import com.frontier.renderers.RegionMapRenderer;
@@ -12,14 +12,12 @@ import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
 import com.frontier.structures.Structure;
 
-import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.minecraft.network.PacketByteBuf;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.world.World;
@@ -54,7 +52,7 @@ public class FrontierManager
 		{
 			ServerPlayerEntity player = handler.player;
 			UUID playerUUID = player.getUuid();
-			PlayerData playerData = PlayerData.players.getOrDefault(playerUUID, new PlayerData(playerUUID, player.getEntityName(), "N/A", "Adventurer", 0, server));
+			PlayerData playerData = PlayerData.players.getOrDefault(playerUUID, new PlayerData(playerUUID, player.getGameProfile().getName(), "N/A", "Adventurer", 0, server));
 			if (!PlayerData.players.containsKey(playerUUID))
 			{
 				PlayerData.players.put(playerUUID, playerData);
@@ -143,7 +141,7 @@ public class FrontierManager
 				if (client.currentScreen instanceof PlayerCardScreen)
 					client.setScreen(null);
 				else
-					ClientPlayNetworking.send(FrontierPacketIds.SETTLEMENT_RESOURCES_REQUEST_PLAYER_ID, new PacketByteBuf(Unpooled.buffer()));
+					ClientPlayNetworking.send(FrontierPayloads.SettlementResourcesRequestPlayer.INSTANCE);
 			}
 
 			if (FrontierKeyBindings.keyToggleRegions.wasPressed())

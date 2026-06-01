@@ -62,16 +62,16 @@ public class ArchitectEntity extends SettlerEntity
 
 	public static final Identifier[] ARCHITECT_TEXTURES_MALE = new Identifier[]
 	{
-	        new Identifier("frontier", "textures/entity/architect/architect_male_0.png"),
-	        new Identifier("frontier", "textures/entity/architect/architect_male_1.png"),
-	        new Identifier("frontier", "textures/entity/architect/architect_male_2.png"),
+	        Identifier.of("frontier", "textures/entity/architect/architect_male_0.png"),
+	        Identifier.of("frontier", "textures/entity/architect/architect_male_1.png"),
+	        Identifier.of("frontier", "textures/entity/architect/architect_male_2.png"),
 	};
 	
 	public static final Identifier[] ARCHITECT_TEXTURES_FEMALE = new Identifier[]
 	{
-			new Identifier("frontier", "textures/entity/architect/architect_female_0.png"),
-			new Identifier("frontier", "textures/entity/architect/architect_female_1.png"),
-			new Identifier("frontier", "textures/entity/architect/architect_female_2.png"),
+			Identifier.of("frontier", "textures/entity/architect/architect_female_0.png"),
+			Identifier.of("frontier", "textures/entity/architect/architect_female_1.png"),
+			Identifier.of("frontier", "textures/entity/architect/architect_female_2.png"),
 	};
 	
 	private ArchitectState currentState = ArchitectState.GOING_TO_TOWNHALL;
@@ -81,13 +81,19 @@ public class ArchitectEntity extends SettlerEntity
 	public ArchitectEntity(EntityType<? extends PathAwareEntity> entityType, World world)
 	{
 	    super(entityType, world);
-	    this.dataTracker.startTracking(ARCHITECT_STATE, currentState.ordinal());
-	    this.dataTracker.startTracking(AUTO_REPAIR_ENABLED, false);
-	    this.dataTracker.startTracking(NEEDS_MATERIALS, false);
 	    if (!world.isClient)
 		{
 	    	getInventory().setStack(0, new ItemStack(Items.WOODEN_SHOVEL, 1));
 		}
+	}
+
+	@Override
+	protected void initDataTracker(DataTracker.Builder builder)
+	{
+		super.initDataTracker(builder);
+		builder.add(ARCHITECT_STATE, ArchitectState.GOING_TO_TOWNHALL.ordinal());
+		builder.add(AUTO_REPAIR_ENABLED, false);
+		builder.add(NEEDS_MATERIALS, false);
 	}
 	
 	@Override
@@ -104,9 +110,9 @@ public class ArchitectEntity extends SettlerEntity
 	}
 	
 	@Override
-	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, EntityData entityData, NbtCompound entityNbt)
+	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, EntityData entityData)
 	{
-		entityData = super.initialize(world, difficulty, spawnReason, entityData, entityNbt);
+		entityData = super.initialize(world, difficulty, spawnReason, entityData);
 	    return entityData;
 	}
 	

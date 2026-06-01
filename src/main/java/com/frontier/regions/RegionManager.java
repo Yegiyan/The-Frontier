@@ -1,7 +1,8 @@
 package com.frontier.regions;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
@@ -22,6 +23,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtSizeTracker;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -158,8 +160,9 @@ public class RegionManager
     
     public static void saveRegionData(World world)
     {
-        File saveDir = world.getServer().getSavePath(WorldSavePath.ROOT).toFile();
-        File nbtFile = new File(saveDir, "thefrontier/RegionData.nbt");
+        Path saveDir = world.getServer().getSavePath(WorldSavePath.ROOT);
+        Path frontierDir = saveDir.resolve("thefrontier");
+        Path nbtFile = frontierDir.resolve("RegionData.nbt");
 
         NbtCompound regionsCompound = new NbtCompound();
 
@@ -195,6 +198,7 @@ public class RegionManager
 
         try
         {
+        	Files.createDirectories(frontierDir);
         	NbtIo.writeCompressed(nbt, nbtFile);
         	Frontier.LOGGER.info("Saving regions");
         } 
@@ -203,13 +207,13 @@ public class RegionManager
 
     public static void loadRegionData(World world)
     {
-        File saveDir = world.getServer().getSavePath(WorldSavePath.ROOT).toFile();
-        File nbtFile = new File(saveDir, "thefrontier/RegionData.nbt");
-        if (!nbtFile.exists()) return;
+        Path saveDir = world.getServer().getSavePath(WorldSavePath.ROOT);
+        Path nbtFile = saveDir.resolve("thefrontier").resolve("RegionData.nbt");
+        if (!Files.exists(nbtFile)) return;
 
         try
         {
-        	NbtCompound nbt = NbtIo.readCompressed(nbtFile);
+        	NbtCompound nbt = NbtIo.readCompressed(nbtFile, NbtSizeTracker.ofUnlimitedBytes());
         	NbtCompound regionsCompound = nbt.getCompound("Regions");
 
             regions.clear();
@@ -357,11 +361,11 @@ public class RegionManager
     public static String getBiomeName(PlayerEntity player)
 	{
 		RegistryEntry<Biome> biomeEntry = player.getWorld().getBiome(player.getBlockPos());
-		RegistryKey<Biome> biomeKey = biomeEntry.getKey().get();
-        Identifier biomeId = biomeKey.getValue();
         String biomeName = "Unknown";
         if (biomeEntry.getKey().isPresent())
         {
+        	RegistryKey<Biome> biomeKey = biomeEntry.getKey().get();
+	        Identifier biomeId = biomeKey.getValue();
         	biomeName = biomeId.toString();
 	        int colonIndex = biomeName.indexOf(':');
 	        if (colonIndex != -1)

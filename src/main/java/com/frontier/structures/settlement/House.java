@@ -313,7 +313,7 @@ public class House extends Structure
     	{
     		NbtCompound bedNbt = list.getCompound(i);
     		BlockPos bedPos = BlockPos.fromLong(bedNbt.getLong("Position"));
-    		Block block = Registries.BLOCK.get(new Identifier(bedNbt.getString("Block")));
+    		Block block = Registries.BLOCK.get(Identifier.of(bedNbt.getString("Block")));
     		if (block instanceof BedBlock)
     			originalBedBlocks.put(bedPos, block);
     	}

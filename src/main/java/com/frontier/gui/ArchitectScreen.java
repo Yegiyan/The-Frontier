@@ -12,13 +12,12 @@ import com.frontier.gui.util.CheckboxElement;
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextUtil.TextAlign;
 import com.frontier.gui.util.TextureElement;
-import com.frontier.network.FrontierPacketIds;
+import com.frontier.network.FrontierPayloads;
 import com.frontier.settlements.Blueprint;
 import com.frontier.settlements.Settlement;
 import com.frontier.structures.Structure;
 import com.frontier.util.FrontierUtil;
 
-import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
@@ -36,7 +35,6 @@ import net.minecraft.block.DeadCoralFanBlock;
 import net.minecraft.block.DeadCoralWallFanBlock;
 import net.minecraft.block.FungusBlock;
 import net.minecraft.block.GlowLichenBlock;
-import net.minecraft.block.MelonBlock;
 import net.minecraft.block.MushroomBlock;
 import net.minecraft.block.MushroomPlantBlock;
 import net.minecraft.block.NetherWartBlock;
@@ -49,6 +47,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ArmorItem;
 import net.minecraft.item.ArrowItem;
@@ -60,7 +59,6 @@ import net.minecraft.item.BrushItem;
 import net.minecraft.item.BucketItem;
 import net.minecraft.item.CompassItem;
 import net.minecraft.item.CrossbowItem;
-import net.minecraft.item.DyeableHorseArmorItem;
 import net.minecraft.item.EggItem;
 import net.minecraft.item.ElytraItem;
 import net.minecraft.item.EmptyMapItem;
@@ -75,14 +73,12 @@ import net.minecraft.item.FishingRodItem;
 import net.minecraft.item.FlintAndSteelItem;
 import net.minecraft.item.GoatHornItem;
 import net.minecraft.item.HoeItem;
-import net.minecraft.item.HorseArmorItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.item.KnowledgeBookItem;
 import net.minecraft.item.LeadItem;
 import net.minecraft.item.MinecartItem;
-import net.minecraft.item.MusicDiscItem;
 import net.minecraft.item.NameTagItem;
 import net.minecraft.item.OnAStickItem;
 import net.minecraft.item.PickaxeItem;
@@ -96,7 +92,6 @@ import net.minecraft.item.SwordItem;
 import net.minecraft.item.TridentItem;
 import net.minecraft.item.WritableBookItem;
 import net.minecraft.item.WrittenBookItem;
-import net.minecraft.network.PacketByteBuf;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.text.MutableText;
@@ -111,62 +106,62 @@ public class ArchitectScreen extends Screen
 	public static final int UI_OFFSET_X = 0;
     public static final int UI_OFFSET_Y = 72;
     
-    private static final Identifier BACKGROUND_TEXTURE = new Identifier("minecraft", "textures/gui/demo_background.png");
+    private static final Identifier BACKGROUND_TEXTURE = Identifier.of("minecraft", "textures/gui/demo_background.png");
     public static final int BACKGROUND_WIDTH = 256;
     public static final int BACKGROUND_HEIGHT = 338;
 	
-    private static final Identifier NAMEPLATE_TEXTURE = new Identifier("minecraft", "textures/gui/social_interactions.png");
-    private static final Identifier SEPARATOR_TEXTURE = new Identifier("minecraft", "textures/gui/header_separator.png");
-    private static final Identifier HANGINGSIGN_TEXTURE = new Identifier("minecraft", "textures/gui/hanging_signs/spruce.png");
-    private static final Identifier EMERALD_TEXTURE = new Identifier("minecraft", "textures/item/emerald.png");    
-    private static final Identifier INFO_TEXTURE = new Identifier("minecraft", "textures/gui/widgets.png");
-    private static final Identifier REPAIR_BUTTON_TEXTURE = new Identifier("minecraft", "textures/gui/report_button.png");
+    private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "textures/gui/social_interactions.png");
+    private static final Identifier SEPARATOR_TEXTURE = Identifier.of("minecraft", "textures/gui/header_separator.png");
+    private static final Identifier HANGINGSIGN_TEXTURE = Identifier.of("minecraft", "textures/gui/hanging_signs/spruce.png");
+    private static final Identifier EMERALD_TEXTURE = Identifier.of("minecraft", "textures/item/emerald.png");    
+    private static final Identifier INFO_TEXTURE = Identifier.of("minecraft", "textures/gui/widgets.png");
+    private static final Identifier REPAIR_BUTTON_TEXTURE = Identifier.of("minecraft", "textures/gui/report_button.png");
 
-    private static final Identifier TOWNHALL_TEXTURE = new Identifier("minecraft", "textures/item/bell.png");
-    private static final Identifier WAREHOUSE_TEXTURE = new Identifier("minecraft", "textures/block/barrel_side.png");
-    private static final Identifier HOUSE_TEXTURE = new Identifier("minecraft", "textures/block/oak_door_top.png");
-    private static final Identifier ROAD_TEXTURE = new Identifier("minecraft", "textures/block/dirt_path_side.png");
-    private static final Identifier BRIDGE_TEXTURE = new Identifier("minecraft", "textures/block/stripped_bamboo_block.png");
+    private static final Identifier TOWNHALL_TEXTURE = Identifier.of("minecraft", "textures/item/bell.png");
+    private static final Identifier WAREHOUSE_TEXTURE = Identifier.of("minecraft", "textures/block/barrel_side.png");
+    private static final Identifier HOUSE_TEXTURE = Identifier.of("minecraft", "textures/block/oak_door_top.png");
+    private static final Identifier ROAD_TEXTURE = Identifier.of("minecraft", "textures/block/dirt_path_side.png");
+    private static final Identifier BRIDGE_TEXTURE = Identifier.of("minecraft", "textures/block/stripped_bamboo_block.png");
     
-    private static final Identifier BARRACKS_TEXTURE = new Identifier("minecraft", "textures/block/fletching_table_front.png");
-    private static final Identifier WATCHTOWER_TEXTURE = new Identifier("minecraft", "textures/block/redstone_lamp_on.png");
-    private static final Identifier BOUNTYHALL_TEXTURE = new Identifier("minecraft", "textures/block/spawner.png");
-    private static final Identifier WALL_TEXTURE = new Identifier("minecraft", "textures/block/stone_bricks.png");
+    private static final Identifier BARRACKS_TEXTURE = Identifier.of("minecraft", "textures/block/fletching_table_front.png");
+    private static final Identifier WATCHTOWER_TEXTURE = Identifier.of("minecraft", "textures/block/redstone_lamp_on.png");
+    private static final Identifier BOUNTYHALL_TEXTURE = Identifier.of("minecraft", "textures/block/spawner.png");
+    private static final Identifier WALL_TEXTURE = Identifier.of("minecraft", "textures/block/stone_bricks.png");
     
-    private static final Identifier FARM_TEXTURE = new Identifier("minecraft", "textures/block/wheat_stage6.png");
-    private static final Identifier FISHERY_TEXTURE = new Identifier("minecraft", "textures/block/tube_coral.png");
-    private static final Identifier LODGE_TEXTURE = new Identifier("minecraft", "textures/block/cave_vines_plant.png");
-    private static final Identifier GROVE_TEXTURE = new Identifier("minecraft", "textures/block/oak_log_top.png");
-    private static final Identifier MINE_TEXTURE = new Identifier("minecraft", "textures/block/gold_ore.png");
+    private static final Identifier FARM_TEXTURE = Identifier.of("minecraft", "textures/block/wheat_stage6.png");
+    private static final Identifier FISHERY_TEXTURE = Identifier.of("minecraft", "textures/block/tube_coral.png");
+    private static final Identifier LODGE_TEXTURE = Identifier.of("minecraft", "textures/block/cave_vines_plant.png");
+    private static final Identifier GROVE_TEXTURE = Identifier.of("minecraft", "textures/block/oak_log_top.png");
+    private static final Identifier MINE_TEXTURE = Identifier.of("minecraft", "textures/block/gold_ore.png");
     
-    private static final Identifier ALCHEMYLAB_TEXTURE = new Identifier("minecraft", "textures/block/brewing_stand_base.png");
-    private static final Identifier ARCANUM_TEXTURE = new Identifier("minecraft", "textures/block/amethyst_block.png");
-    private static final Identifier BLACKSMITH_TEXTURE = new Identifier("minecraft", "textures/block/blast_furnace_front.png");
-    private static final Identifier CARTOGRAPHY_TEXTURE = new Identifier("minecraft", "textures/block/cartography_table_top.png");
-    private static final Identifier FLETCHERY_TEXTURE = new Identifier("minecraft", "textures/block/fletching_table_top.png");
-    private static final Identifier TANNERY_TEXTURE = new Identifier("minecraft", "textures/block/loom_front.png");
+    private static final Identifier ALCHEMYLAB_TEXTURE = Identifier.of("minecraft", "textures/block/brewing_stand_base.png");
+    private static final Identifier ARCANUM_TEXTURE = Identifier.of("minecraft", "textures/block/amethyst_block.png");
+    private static final Identifier BLACKSMITH_TEXTURE = Identifier.of("minecraft", "textures/block/blast_furnace_front.png");
+    private static final Identifier CARTOGRAPHY_TEXTURE = Identifier.of("minecraft", "textures/block/cartography_table_top.png");
+    private static final Identifier FLETCHERY_TEXTURE = Identifier.of("minecraft", "textures/block/fletching_table_top.png");
+    private static final Identifier TANNERY_TEXTURE = Identifier.of("minecraft", "textures/block/loom_front.png");
     
-    private static final Identifier APIARY_TEXTURE = new Identifier("minecraft", "textures/block/bee_nest_front.png");
-    private static final Identifier CHICKENCOOP_TEXTURE = new Identifier("minecraft", "textures/block/spruce_trapdoor.png");
-    private static final Identifier COWBARN_TEXTURE = new Identifier("minecraft", "textures/block/composter_bottom.png");
-    private static final Identifier PIGPEN_TEXTURE = new Identifier("minecraft", "textures/block/packed_mud.png");
-    private static final Identifier SHEEPPASTURE_TEXTURE = new Identifier("minecraft", "textures/block/white_wool.png");
-    private static final Identifier STABLE_TEXTURE = new Identifier("minecraft", "textures/block/hay_block_side.png");
+    private static final Identifier APIARY_TEXTURE = Identifier.of("minecraft", "textures/block/bee_nest_front.png");
+    private static final Identifier CHICKENCOOP_TEXTURE = Identifier.of("minecraft", "textures/block/spruce_trapdoor.png");
+    private static final Identifier COWBARN_TEXTURE = Identifier.of("minecraft", "textures/block/composter_bottom.png");
+    private static final Identifier PIGPEN_TEXTURE = Identifier.of("minecraft", "textures/block/packed_mud.png");
+    private static final Identifier SHEEPPASTURE_TEXTURE = Identifier.of("minecraft", "textures/block/white_wool.png");
+    private static final Identifier STABLE_TEXTURE = Identifier.of("minecraft", "textures/block/hay_block_side.png");
     
-    private static final Identifier BAKERY_TEXTURE = new Identifier("minecraft", "textures/block/cake_side.png");
-    private static final Identifier ABATTOIR_TEXTURE = new Identifier("minecraft", "textures/block/smoker_front.png");
-    private static final Identifier GREENGROCERY_TEXTURE = new Identifier("minecraft", "textures/block/azalea_leaves.png");
-    private static final Identifier WOODSHOP_TEXTURE = new Identifier("minecraft", "textures/block/stripped_oak_log.png");
-    private static final Identifier MASONRY_TEXTURE = new Identifier("minecraft", "textures/block/bricks.png");
+    private static final Identifier BAKERY_TEXTURE = Identifier.of("minecraft", "textures/block/cake_side.png");
+    private static final Identifier ABATTOIR_TEXTURE = Identifier.of("minecraft", "textures/block/smoker_front.png");
+    private static final Identifier GREENGROCERY_TEXTURE = Identifier.of("minecraft", "textures/block/azalea_leaves.png");
+    private static final Identifier WOODSHOP_TEXTURE = Identifier.of("minecraft", "textures/block/stripped_oak_log.png");
+    private static final Identifier MASONRY_TEXTURE = Identifier.of("minecraft", "textures/block/bricks.png");
     
-    private static final Identifier MARKETPLACE_TEXTURE = new Identifier("minecraft", "textures/block/emerald_block.png");
-    private static final Identifier TAVERN_TEXTURE = new Identifier("minecraft", "textures/block/jukebox_side.png");
+    private static final Identifier MARKETPLACE_TEXTURE = Identifier.of("minecraft", "textures/block/emerald_block.png");
+    private static final Identifier TAVERN_TEXTURE = Identifier.of("minecraft", "textures/block/jukebox_side.png");
     
-    private static final Identifier CHURCH_TEXTURE = new Identifier("minecraft", "textures/block/glass.png");
-    private static final Identifier LIBRARY_TEXTURE = new Identifier("minecraft", "textures/block/chiseled_bookshelf_occupied.png");
-    private static final Identifier CEMETERY_TEXTURE = new Identifier("minecraft", "textures/block/iron_bars.png");
-    private static final Identifier WELL_TEXTURE = new Identifier("minecraft", "textures/block/chain.png");
-    private static final Identifier FOUNTAIN_TEXTURE = new Identifier("minecraft", "textures/block/dark_prismarine.png");
+    private static final Identifier CHURCH_TEXTURE = Identifier.of("minecraft", "textures/block/glass.png");
+    private static final Identifier LIBRARY_TEXTURE = Identifier.of("minecraft", "textures/block/chiseled_bookshelf_occupied.png");
+    private static final Identifier CEMETERY_TEXTURE = Identifier.of("minecraft", "textures/block/iron_bars.png");
+    private static final Identifier WELL_TEXTURE = Identifier.of("minecraft", "textures/block/chain.png");
+    private static final Identifier FOUNTAIN_TEXTURE = Identifier.of("minecraft", "textures/block/dark_prismarine.png");
     
     private List<TextureElement> blueprintTextures = new ArrayList<>();
     private List<TextureElement> upgradeTextures = new ArrayList<>();
@@ -400,10 +395,7 @@ public class ArchitectScreen extends Screen
 			Structure structure = visibleUpgradeStructures.get(i);
 			ButtonWidget upgradeButton = ButtonWidget.builder(Text.literal(structure.getName()), button ->
 			{
-				PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-				passedData.writeUuid(structure.getUUID());
-				passedData.writeUuid(architect.getUuid());
-				ClientPlayNetworking.send(FrontierPacketIds.UPGRADE_STRUCTURE_ID, passedData);
+				ClientPlayNetworking.send(new FrontierPayloads.UpgradeStructure(structure.getUUID(), architect.getUuid()));
 				MinecraftClient.getInstance().setScreen(null);
 			}).dimensions(startX, startY + (i * UPGRADE_ROW_SPACING), UPGRADE_BUTTON_WIDTH, UPGRADE_BUTTON_HEIGHT).build();
 			upgradeButton.active = canUpgradeStructure(structure);
@@ -421,10 +413,7 @@ public class ArchitectScreen extends Screen
             PlayerData playerData = PlayerData.players.get(this.player.getUuid());
             if (this.player != null && playerData != null)
             {
-                PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-                passedData.writeInt(getEffectiveBlueprintCost(blueprint));
-                passedData.writeEnumConstant(blueprint);
-                ClientPlayNetworking.send(FrontierPacketIds.BUY_BLUEPRINT_ID, passedData);
+                ClientPlayNetworking.send(new FrontierPayloads.BuyBlueprint(getEffectiveBlueprintCost(blueprint), blueprint));
                 MinecraftClient.getInstance().setScreen(null);
             }
         }).dimensions(backgroundPosX + 192, backgroundPosY + 63, 45, 20).build();
@@ -873,7 +862,7 @@ public class ArchitectScreen extends Screen
 			buyButton.setTooltip(Tooltip.of(Text.literal("Not enough inventory space!")));
 		}
 
-	    this.renderBackground(context);
+	    this.renderBackground(context, mouseX, mouseY, delta);
 	    context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 	    super.render(context, mouseX, mouseY, delta);
 
@@ -1589,7 +1578,7 @@ public class ArchitectScreen extends Screen
 	        
 	        if (block instanceof CakeBlock
 	         || block instanceof CandleCakeBlock
-	         || block instanceof MelonBlock
+	         || block.equals(Blocks.MELON)
 	         || block instanceof PumpkinBlock
 	         || block instanceof SweetBerryBushBlock
 	         || item.equals(Items.GLOW_BERRIES)
@@ -1650,7 +1639,7 @@ public class ArchitectScreen extends Screen
 	     || itemStack.getItem() instanceof WritableBookItem
 	     || itemStack.getItem() instanceof WrittenBookItem
 	     || itemStack.getItem() instanceof ElytraItem
-	     || itemStack.getItem() instanceof MusicDiscItem
+	     || itemStack.contains(DataComponentTypes.JUKEBOX_PLAYABLE)
 	     || itemStack.getItem() instanceof GoatHornItem
 	     || itemStack.getItem() instanceof MinecartItem
 	     || itemStack.getItem() instanceof NameTagItem
@@ -1667,11 +1656,13 @@ public class ArchitectScreen extends Screen
 	     || itemStack.getItem() instanceof TridentItem
 	     || itemStack.getItem() instanceof ArrowItem
 	     || itemStack.getItem() instanceof ShieldItem
-	     || itemStack.getItem() instanceof HorseArmorItem
-	     || itemStack.getItem() instanceof DyeableHorseArmorItem)
+	     || item.equals(Items.LEATHER_HORSE_ARMOR)
+	     || item.equals(Items.IRON_HORSE_ARMOR)
+	     || item.equals(Items.GOLDEN_HORSE_ARMOR)
+	     || item.equals(Items.DIAMOND_HORSE_ARMOR))
 	        return "COMBAT";
 
-	    if (item.isFood()
+	    if (itemStack.contains(DataComponentTypes.FOOD)
 	     || item.equals(Items.GLISTERING_MELON_SLICE)
 	     || item.equals(Items.MILK_BUCKET)
 	     || item.equals(Items.POPPED_CHORUS_FRUIT))
@@ -1858,16 +1849,16 @@ public class ArchitectScreen extends Screen
     }
     
 	@Override
-	public boolean mouseScrolled(double mouseX, double mouseY, double amount)
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount)
 	{
 		if (page == Page.UPGRADE)
 		{
 			int maxScroll = Math.max(0, upgradeStructures.size() - UPGRADE_LIST_VISIBLE_ROWS);
 			int previousOffset = upgradeScrollOffset;
 
-			if (amount > 0)
+			if (verticalAmount > 0)
 				upgradeScrollOffset = Math.max(0, upgradeScrollOffset - 1);
-			else if (amount < 0)
+			else if (verticalAmount < 0)
 				upgradeScrollOffset = Math.min(maxScroll, upgradeScrollOffset + 1);
 			
 			if (previousOffset != upgradeScrollOffset)
@@ -1879,11 +1870,11 @@ public class ArchitectScreen extends Screen
 		int totalItems = filteredInventory.size();
 		int maxScroll = Math.max(0, (int) Math.ceil((double) totalItems / ITEMS_PER_ROW) - MAX_VISIBLE_ROWS);
 
-		if (amount > 0)
+		if (verticalAmount > 0)
 			scrollOffset = Math.max(0, scrollOffset - 1);
-		else if (amount < 0)
+		else if (verticalAmount < 0)
 			scrollOffset = Math.min(maxScroll, scrollOffset + 1);
-		return super.mouseScrolled(mouseX, mouseY, amount);
+		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 	}
     
 	@Override
@@ -1903,10 +1894,7 @@ public class ArchitectScreen extends Screen
 					if (structure.isCustom() || !canRepairStructure(structure))
 						return true;
 					
-					PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-					passedData.writeUuid(structure.getUUID());
-					passedData.writeUuid(architect.getUuid());
-					ClientPlayNetworking.send(FrontierPacketIds.REPAIR_STRUCTURE_ID, passedData);
+					ClientPlayNetworking.send(new FrontierPayloads.RepairStructure(structure.getUUID(), architect.getUuid()));
 					MinecraftClient.getInstance().setScreen(null);
 					return true;
 				}
@@ -1961,9 +1949,6 @@ public class ArchitectScreen extends Screen
     	if (this.client == null || this.client.player == null || this.architect == null)
     		return;
     	
-    	PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-    	passedData.writeUuid(this.architect.getUuid());
-    	passedData.writeBoolean(isOpen);
-		ClientPlayNetworking.send(FrontierPacketIds.SETTLER_GUI_FOCUS_ID, passedData);
+		ClientPlayNetworking.send(new FrontierPayloads.SettlerGuiFocus(this.architect.getUuid(), isOpen));
     }
 }

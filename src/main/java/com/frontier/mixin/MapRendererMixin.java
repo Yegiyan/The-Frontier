@@ -11,15 +11,17 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.MapRenderer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.component.type.MapIdComponent;
 import net.minecraft.item.map.MapState;
 
 @Mixin(MapRenderer.class)
 public class MapRendererMixin 
 {
 	@Inject(at = @At("HEAD"), method = "draw", cancellable = true)
-	private void draw(MatrixStack matrices, VertexConsumerProvider vertexConsumers, int mapId, MapState mapState, boolean bl, int light, CallbackInfo info) 
+	private void draw(MatrixStack matrices, VertexConsumerProvider vertexConsumers, MapIdComponent mapId, MapState mapState, boolean bl, int light, CallbackInfo info) 
 	{
-		try (RegionMapRenderer customRenderer = new RegionMapRenderer(MinecraftClient.getInstance().getTextureManager()))
+		MinecraftClient client = MinecraftClient.getInstance();
+		try (RegionMapRenderer customRenderer = new RegionMapRenderer(client.getTextureManager(), client.getMapDecorationsAtlasManager()))
 		{
 			customRenderer.draw(matrices, vertexConsumers, mapId, mapState, bl, light);
 		}

@@ -22,16 +22,16 @@ import net.minecraft.util.Identifier;
 
 public class FrontierEntities
 {
-	public static final EntityType<NomadEntity> NOMAD_ENTITY = Registry.register(Registries.ENTITY_TYPE, new Identifier("settlers", "nomad"),
+	public static final EntityType<NomadEntity> NOMAD_ENTITY = Registry.register(Registries.ENTITY_TYPE, Identifier.of("settlers", "nomad"),
             FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, NomadEntity::new).dimensions(EntityDimensions.fixed(0.6F, 1.95F)).trackRangeBlocks(128).build());
 	
-	public static final EntityType<ArchitectEntity> ARCHITECT_ENTITY = Registry.register(Registries.ENTITY_TYPE, new Identifier("settlers", "architect"),
+	public static final EntityType<ArchitectEntity> ARCHITECT_ENTITY = Registry.register(Registries.ENTITY_TYPE, Identifier.of("settlers", "architect"),
             FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, ArchitectEntity::new).dimensions(EntityDimensions.fixed(0.6F, 1.95F)).trackRangeBlocks(128).build());
 	
-	public static final EntityType<FarmerEntity> FARMER_ENTITY = Registry.register(Registries.ENTITY_TYPE, new Identifier("settlers", "farmer"),
+	public static final EntityType<FarmerEntity> FARMER_ENTITY = Registry.register(Registries.ENTITY_TYPE, Identifier.of("settlers", "farmer"),
             FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, FarmerEntity::new).dimensions(EntityDimensions.fixed(0.6F, 1.95F)).trackRangeBlocks(128).build());
 
-	public static final EntityType<LumberjackEntity> LUMBERJACK_ENTITY = Registry.register(Registries.ENTITY_TYPE, new Identifier("settlers", "lumberjack"),
+	public static final EntityType<LumberjackEntity> LUMBERJACK_ENTITY = Registry.register(Registries.ENTITY_TYPE, Identifier.of("settlers", "lumberjack"),
             FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, LumberjackEntity::new).dimensions(EntityDimensions.fixed(0.6F, 1.95F)).trackRangeBlocks(128).build());
 	
 	public static void register()

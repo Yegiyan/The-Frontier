@@ -9,7 +9,7 @@ import net.minecraft.util.Identifier;
 
 public class SideButtonElement
 {
-	private static final Identifier SIDE_BUTTON_TEXTURE = new Identifier("minecraft", "textures/gui/recipe_book.png");
+	private static final Identifier SIDE_BUTTON_TEXTURE = Identifier.of("minecraft", "textures/gui/recipe_book.png");
 	private static final int SIZE = 25;
 	private static final int UNFOCUSED_X = 153;
 	private static final int FOCUSED_X = 188;

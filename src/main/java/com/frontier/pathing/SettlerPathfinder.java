@@ -19,6 +19,7 @@ import net.minecraft.block.FenceGateBlock;
 import net.minecraft.entity.ai.pathing.Path;
 import net.minecraft.entity.ai.pathing.PathNode;
 import net.minecraft.entity.ai.pathing.PathNodeType;
+import net.minecraft.entity.ai.pathing.NavigationType;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.state.property.Properties;
 import net.minecraft.util.math.BlockPos;
@@ -392,7 +393,7 @@ class SettlerPathfinder
 		if (isHazardous(state) || !state.getFluidState().isEmpty())
 			return false;
 
-		if (state.canPathfindThrough(world, pos, net.minecraft.entity.ai.pathing.NavigationType.LAND))
+		if (state.canPathfindThrough(NavigationType.LAND))
 			return true;
 
 		VoxelShape collisionShape = state.getCollisionShape(world, pos);

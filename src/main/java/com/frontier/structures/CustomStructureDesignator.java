@@ -145,7 +145,7 @@ public class CustomStructureDesignator
 			return;
 		}
 
-		BlockPos itemFramePos = itemFrame.getDecorationBlockPos();
+		BlockPos itemFramePos = itemFrame.getAttachedBlockPos();
 		Entrance entrance = findEntrance(world, itemFramePos, itemFrame.getBlockPos(), itemFrame.getHorizontalFacing());
 		if (entrance == null)
 		{
@@ -253,7 +253,7 @@ public class CustomStructureDesignator
 			return false;
 
 		List<ItemFrameEntity> frames = world.getEntitiesByClass(ItemFrameEntity.class, new Box(framePos).expand(1.0D), itemFrame ->
-			framePos.equals(itemFrame.getDecorationBlockPos()) || framePos.equals(itemFrame.getBlockPos()));
+			framePos.equals(itemFrame.getAttachedBlockPos()) || framePos.equals(itemFrame.getBlockPos()));
 
 		for (ItemFrameEntity itemFrame : frames)
 		{

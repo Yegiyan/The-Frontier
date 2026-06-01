@@ -1,7 +1,8 @@
 package com.frontier;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import com.frontier.util.FrontierUtil;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtSizeTracker;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.WorldSavePath;
@@ -47,13 +49,14 @@ public class PlayerData
     
     public void saveData()
     {
-        File saveDir = server.getSavePath(WorldSavePath.ROOT).toFile();
-        File nbtFile = new File(saveDir, "thefrontier/EntityData.nbt");
+        Path saveDir = server.getSavePath(WorldSavePath.ROOT);
+        Path frontierDir = saveDir.resolve("thefrontier");
+        Path nbtFile = frontierDir.resolve("EntityData.nbt");
         NbtCompound rootNbt;
         
-        if (nbtFile.exists()) 
+        if (Files.exists(nbtFile))
         {
-            try { rootNbt = NbtIo.readCompressed(nbtFile); }
+            try { rootNbt = NbtIo.readCompressed(nbtFile, NbtSizeTracker.ofUnlimitedBytes()); }
             catch (IOException e) 
             { 
                 e.printStackTrace();
@@ -64,7 +67,7 @@ public class PlayerData
         else
         {
             rootNbt = new NbtCompound();
-            try { nbtFile.createNewFile(); } 
+            try { Files.createDirectories(frontierDir); } 
             catch (IOException e) { e.printStackTrace(); }
         }
 
@@ -95,14 +98,14 @@ public class PlayerData
 
     public static void loadData(MinecraftServer server)
     {
-        File saveDir = server.getSavePath(WorldSavePath.ROOT).toFile();
-        File nbtFile = new File(saveDir, "thefrontier/EntityData.nbt");
+        Path saveDir = server.getSavePath(WorldSavePath.ROOT);
+        Path nbtFile = saveDir.resolve("thefrontier").resolve("EntityData.nbt");
 
-        if (!nbtFile.exists()) return;
+        if (!Files.exists(nbtFile)) return;
 
         try
         {
-            NbtCompound rootNbt = NbtIo.readCompressed(nbtFile);
+            NbtCompound rootNbt = NbtIo.readCompressed(nbtFile, NbtSizeTracker.ofUnlimitedBytes());
             NbtCompound playersNbt = rootNbt.getCompound("Players");
 
             for (String faction : playersNbt.getKeys())

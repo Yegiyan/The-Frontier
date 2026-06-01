@@ -44,11 +44,11 @@ public class FarmerEntity extends SettlerEntity
 	private static final TrackedData<Integer> FARMER_STATE = DataTracker.registerData(FarmerEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	
 	public static final Identifier[] FARMER_TEXTURES_MALE = new Identifier[] {
-			new Identifier("frontier", "textures/entity/farmer/farmer_male_0.png"),
+			Identifier.of("frontier", "textures/entity/farmer/farmer_male_0.png"),
 	};
 
 	public static final Identifier[] FARMER_TEXTURES_FEMALE = new Identifier[] {
-			new Identifier("frontier", "textures/entity/farmer/farmer_female_0.png"),
+			Identifier.of("frontier", "textures/entity/farmer/farmer_female_0.png"),
 	};
 
 	private boolean searchingForBetterHoe;
@@ -155,8 +155,14 @@ public class FarmerEntity extends SettlerEntity
 	public FarmerEntity(EntityType<? extends PathAwareEntity> entityType, World world)
 	{
 		super(entityType, world);
-		this.dataTracker.startTracking(HOE_STATUS, HOE_STATUS_MISSING);
-		this.dataTracker.startTracking(FARMER_STATE, currentState.ordinal());
+	}
+
+	@Override
+	protected void initDataTracker(DataTracker.Builder builder)
+	{
+		super.initDataTracker(builder);
+		builder.add(HOE_STATUS, HOE_STATUS_MISSING);
+		builder.add(FARMER_STATE, FarmerState.IDLE.ordinal());
 	}
 
 	@Override
@@ -175,9 +181,9 @@ public class FarmerEntity extends SettlerEntity
 	}
 	
 	@Override
-	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, EntityData entityData, NbtCompound entityNbt)
+	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, EntityData entityData)
 	{
-		entityData = super.initialize(world, difficulty, spawnReason, entityData, entityNbt);
+		entityData = super.initialize(world, difficulty, spawnReason, entityData);
 		refreshHoeStatus();
 		refreshPassiveState();
 	    return entityData;
@@ -711,7 +717,7 @@ public class FarmerEntity extends SettlerEntity
 		if (candidateSkill != currentSkill)
 			return candidateSkill > currentSkill;
 
-		return candidate.getMaxDamage() > current.getMaxDamage();
+		return getItemMaxDamage(candidate) > getItemMaxDamage(current);
 	}
 
 	private static Item[] getHoeCandidatesBestToWorst()
@@ -749,19 +755,24 @@ public class FarmerEntity extends SettlerEntity
 		if (item == Items.GOLDEN_HOE)
 			return WOOD_HOE_SKILL;
 
-		int durability = item.getMaxDamage();
-		if (durability <= Items.WOODEN_HOE.getMaxDamage())
+		int durability = getItemMaxDamage(item);
+		if (durability <= getItemMaxDamage(Items.WOODEN_HOE))
 			return WOOD_HOE_SKILL;
-		if (durability <= Items.STONE_HOE.getMaxDamage())
-			return interpolateHoeSkill(durability, Items.WOODEN_HOE.getMaxDamage(), Items.STONE_HOE.getMaxDamage(), WOOD_HOE_SKILL, STONE_HOE_SKILL);
-		if (durability <= Items.IRON_HOE.getMaxDamage())
-			return interpolateHoeSkill(durability, Items.STONE_HOE.getMaxDamage(), Items.IRON_HOE.getMaxDamage(), STONE_HOE_SKILL, IRON_HOE_SKILL);
-		if (durability <= Items.DIAMOND_HOE.getMaxDamage())
-			return interpolateHoeSkill(durability, Items.IRON_HOE.getMaxDamage(), Items.DIAMOND_HOE.getMaxDamage(), IRON_HOE_SKILL, DIAMOND_HOE_SKILL);
-		if (durability <= Items.NETHERITE_HOE.getMaxDamage())
-			return interpolateHoeSkill(durability, Items.DIAMOND_HOE.getMaxDamage(), Items.NETHERITE_HOE.getMaxDamage(), DIAMOND_HOE_SKILL, NETHERITE_HOE_SKILL);
+		if (durability <= getItemMaxDamage(Items.STONE_HOE))
+			return interpolateHoeSkill(durability, getItemMaxDamage(Items.WOODEN_HOE), getItemMaxDamage(Items.STONE_HOE), WOOD_HOE_SKILL, STONE_HOE_SKILL);
+		if (durability <= getItemMaxDamage(Items.IRON_HOE))
+			return interpolateHoeSkill(durability, getItemMaxDamage(Items.STONE_HOE), getItemMaxDamage(Items.IRON_HOE), STONE_HOE_SKILL, IRON_HOE_SKILL);
+		if (durability <= getItemMaxDamage(Items.DIAMOND_HOE))
+			return interpolateHoeSkill(durability, getItemMaxDamage(Items.IRON_HOE), getItemMaxDamage(Items.DIAMOND_HOE), IRON_HOE_SKILL, DIAMOND_HOE_SKILL);
+		if (durability <= getItemMaxDamage(Items.NETHERITE_HOE))
+			return interpolateHoeSkill(durability, getItemMaxDamage(Items.DIAMOND_HOE), getItemMaxDamage(Items.NETHERITE_HOE), DIAMOND_HOE_SKILL, NETHERITE_HOE_SKILL);
 
 		return MAX_HOE_SKILL;
+	}
+
+	private static int getItemMaxDamage(Item item)
+	{
+		return item.getDefaultStack().getMaxDamage();
 	}
 
 	private static int interpolateHoeSkill(int durability, int lowerDurability, int upperDurability, int lowerSkill, int upperSkill)

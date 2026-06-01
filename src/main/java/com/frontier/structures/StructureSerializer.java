@@ -13,6 +13,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtSizeTracker;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Property;
@@ -30,7 +31,7 @@ public class StructureSerializer
 	    {
 	        if (inputStream != null)
 	        {
-	            NbtCompound tag = NbtIo.readCompressed(inputStream);
+	            NbtCompound tag = NbtIo.readCompressed(inputStream, NbtSizeTracker.ofUnlimitedBytes());
 	            NbtList blocksList = tag.getList("blocks", 10);
 	            NbtList paletteList = tag.getList("palette", 10);
 
@@ -79,7 +80,7 @@ public class StructureSerializer
 	    {
 	        if (inputStream != null)
 	        {
-	            NbtCompound tag = NbtIo.readCompressed(inputStream);
+	            NbtCompound tag = NbtIo.readCompressed(inputStream, NbtSizeTracker.ofUnlimitedBytes());
 	            NbtList blocksList = tag.getList("blocks", 10);
 	            NbtList paletteList = tag.getList("palette", 10);
 	            
@@ -129,7 +130,7 @@ public class StructureSerializer
 		{
 			NbtCompound paletteEntry = paletteList.getCompound(i);
 			String blockName = paletteEntry.getString("Name");
-			Block block = Registries.BLOCK.get(new Identifier(blockName));
+			Block block = Registries.BLOCK.get(Identifier.of(blockName));
 			BlockState blockState = block.getDefaultState();
 			if (paletteEntry.contains("Properties"))
 			{
@@ -158,7 +159,7 @@ public class StructureSerializer
 		{
 			if (inputStream != null)
 			{
-				NbtCompound tag = NbtIo.readCompressed(inputStream);
+				NbtCompound tag = NbtIo.readCompressed(inputStream, NbtSizeTracker.ofUnlimitedBytes());
 				NbtList sizeList = tag.getList("size", 3);
 
 				size[0] = sizeList.getInt(0); // length

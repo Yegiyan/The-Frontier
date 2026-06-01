@@ -68,24 +68,24 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
         {
         	case "Nomad":
         		if (gender.equals("Male"))
-                    return new Identifier("frontier", "textures/entity/nomad/nomad_male_" + index + ".png");
+                    return Identifier.of("frontier", "textures/entity/nomad/nomad_male_" + index + ".png");
                 else
-                    return new Identifier("frontier", "textures/entity/nomad/nomad_female_" + index + ".png");
+                    return Identifier.of("frontier", "textures/entity/nomad/nomad_female_" + index + ".png");
         	case "Architect":
         		if (gender.equals("Male"))
-                    return new Identifier("frontier", "textures/entity/architect/architect_male_" + index + ".png");
+                    return Identifier.of("frontier", "textures/entity/architect/architect_male_" + index + ".png");
                 else
-                    return new Identifier("frontier", "textures/entity/architect/architect_female_" + index + ".png");
+                    return Identifier.of("frontier", "textures/entity/architect/architect_female_" + index + ".png");
         	case "Farmer":
         		if (gender.equals("Male"))
-                    return new Identifier("frontier", "textures/entity/farmer/farmer_male_" + index + ".png");
+                    return Identifier.of("frontier", "textures/entity/farmer/farmer_male_" + index + ".png");
                 else
-                    return new Identifier("frontier", "textures/entity/farmer/farmer_female_" + index + ".png");
+                    return Identifier.of("frontier", "textures/entity/farmer/farmer_female_" + index + ".png");
         	case "Lumberjack":
         		if (gender.equals("Male"))
-                    return new Identifier("frontier", "textures/entity/lumberjack/lumberjack_male_" + index + ".png");
+                    return Identifier.of("frontier", "textures/entity/lumberjack/lumberjack_male_" + index + ".png");
                 else
-                    return new Identifier("frontier", "textures/entity/lumberjack/lumberjack_female_" + index + ".png");
+                    return Identifier.of("frontier", "textures/entity/lumberjack/lumberjack_female_" + index + ".png");
         } 
         return null;
     }

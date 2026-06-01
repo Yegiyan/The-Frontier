@@ -4,9 +4,8 @@ import java.awt.Color;
 
 import com.frontier.PlayerData;
 import com.frontier.blueprint.BlueprintState;
-import com.frontier.network.FrontierPacketIds;
+import com.frontier.network.FrontierPayloads;
 
-import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -15,7 +14,6 @@ import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.network.PacketByteBuf;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
@@ -27,7 +25,7 @@ public class BlueprintScreen extends Screen
 	public static final int UI_OFFSET_X = 0;
     public static final int UI_OFFSET_Y = 15;
     
-	private static final Identifier BACKGROUND_TEXTURE = new Identifier("minecraft", "textures/gui/demo_background.png");
+	private static final Identifier BACKGROUND_TEXTURE = Identifier.of("minecraft", "textures/gui/demo_background.png");
 	public static final int BACKGROUND_WIDTH = 310;
     public static final int BACKGROUND_HEIGHT = 205;
     
@@ -77,13 +75,13 @@ public class BlueprintScreen extends Screen
             PlayerEntity player = MinecraftClient.getInstance().player;
             PlayerData playerData = PlayerData.players.get(player.getUuid());
 
-            PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-            passedData.writeString(playerData.getFaction());
-            passedData.writeString(blueprintState.getName());
-            passedData.writeString(nameField.getText());
-            passedData.writeBlockPos(blueprintState.getPlacementPos());
-            passedData.writeEnumConstant(blueprintState.getFacing());
-            ClientPlayNetworking.send(FrontierPacketIds.BLUEPRINT_PLACEMENT_ID, passedData);
+            ClientPlayNetworking.send(new FrontierPayloads.BlueprintPlacement(
+                playerData.getFaction(),
+                blueprintState.getName(),
+                nameField.getText(),
+                blueprintState.getPlacementPos(),
+                blueprintState.getFacing()
+            ));
             
             blueprintState.reset();
             MinecraftClient.getInstance().setScreen(null);
@@ -112,7 +110,7 @@ public class BlueprintScreen extends Screen
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) 
     {
-        this.renderBackground(context);
+        this.renderBackground(context, mouseX, mouseY, delta);
         context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 
         context.drawText(this.textRenderer, Text.literal("Name:"), (backgroundPosX + 59), (backgroundPosY + 35), new Color(80, 80, 80).getRGB(), false);

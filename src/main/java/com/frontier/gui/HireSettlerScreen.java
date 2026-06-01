@@ -10,10 +10,9 @@ import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextUtil.TextAlign;
 import com.frontier.gui.util.TextureElement;
-import com.frontier.network.FrontierPacketIds;
+import com.frontier.network.FrontierPayloads;
 import com.frontier.util.FrontierUtil;
 
-import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -23,7 +22,6 @@ import net.minecraft.client.util.DefaultSkinHelper;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.network.PacketByteBuf;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -34,54 +32,54 @@ public class HireSettlerScreen extends Screen
 	public static final int UI_OFFSET_X = 0;
     public static final int UI_OFFSET_Y = 60;
     
-    private static final Identifier BACKGROUND_TEXTURE = new Identifier("minecraft", "textures/gui/demo_background.png");
+    private static final Identifier BACKGROUND_TEXTURE = Identifier.of("minecraft", "textures/gui/demo_background.png");
     public static final int BACKGROUND_WIDTH = 256;
     public static final int BACKGROUND_HEIGHT = 285;
 	
-    private static final Identifier NAMEPLATE_TEXTURE = new Identifier("minecraft", "textures/gui/social_interactions.png");
-    private static final Identifier SEPARATOR_TEXTURE = new Identifier("minecraft", "textures/gui/header_separator.png");
-    private static final Identifier BARS_TEXTURE = new Identifier("minecraft", "textures/gui/bars.png");
-    private static final Identifier ICONS_TEXTURE = new Identifier("minecraft", "textures/gui/icons.png");
-    private static final Identifier HANGINGSIGN_TEXTURE = new Identifier("minecraft", "textures/gui/hanging_signs/spruce.png");
-    private static final Identifier EMERALD_TEXTURE = new Identifier("minecraft", "textures/item/emerald.png");
+    private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "textures/gui/social_interactions.png");
+    private static final Identifier SEPARATOR_TEXTURE = Identifier.of("minecraft", "textures/gui/header_separator.png");
+    private static final Identifier BARS_TEXTURE = Identifier.of("minecraft", "textures/gui/bars.png");
+    private static final Identifier ICONS_TEXTURE = Identifier.of("minecraft", "textures/gui/icons.png");
+    private static final Identifier HANGINGSIGN_TEXTURE = Identifier.of("minecraft", "textures/gui/hanging_signs/spruce.png");
+    private static final Identifier EMERALD_TEXTURE = Identifier.of("minecraft", "textures/item/emerald.png");
     
-    private static final Identifier ARCHITECT_TEXTURE = new Identifier("minecraft", "textures/item/clock_48.png");
-    private static final Identifier COURIER_TEXTURE = new Identifier("minecraft", "textures/item/written_book.png");
-    private static final Identifier DELIVERER_TEXTURE = new Identifier("minecraft", "textures/item/chest_minecart.png");
-    private static final Identifier INNKEEPER_TEXTURE = new Identifier("minecraft", "textures/item/candle.png");
-    private static final Identifier MERCHANT_TEXTURE = new Identifier("minecraft", "textures/item/bundle_filled.png");
-    private static final Identifier PRIEST_TEXTURE = new Identifier("minecraft", "textures/item/light.png");
+    private static final Identifier ARCHITECT_TEXTURE = Identifier.of("minecraft", "textures/item/clock_48.png");
+    private static final Identifier COURIER_TEXTURE = Identifier.of("minecraft", "textures/item/written_book.png");
+    private static final Identifier DELIVERER_TEXTURE = Identifier.of("minecraft", "textures/item/chest_minecart.png");
+    private static final Identifier INNKEEPER_TEXTURE = Identifier.of("minecraft", "textures/item/candle.png");
+    private static final Identifier MERCHANT_TEXTURE = Identifier.of("minecraft", "textures/item/bundle_filled.png");
+    private static final Identifier PRIEST_TEXTURE = Identifier.of("minecraft", "textures/item/light.png");
     
-    private static final Identifier ARCHER_TEXTURE = new Identifier("minecraft", "textures/item/bow_pulling_2.png");
-    private static final Identifier CLERIC_TEXTURE = new Identifier("minecraft", "textures/mob_effect/health_boost.png");
-    private static final Identifier KNIGHT_TEXTURE = new Identifier("minecraft", "textures/item/iron_sword.png");
+    private static final Identifier ARCHER_TEXTURE = Identifier.of("minecraft", "textures/item/bow_pulling_2.png");
+    private static final Identifier CLERIC_TEXTURE = Identifier.of("minecraft", "textures/mob_effect/health_boost.png");
+    private static final Identifier KNIGHT_TEXTURE = Identifier.of("minecraft", "textures/item/iron_sword.png");
     
-    private static final Identifier FARMER_TEXTURE = new Identifier("minecraft", "textures/item/iron_hoe.png");
-    private static final Identifier FISHERMAN_TEXTURE = new Identifier("minecraft", "textures/item/fishing_rod.png");
-    private static final Identifier FORAGER_TEXTURE = new Identifier("minecraft", "textures/item/sweet_berries.png");
-    private static final Identifier HUNTER_TEXTURE = new Identifier("minecraft", "textures/item/rabbit_foot.png");
-    private static final Identifier LUMBERJACK_TEXTURE = new Identifier("minecraft", "textures/item/iron_axe.png");
-    private static final Identifier MINER_TEXTURE = new Identifier("minecraft", "textures/item/iron_pickaxe.png");
+    private static final Identifier FARMER_TEXTURE = Identifier.of("minecraft", "textures/item/iron_hoe.png");
+    private static final Identifier FISHERMAN_TEXTURE = Identifier.of("minecraft", "textures/item/fishing_rod.png");
+    private static final Identifier FORAGER_TEXTURE = Identifier.of("minecraft", "textures/item/sweet_berries.png");
+    private static final Identifier HUNTER_TEXTURE = Identifier.of("minecraft", "textures/item/rabbit_foot.png");
+    private static final Identifier LUMBERJACK_TEXTURE = Identifier.of("minecraft", "textures/item/iron_axe.png");
+    private static final Identifier MINER_TEXTURE = Identifier.of("minecraft", "textures/item/iron_pickaxe.png");
     
-    private static final Identifier ALCHEMIST_TEXTURE = new Identifier("minecraft", "textures/item/brewing_stand.png");
-    private static final Identifier ARCANIST_TEXTURE = new Identifier("minecraft", "textures/item/amethyst_shard.png");
-    private static final Identifier BLACKSMITH_TEXTURE = new Identifier("minecraft", "textures/item/netherite_scrap.png");
-    private static final Identifier CARTOGRAPHER_TEXTURE = new Identifier("minecraft", "textures/item/filled_map.png");
-    private static final Identifier FLETCHER_TEXTURE = new Identifier("minecraft", "textures/item/arrow.png");
-    private static final Identifier TANNER_TEXTURE = new Identifier("minecraft", "textures/item/leather.png");
+    private static final Identifier ALCHEMIST_TEXTURE = Identifier.of("minecraft", "textures/item/brewing_stand.png");
+    private static final Identifier ARCANIST_TEXTURE = Identifier.of("minecraft", "textures/item/amethyst_shard.png");
+    private static final Identifier BLACKSMITH_TEXTURE = Identifier.of("minecraft", "textures/item/netherite_scrap.png");
+    private static final Identifier CARTOGRAPHER_TEXTURE = Identifier.of("minecraft", "textures/item/filled_map.png");
+    private static final Identifier FLETCHER_TEXTURE = Identifier.of("minecraft", "textures/item/arrow.png");
+    private static final Identifier TANNER_TEXTURE = Identifier.of("minecraft", "textures/item/leather.png");
     
-    private static final Identifier BEEKEEPER_TEXTURE = new Identifier("minecraft", "textures/item/honey_bottle.png");
-    private static final Identifier POULTRYMAN_TEXTURE = new Identifier("minecraft", "textures/item/chicken.png");
-    private static final Identifier COWHAND_TEXTURE = new Identifier("minecraft", "textures/item/beef.png");
-    private static final Identifier SWINEHERD_TEXTURE = new Identifier("minecraft", "textures/item/porkchop.png");
-    private static final Identifier SHEPHERD_TEXTURE = new Identifier("minecraft", "textures/item/mutton.png");
-    private static final Identifier STABLEHAND_TEXTURE = new Identifier("minecraft", "textures/item/saddle.png");
+    private static final Identifier BEEKEEPER_TEXTURE = Identifier.of("minecraft", "textures/item/honey_bottle.png");
+    private static final Identifier POULTRYMAN_TEXTURE = Identifier.of("minecraft", "textures/item/chicken.png");
+    private static final Identifier COWHAND_TEXTURE = Identifier.of("minecraft", "textures/item/beef.png");
+    private static final Identifier SWINEHERD_TEXTURE = Identifier.of("minecraft", "textures/item/porkchop.png");
+    private static final Identifier SHEPHERD_TEXTURE = Identifier.of("minecraft", "textures/item/mutton.png");
+    private static final Identifier STABLEHAND_TEXTURE = Identifier.of("minecraft", "textures/item/saddle.png");
     
-    private static final Identifier BAKER_TEXTURE = new Identifier("minecraft", "textures/item/cake.png");
-    private static final Identifier COOK_TEXTURE = new Identifier("minecraft", "textures/item/beetroot_soup.png");
-    private static final Identifier GREENGROCER_TEXTURE = new Identifier("minecraft", "textures/item/apple.png");
-    private static final Identifier CARPENTER_TEXTURE = new Identifier("minecraft", "textures/item/brush.png");
-    private static final Identifier MASON_TEXTURE = new Identifier("minecraft", "textures/item/brick.png");
+    private static final Identifier BAKER_TEXTURE = Identifier.of("minecraft", "textures/item/cake.png");
+    private static final Identifier COOK_TEXTURE = Identifier.of("minecraft", "textures/item/beetroot_soup.png");
+    private static final Identifier GREENGROCER_TEXTURE = Identifier.of("minecraft", "textures/item/apple.png");
+    private static final Identifier CARPENTER_TEXTURE = Identifier.of("minecraft", "textures/item/brush.png");
+    private static final Identifier MASON_TEXTURE = Identifier.of("minecraft", "textures/item/brick.png");
     
     
     private List<TextureElement> mainTextures = new ArrayList<>();
@@ -112,7 +110,7 @@ public class HireSettlerScreen extends Screen
         Hire(int value) { this.value = value; }
         public int getValue() { return value; }
         public void setValue(int value) { this.value = value; }
-        public void updateValue(int value) { this.value += value; this.value += FrontierUtil.clamp(this.value, 1, 100); }
+        public void updateValue(int value) { this.value = FrontierUtil.clamp(this.value + value, 1, 100); }
         public MutableText getText() { return Text.literal(String.valueOf(value)); }
     }
     private Hire hire;
@@ -222,8 +220,12 @@ public class HireSettlerScreen extends Screen
 	private void updateButtons()
 	{
 		this.clearChildren();
+		clearTextureLists();
+		setupTextures();
 		initializeInfoButton();
 		
+		if (this.player == null)
+			this.player = MinecraftClient.getInstance().player;
 		if (this.player != null)
 			this.playerEmeralds = countEmeralds(this.player);
 		
@@ -275,10 +277,21 @@ public class HireSettlerScreen extends Screen
 	private void setupMainPage()
 	{
 		hire = Hire.NONE;
-		setupTextures();
 		setupBarTextures();
 		setupPortrait();
 		initializeMainPageButtons();
+	}
+
+	private void clearTextureLists()
+	{
+		mainTextures.clear();
+		barTextures.clear();
+		governingTextures.clear();
+		militaryTextures.clear();
+		laboringTextures.clear();
+		craftingTextures.clear();
+		ranchingTextures.clear();
+		artisanTextures.clear();
 	}
 
 	private void setupTextures()
@@ -337,12 +350,14 @@ public class HireSettlerScreen extends Screen
 	{
 		boolean isMale = settler.getSettlerGender().equals("Male");
 		Identifier[] textures = settler.getTextures(isMale);
-		int textureIndex = settler.getSettlerTexture();
 
 		if (textures != null && textures.length > 0)
+		{
+			int textureIndex = Math.floorMod(settler.getSettlerTexture(), textures.length);
 			skinTexture = textures[textureIndex];
+		}
 		else
-			skinTexture = DefaultSkinHelper.getTexture(settler.getUuid());
+			skinTexture = DefaultSkinHelper.getTexture();
 	}
 
 	private void initializeMainPageButtons()
@@ -396,24 +411,27 @@ public class HireSettlerScreen extends Screen
 	{
         hireButton = ButtonWidget.builder(Text.literal("Hire"), button ->
         {
+            if (this.player == null || this.settler == null)
+            	return;
+
             PlayerData playerData = PlayerData.players.get(this.player.getUuid());
             if (this.player != null && playerData != null && this.settler != null)
             {
-                PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-                passedData.writeString(hire.toString());
-                passedData.writeString(playerData.getFaction());
-                passedData.writeString(settler.getSettlerFirstName());
-                passedData.writeString(settler.getSettlerLastName());
-                passedData.writeString(settler.getSettlerName());
-                passedData.writeString(settler.getSettlerGender());
-                passedData.writeString(settler.getSettlerExpertise());
-                passedData.writeInt(settler.getSettlerHunger());
-                passedData.writeInt(settler.getSettlerMorale());
-                passedData.writeInt(settler.getSettlerSkill());
-                passedData.writeUuid(settler.getUuid());
-                passedData.writeBlockPos(settler.getBlockPos());
-                passedData.writeInt(getEffectiveHireCost(hire));
-                ClientPlayNetworking.send(FrontierPacketIds.HIRE_SETTLER_ID, passedData);
+                ClientPlayNetworking.send(new FrontierPayloads.HireSettler(
+                    hire.toString(),
+                    playerData.getFaction(),
+                    settler.getSettlerFirstName(),
+                    settler.getSettlerLastName(),
+                    settler.getSettlerName(),
+                    settler.getSettlerGender(),
+                    settler.getSettlerExpertise(),
+                    settler.getSettlerHunger(),
+                    settler.getSettlerMorale(),
+                    settler.getSettlerSkill(),
+                    settler.getUuid(),
+                    settler.getBlockPos(),
+                    getEffectiveHireCost(hire)
+                ));
                 MinecraftClient.getInstance().setScreen(null);
             }
         }).dimensions(backgroundPosX + 180, backgroundPosY + 55, 45, 20).build();
@@ -688,9 +706,13 @@ public class HireSettlerScreen extends Screen
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta)
 	{
-		this.renderBackground(context);
+		if (this.player == null)
+			this.player = MinecraftClient.getInstance().player;
+		if (this.player != null)
+			this.playerEmeralds = countEmeralds(this.player);
+
+		this.renderBackground(context, mouseX, mouseY, delta);
 		context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
-		super.render(context, mouseX, mouseY, delta);
 
 		if (page == Page.MAIN)
 			hireButton.visible = false;
@@ -701,6 +723,8 @@ public class HireSettlerScreen extends Screen
 			hireButton.active = true;
 		else
 			hireButton.active = false;
+
+		super.render(context, mouseX, mouseY, delta);
 		
 		if (page != Page.MAIN)
 		{
@@ -988,39 +1012,47 @@ public class HireSettlerScreen extends Screen
         context.drawTexture(BARS_TEXTURE, x, y, 0, 5 * (barIndex + 1), barWidth, barHeight);
     }
     
-    private String formatExpertiseText(String str)
+	private String formatExpertiseText(String str)
 	{
 		if (str == null || str.isEmpty())
-			return str;
+			return "";
 		return str.substring(0, 1).toUpperCase() + str.substring(1).toLowerCase();
 	}
     
     private void setExpertiseTexture(String expertise)
 	{
+		if (expertise == null)
+		{
+			expertiseTexture = Identifier.of("minecraft", "textures/item/glass_bottle.png");
+			Frontier.LOGGER.error("HireSettlerScreen() - Missing settler expertise!");
+			return;
+		}
+
 		switch (expertise)
 		{
 			case "GOVERNING":
-				expertiseTexture = new Identifier("minecraft", "textures/item/writable_book.png");
+				expertiseTexture = Identifier.of("minecraft", "textures/item/writable_book.png");
 				break;
 			case "LABORING":
-				expertiseTexture = new Identifier("minecraft", "textures/item/wheat.png");
+				expertiseTexture = Identifier.of("minecraft", "textures/item/wheat.png");
 				break;
 			case "ARTISAN":
-				expertiseTexture = new Identifier("minecraft", "textures/item/clay_ball.png");
+				expertiseTexture = Identifier.of("minecraft", "textures/item/clay_ball.png");
 				break;
 			case "CRAFTING":
-				expertiseTexture = new Identifier("minecraft", "textures/item/flint.png");
+				expertiseTexture = Identifier.of("minecraft", "textures/item/flint.png");
 				break;
 			case "RANCHING":
-				expertiseTexture = new Identifier("minecraft", "textures/item/lead.png");
+				expertiseTexture = Identifier.of("minecraft", "textures/item/lead.png");
 				break;
 			case "MILITARY":
-				expertiseTexture = new Identifier("minecraft", "textures/item/chainmail_chestplate.png");
+				expertiseTexture = Identifier.of("minecraft", "textures/item/chainmail_chestplate.png");
 				break;
 			case "NOVICE":
-				expertiseTexture = new Identifier("minecraft", "textures/item/glass_bottle.png");
+				expertiseTexture = Identifier.of("minecraft", "textures/item/glass_bottle.png");
 				break;
 			default:
+				expertiseTexture = Identifier.of("minecraft", "textures/item/glass_bottle.png");
 				Frontier.LOGGER.error("HireSettlerScreen() - Invalid settler expertise!");
 				break;
 		}

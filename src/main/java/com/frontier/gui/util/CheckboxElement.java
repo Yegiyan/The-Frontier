@@ -6,7 +6,7 @@ import net.minecraft.util.Identifier;
 
 public class CheckboxElement
 {
-	private static final Identifier CHECKBOX_TEXTURE = new Identifier("minecraft", "textures/gui/checkbox.png");
+	private static final Identifier CHECKBOX_TEXTURE = Identifier.of("minecraft", "textures/gui/checkbox.png");
 	private static final int SIZE = 20;
 	
 	private int x, y;

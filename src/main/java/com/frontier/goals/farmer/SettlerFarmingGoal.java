@@ -725,7 +725,7 @@ public class SettlerFarmingGoal extends Goal
 		if (!world.setBlockState(targetCropPos, Blocks.FARMLAND.getDefaultState()))
 			return false;
 
-		hoeStack.damage(1, farmer, brokenFarmer -> brokenFarmer.sendEquipmentBreakStatus(EquipmentSlot.MAINHAND));
+		hoeStack.damage(1, farmer, EquipmentSlot.MAINHAND);
 		if (!hoeStack.isEmpty())
 			farmer.updateDisplayedFarmingHoe(hoeStack);
 		else

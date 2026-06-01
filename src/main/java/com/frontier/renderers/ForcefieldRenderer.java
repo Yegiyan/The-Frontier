@@ -10,6 +10,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BufferRenderer;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.Frustum;
 import net.minecraft.client.render.GameRenderer;
@@ -27,7 +28,7 @@ import net.minecraft.util.math.Vec3d;
 
 public class ForcefieldRenderer
 {
-	private static final Identifier FORCEFIELD_TEXTURE = new Identifier("minecraft", "textures/misc/forcefield.png");
+	private static final Identifier FORCEFIELD_TEXTURE = Identifier.of("minecraft", "textures/misc/forcefield.png");
 	private static final float TEXTURE_SCROLL_SPEED = 200.0f;
 	private static final int VISIBLE_RANGE = 128;
 	//private static final int BORDER_HEIGHT = 3;
@@ -64,11 +65,9 @@ public class ForcefieldRenderer
 		RenderSystem.setShaderColor(convertRGB(R), convertRGB(G), convertRGB(B), A);
 
 		Tessellator tessellator = Tessellator.getInstance();
-		BufferBuilder buffer = tessellator.getBuffer();
+		BufferBuilder buffer = tessellator.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
 		long gameTime = client.world.getTime();
 		float textureOffset = (gameTime % 1000) / TEXTURE_SCROLL_SPEED;
-
-		buffer.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
 
 		for (int y : yLevels)
 		{
@@ -93,7 +92,7 @@ public class ForcefieldRenderer
 			}
 		}
 
-		tessellator.draw();
+		BufferRenderer.drawWithGlobalProgram(buffer.end());
 
 		RenderSystem.disableBlend();
 		RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -148,17 +147,17 @@ public class ForcefieldRenderer
 	{
 		if (flipTexture)
 		{
-			buffer.vertex(matrix, x1, y1, z1).texture((textureOffsetX + 1 - textureOffset), (textureOffsetY + 1 - textureOffset)).next();
-			buffer.vertex(matrix, x2, y2, z2).texture((textureOffsetX + 0 - textureOffset), (textureOffsetY + 1 - textureOffset)).next();
-			buffer.vertex(matrix, x3, y3, z3).texture((textureOffsetX + 0 - textureOffset), (textureOffsetY + 0 - textureOffset)).next();
-			buffer.vertex(matrix, x4, y4, z4).texture((textureOffsetX + 1 - textureOffset), (textureOffsetY + 0 - textureOffset)).next();
+			buffer.vertex(matrix, x1, y1, z1).texture((textureOffsetX + 1 - textureOffset), (textureOffsetY + 1 - textureOffset));
+			buffer.vertex(matrix, x2, y2, z2).texture((textureOffsetX + 0 - textureOffset), (textureOffsetY + 1 - textureOffset));
+			buffer.vertex(matrix, x3, y3, z3).texture((textureOffsetX + 0 - textureOffset), (textureOffsetY + 0 - textureOffset));
+			buffer.vertex(matrix, x4, y4, z4).texture((textureOffsetX + 1 - textureOffset), (textureOffsetY + 0 - textureOffset));
 		}
 		else
 		{
-			buffer.vertex(matrix, x1, y1, z1).texture((textureOffsetX + 0 + textureOffset), (textureOffsetY + 0 + textureOffset)).next();
-			buffer.vertex(matrix, x2, y2, z2).texture((textureOffsetX + 1 + textureOffset), (textureOffsetY + 0 + textureOffset)).next();
-			buffer.vertex(matrix, x3, y3, z3).texture((textureOffsetX + 1 + textureOffset), (textureOffsetY + 1 + textureOffset)).next();
-			buffer.vertex(matrix, x4, y4, z4).texture((textureOffsetX + 0 + textureOffset), (textureOffsetY + 1 + textureOffset)).next();
+			buffer.vertex(matrix, x1, y1, z1).texture((textureOffsetX + 0 + textureOffset), (textureOffsetY + 0 + textureOffset));
+			buffer.vertex(matrix, x2, y2, z2).texture((textureOffsetX + 1 + textureOffset), (textureOffsetY + 0 + textureOffset));
+			buffer.vertex(matrix, x3, y3, z3).texture((textureOffsetX + 1 + textureOffset), (textureOffsetY + 1 + textureOffset));
+			buffer.vertex(matrix, x4, y4, z4).texture((textureOffsetX + 0 + textureOffset), (textureOffsetY + 1 + textureOffset));
 		}
 	}
 	
@@ -182,11 +181,9 @@ public class ForcefieldRenderer
 	    RenderSystem.disableCull();
 
 	    Tessellator tessellator = Tessellator.getInstance();
-	    BufferBuilder buffer = tessellator.getBuffer();
+	    BufferBuilder buffer = tessellator.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
 	    long gameTime = client.world.getTime();
 	    float textureOffset = (gameTime % 1000) / TEXTURE_SCROLL_SPEED;
-
-	    buffer.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
 
 	    // create frustum for culling
 	    Frustum frustum = new Frustum(matrixStack.peek().getPositionMatrix(), RenderSystem.getProjectionMatrix());
@@ -200,7 +197,7 @@ public class ForcefieldRenderer
 	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.NORTH, textureOffset, camera, frustum);
 	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.SOUTH, textureOffset, camera, frustum);
 
-	    tessellator.draw();
+	    BufferRenderer.drawWithGlobalProgram(buffer.end());
 
 	    // re-enable face culling after rendering
 	    RenderSystem.enableCull();
@@ -276,10 +273,10 @@ public class ForcefieldRenderer
 	    Matrix4f matrix = matrixStack.peek().getPositionMatrix();
 
 	    // add vertices to buffer
-	    buffer.vertex(matrix, x1, y1, z1).texture(0.0f, 0.0f).next();
-	    buffer.vertex(matrix, x2, y2, z2).texture(0.0f, 1.0f).next();
-	    buffer.vertex(matrix, x3, y3, z3).texture(1.0f, 1.0f).next();
-	    buffer.vertex(matrix, x4, y4, z4).texture(1.0f, 0.0f).next();
+	    buffer.vertex(matrix, x1, y1, z1).texture(0.0f, 0.0f);
+	    buffer.vertex(matrix, x2, y2, z2).texture(0.0f, 1.0f);
+	    buffer.vertex(matrix, x3, y3, z3).texture(1.0f, 1.0f);
+	    buffer.vertex(matrix, x4, y4, z4).texture(1.0f, 0.0f);
 
 	    matrixStack.pop();
 	}

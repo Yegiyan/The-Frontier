@@ -5,7 +5,7 @@ import com.frontier.PlayerData;
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.items.FrontierItems;
-import com.frontier.network.FrontierPacketIds;
+import com.frontier.network.FrontierPayloads;
 import com.frontier.settlements.Blueprint;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
@@ -30,13 +30,14 @@ final class BlueprintPacketsServer
 
 	static void register()
 	{
-		ServerPlayNetworking.registerGlobalReceiver(FrontierPacketIds.BUY_BLUEPRINT_ID, (server, player, handler, buf, responseSender) ->
+		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.BuyBlueprint.ID, (payload, context) ->
 		{
-			int cost = buf.readInt();
-			Blueprint blueprint = buf.readEnumConstant(Blueprint.class);
+			int cost = payload.cost();
+			Blueprint blueprint = payload.blueprint();
 
-			server.execute(() ->
+			context.server().execute(() ->
 			{
+				var player = context.player();
 				int effectiveCost = player.isCreative() ? 0 : cost;
 				if (FrontierUtil.hasEnoughEmeralds(player, effectiveCost))
 				{
@@ -75,16 +76,18 @@ final class BlueprintPacketsServer
 			});
 		});
 
-		ServerPlayNetworking.registerGlobalReceiver(FrontierPacketIds.BLUEPRINT_PLACEMENT_ID, (server, player, handler, buf, responseSender) ->
+		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.BlueprintPlacement.ID, (payload, context) ->
 		{
-			String faction = buf.readString(32767);
-			String blueprintName = buf.readString(32767);
-			String structureName = buf.readString(16);
-			BlockPos placementPos = buf.readBlockPos();
-			Direction facing = buf.readEnumConstant(Direction.class);
+			String faction = payload.faction();
+			String blueprintName = payload.blueprintName();
+			String structureName = payload.structureName();
+			BlockPos placementPos = payload.placementPos();
+			Direction facing = payload.facing();
 
+			var server = context.server();
 			server.execute(() ->
 			{
+				var player = context.player();
 				PlayerData playerData = PlayerData.players.get(player.getUuid());
 				if (playerData != null && playerData.isLeader())
 				{

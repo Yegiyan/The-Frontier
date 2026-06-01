@@ -7,8 +7,8 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.render.LightmapTextureManager;
-import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.util.BufferAllocator;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.decoration.ItemFrameEntity;
 import net.minecraft.item.ItemStack;
@@ -35,7 +35,7 @@ public class BlueprintItemFrameLabelRenderer
 			if (client.player == null || client.world == null || client.options.hudHidden)
 				return;
 
-			ItemFrameEntity itemFrame = findLookedAtBlueprintFrame(client, context.camera().getPos(), client.player.getRotationVec(context.tickDelta()));
+			ItemFrameEntity itemFrame = findLookedAtBlueprintFrame(client, context.camera().getPos(), client.player.getRotationVec(context.tickCounter().getTickDelta(false)));
 			if (itemFrame == null)
 				return;
 
@@ -85,7 +85,7 @@ public class BlueprintItemFrameLabelRenderer
 	private static void renderLabel(MinecraftClient client, MatrixStack matrices, Vec3d cameraPos, ItemFrameEntity itemFrame, Text text)
 	{
 		TextRenderer textRenderer = client.textRenderer;
-		VertexConsumerProvider.Immediate vertexConsumers = VertexConsumerProvider.immediate(Tessellator.getInstance().getBuffer());
+		VertexConsumerProvider.Immediate vertexConsumers = VertexConsumerProvider.immediate(new BufferAllocator(256));
 		Vec3d framePos = itemFrame.getPos();
 		int backgroundColor = (int)(client.options.getTextBackgroundOpacity(0.25F) * 255.0F) << 24;
 		float textX = -textRenderer.getWidth(text) / 2.0F;

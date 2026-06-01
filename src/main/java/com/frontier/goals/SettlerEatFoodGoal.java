@@ -9,10 +9,11 @@ import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.structures.Structure;
 
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.FoodComponent;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.inventory.Inventory;
-import net.minecraft.item.FoodComponent;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.particle.ItemStackParticleEffect;
@@ -175,7 +176,7 @@ public class SettlerEatFoodGoal extends Goal
 		ItemStack displayStack = stack.copy();
 		displayStack.setCount(1);
 		eatingSlot = slot;
-		eatingTicksRemaining = Math.max(1, stack.getMaxUseTime());
+		eatingTicksRemaining = Math.max(1, stack.getMaxUseTime(settler));
 		settler.beginEatingFoodDisplay(displayStack);
 		settler.getNavigation().stop();
 		playEatingEffects((ServerWorld) settler.getWorld());
@@ -193,7 +194,7 @@ public class SettlerEatFoodGoal extends Goal
 
 		ItemStack stack = settler.getInventory().getStack(slot);
 		eatingSlot = slot;
-		eatingTicksRemaining = Math.max(1, stack.getMaxUseTime());
+		eatingTicksRemaining = Math.max(1, stack.getMaxUseTime(settler));
 		settler.getNavigation().stop();
 		playEatingEffects((ServerWorld) settler.getWorld());
 		return true;
@@ -441,7 +442,7 @@ public class SettlerEatFoodGoal extends Goal
 
 	private boolean isFood(ItemStack stack)
 	{
-		return !stack.isEmpty() && stack.isFood();
+		return !stack.isEmpty() && stack.contains(DataComponentTypes.FOOD);
 	}
 
 	private boolean isFittingFood(ItemStack stack)
@@ -457,13 +458,13 @@ public class SettlerEatFoodGoal extends Goal
 
 	private int getFoodRestoreAmount(ItemStack stack)
 	{
-		return getFoodRestoreAmount(stack.getItem());
+		FoodComponent foodComponent = stack.get(DataComponentTypes.FOOD);
+		return foodComponent == null ? 0 : foodComponent.nutrition() * HUNGER_RESTORE_MULTIPLIER;
 	}
 
 	private int getFoodRestoreAmount(Item item)
 	{
-		FoodComponent foodComponent = item.getFoodComponent();
-		return foodComponent == null ? 0 : foodComponent.getHunger() * HUNGER_RESTORE_MULTIPLIER;
+		return getFoodRestoreAmount(item.getDefaultStack());
 	}
 
 	private int getMissingHunger()

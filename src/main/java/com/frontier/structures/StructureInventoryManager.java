@@ -375,7 +375,7 @@ public class StructureInventoryManager
 		for (int slot = 0; slot < inventory.size() && !stackToInsert.isEmpty(); slot++)
 		{
 			ItemStack targetStack = inventory.getStack(slot);
-			if (targetStack.isEmpty() || !ItemStack.canCombine(targetStack, stackToInsert))
+			if (targetStack.isEmpty() || !ItemStack.areItemsAndComponentsEqual(targetStack, stackToInsert))
 				continue;
 
 			int maxCount = Math.min(targetStack.getMaxCount(), inventory.getMaxCountPerStack());

@@ -15,6 +15,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtSizeTracker;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
@@ -139,7 +140,7 @@ public abstract class Structure
 		{
 			if (inputStream != null)
 			{
-				NbtCompound tag = NbtIo.readCompressed(inputStream);
+				NbtCompound tag = NbtIo.readCompressed(inputStream, NbtSizeTracker.ofUnlimitedBytes());
 				NbtList blocksList = tag.getList("blocks", 10);
 				NbtList paletteList = tag.getList("palette", 10);
 

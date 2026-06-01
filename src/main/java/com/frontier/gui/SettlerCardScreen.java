@@ -13,10 +13,8 @@ import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextureElement;
 import com.frontier.gui.util.TextUtil.TextAlign;
-import com.frontier.network.FrontierPacketIds;
-import com.mojang.authlib.minecraft.MinecraftProfileTexture;
+import com.frontier.network.FrontierPayloads;
 
-import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -25,7 +23,6 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.util.DefaultSkinHelper;
 import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.network.PacketByteBuf;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
@@ -35,22 +32,22 @@ public class SettlerCardScreen extends Screen
     public static final int UI_OFFSET_X = 0;
     public static final int UI_OFFSET_Y = 40;
 
-    private static final Identifier BACKGROUND_TEXTURE = new Identifier("minecraft", "textures/gui/demo_background.png");
+    private static final Identifier BACKGROUND_TEXTURE = Identifier.of("minecraft", "textures/gui/demo_background.png");
     public static final int BACKGROUND_WIDTH = 256;
     public static final int BACKGROUND_HEIGHT = 250;
 
-    private static final Identifier NAMEPLATE_TEXTURE = new Identifier("minecraft", "textures/gui/social_interactions.png");
-    private static final Identifier SLOT_TEXTURE = new Identifier("minecraft", "textures/gui/container/generic_54.png");
-    private static final Identifier PROFESSION_TEXTURE = new Identifier("minecraft", "textures/item/writable_book.png");
-    private static final Identifier NOTIFICATION_TEXTURE = new Identifier("minecraft", "textures/gui/unseen_notification.png");
+    private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "textures/gui/social_interactions.png");
+    private static final Identifier SLOT_TEXTURE = Identifier.of("minecraft", "textures/gui/container/generic_54.png");
+    private static final Identifier PROFESSION_TEXTURE = Identifier.of("minecraft", "textures/item/writable_book.png");
+    private static final Identifier NOTIFICATION_TEXTURE = Identifier.of("minecraft", "textures/gui/unseen_notification.png");
     
-    private static final Identifier SEPARATOR_TEXTURE = new Identifier("minecraft", "textures/gui/header_separator.png");
-    private static final Identifier BARS_TEXTURE = new Identifier("minecraft", "textures/gui/bars.png");
+    private static final Identifier SEPARATOR_TEXTURE = Identifier.of("minecraft", "textures/gui/header_separator.png");
+    private static final Identifier BARS_TEXTURE = Identifier.of("minecraft", "textures/gui/bars.png");
     
-    private static final Identifier HEALTH_TEXTURE = new Identifier("minecraft", "textures/gui/icons.png");
-    private static final Identifier HUNGER_TEXTURE = new Identifier("minecraft", "textures/gui/icons.png");
-    private static final Identifier MORALE_TEXTURE = new Identifier("minecraft", "textures/gui/icons.png");
-    private static final Identifier SKILL_TEXTURE = new Identifier("minecraft", "textures/gui/icons.png");
+    private static final Identifier HEALTH_TEXTURE = Identifier.of("minecraft", "textures/gui/icons.png");
+    private static final Identifier HUNGER_TEXTURE = Identifier.of("minecraft", "textures/gui/icons.png");
+    private static final Identifier MORALE_TEXTURE = Identifier.of("minecraft", "textures/gui/icons.png");
+    private static final Identifier SKILL_TEXTURE = Identifier.of("minecraft", "textures/gui/icons.png");
 
     private static final int MAX_VISIBLE_NOTIFICATIONS = 9;
     private static final int NOTIFICATION_GRID_COLUMNS = 3;
@@ -81,7 +78,6 @@ public class SettlerCardScreen extends Screen
     private boolean toggleMenu = false;
     private int notificationScrollOffset = 0;
 
-    MinecraftProfileTexture portrait;
     Identifier skinTexture;
 
     private Text nameText;
@@ -124,12 +120,14 @@ public class SettlerCardScreen extends Screen
 
         boolean isMale = settler.getSettlerGender().equals("Male");
         Identifier[] textures = settler.getTextures(isMale);
-        int textureIndex = settler.getSettlerTexture();
 
         if (textures != null && textures.length > 0)
+        {
+            int textureIndex = Math.floorMod(settler.getSettlerTexture(), textures.length);
             skinTexture = textures[textureIndex];
+        }
         else
-            skinTexture = DefaultSkinHelper.getTexture(settler.getUuid());
+            skinTexture = DefaultSkinHelper.getTexture();
 
         nameText = Text.literal(settler.getSettlerFirstName() + " " + settler.getSettlerLastName());
         professionText = Text.literal(settler.getSettlerProfession());
@@ -146,10 +144,7 @@ public class SettlerCardScreen extends Screen
         {
         	this.architectButton = ButtonWidget.builder(Text.literal("Profession"), button ->
         	{
-        		PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-        		passedData.writeUuid(settler.getUuid());
-                passedData.writeString(settler.getSettlerFaction());
-				ClientPlayNetworking.send(FrontierPacketIds.SETTLEMENT_RESOURCES_REQUEST_ARCHITECT_ID, passedData);
+				ClientPlayNetworking.send(new FrontierPayloads.SettlementResourcesRequestArchitect(settler.getUuid(), settler.getSettlerFaction()));
         	}).dimensions(backgroundPosX + 84, backgroundPosY - 25, 80, 20).build();
         	addDrawableChild(architectButton);
         	this.autoRepairCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 38, "Auto Repair", 0.50f);
@@ -162,7 +157,7 @@ public class SettlerCardScreen extends Screen
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) 
     {
-        this.renderBackground(context);
+        this.renderBackground(context, mouseX, mouseY, delta);
         context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 
         if (toggleMenu)
@@ -260,6 +255,12 @@ public class SettlerCardScreen extends Screen
     public void tick()
     {
         super.tick();
+        if (this.settler == null)
+        {
+        	MinecraftClient.getInstance().setScreen(null);
+        	return;
+        }
+
         if (this.settler != null && this.settler.isAlive() && this.settler.age % 20 == 0)
         {
         	sendGuiFocusState(true);
@@ -299,11 +300,7 @@ public class SettlerCardScreen extends Screen
     		autoRepairCheckbox.setChecked(autoRepairEnabled);
     		architect.setAutoRepairEnabled(autoRepairEnabled);
 
-    		PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-    		passedData.writeUuid(architect.getUuid());
-    		passedData.writeString(architect.getSettlerFaction());
-    		passedData.writeBoolean(autoRepairEnabled);
-			ClientPlayNetworking.send(FrontierPacketIds.TOGGLE_ARCHITECT_AUTO_REPAIR_ID, passedData);
+			ClientPlayNetworking.send(new FrontierPayloads.ToggleArchitectAutoRepair(architect.getUuid(), architect.getSettlerFaction(), autoRepairEnabled));
     		return true;
     	}
 
@@ -508,21 +505,21 @@ public class SettlerCardScreen extends Screen
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double amount)
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount)
     {
     	if (!toggleMenu && isMouseOverNotificationArea((int) mouseX, (int) mouseY))
     	{
     		int maxScroll = getMaxNotificationScroll(getNotifications().size());
-    		if (amount > 0)
+    		if (verticalAmount > 0)
     			notificationScrollOffset = Math.max(0, notificationScrollOffset - 1);
-    		else if (amount < 0)
+    		else if (verticalAmount < 0)
     			notificationScrollOffset = Math.min(maxScroll, notificationScrollOffset + 1);
 
     		if (maxScroll > 0)
     			return true;
     	}
 
-    	return super.mouseScrolled(mouseX, mouseY, amount);
+    	return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     private boolean isMouseOverNotificationArea(int mouseX, int mouseY)
@@ -547,10 +544,7 @@ public class SettlerCardScreen extends Screen
     	if (this.client == null || this.client.player == null || this.settler == null)
     		return;
 
-    	PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-    	passedData.writeUuid(settler.getUuid());
-    	passedData.writeString(settler.getSettlerFaction());
-		ClientPlayNetworking.send(FrontierPacketIds.SETTLER_NEEDS_REQUEST_ID, passedData);
+		ClientPlayNetworking.send(new FrontierPayloads.SettlerNeedsRequest(settler.getUuid(), settler.getSettlerFaction()));
     }
     
     private void sendGuiFocusState(boolean isOpen)
@@ -558,10 +552,7 @@ public class SettlerCardScreen extends Screen
     	if (this.client == null || this.client.player == null || this.settler == null)
     		return;
     	
-    	PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-    	passedData.writeUuid(this.settler.getUuid());
-    	passedData.writeBoolean(isOpen);
-		ClientPlayNetworking.send(FrontierPacketIds.SETTLER_GUI_FOCUS_ID, passedData);
+		ClientPlayNetworking.send(new FrontierPayloads.SettlerGuiFocus(this.settler.getUuid(), isOpen));
     }
 
     private enum NotificationAction

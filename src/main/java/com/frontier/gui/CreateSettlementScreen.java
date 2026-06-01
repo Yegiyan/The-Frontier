@@ -4,16 +4,14 @@ import java.awt.Color;
 
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextUtil.TextAlign;
-import com.frontier.network.FrontierPacketIds;
+import com.frontier.network.FrontierPayloads;
 
-import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.network.PacketByteBuf;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
@@ -23,7 +21,7 @@ public class CreateSettlementScreen extends Screen
 	public static final int UI_OFFSET_X = 0;
     public static final int UI_OFFSET_Y = 65;
     
-	private static final Identifier BACKGROUND_TEXTURE = new Identifier("minecraft", "textures/gui/demo_background.png");
+	private static final Identifier BACKGROUND_TEXTURE = Identifier.of("minecraft", "textures/gui/demo_background.png");
 	public static final int BACKGROUND_WIDTH = 270;
     public static final int BACKGROUND_HEIGHT = 345;
     
@@ -65,9 +63,7 @@ public class CreateSettlementScreen extends Screen
         {        	
         	String factionName = nameField.getText().trim();
         	
-        	PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-    	    passedData.writeString(factionName);
-			ClientPlayNetworking.send(FrontierPacketIds.CREATE_SETTLEMENT_ID, passedData);
+			ClientPlayNetworking.send(new FrontierPayloads.CreateSettlement(factionName));
         	
             MinecraftClient.getInstance().setScreen(null);
         }).dimensions(backgroundPosX + 105, backgroundPosY + 193, 60, 20).build();
@@ -88,7 +84,7 @@ public class CreateSettlementScreen extends Screen
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) 
     {
-        this.renderBackground(context);
+        this.renderBackground(context, mouseX, mouseY, delta);
         context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 
         context.drawText(this.textRenderer, titleText, (backgroundPosX + 62), (backgroundPosY + 15), new Color(255, 255, 255).getRGB(), true);

@@ -8,16 +8,15 @@ import java.util.UUID;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.util.TextUtil;
 import com.frontier.gui.util.TextUtil.TextAlign;
-import com.frontier.network.FrontierPacketIds;
+import com.frontier.network.FrontierPayloads;
+import com.frontier.network.FrontierPayloads.SettlerNeed;
 
-import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.item.ItemStack;
-import net.minecraft.network.PacketByteBuf;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
@@ -26,8 +25,8 @@ public class SettlerNeedsScreen extends Screen
 	public static final int UI_OFFSET_X = 0;
 	public static final int UI_OFFSET_Y = 40;
 
-	private static final Identifier BACKGROUND_TEXTURE = new Identifier("minecraft", "textures/gui/demo_background.png");
-	private static final Identifier NAMEPLATE_TEXTURE = new Identifier("minecraft", "textures/gui/social_interactions.png");
+	private static final Identifier BACKGROUND_TEXTURE = Identifier.of("minecraft", "textures/gui/demo_background.png");
+	private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "textures/gui/social_interactions.png");
 	public static final int BACKGROUND_WIDTH = 256;
 	public static final int BACKGROUND_HEIGHT = 250;
 	private static final float NAMEPLATE_SCALE_Y = 1.20f;
@@ -36,7 +35,7 @@ public class SettlerNeedsScreen extends Screen
 	private static final int LIGHT_RED = 0xFF7777;
 
 	private final SettlerEntity settler;
-	private final List<ItemStack> missingMaterials = new ArrayList<>();
+	private final List<SettlerNeed> missingMaterials = new ArrayList<>();
 
 	private int backgroundPosX;
 	private int backgroundPosY;
@@ -81,7 +80,7 @@ public class SettlerNeedsScreen extends Screen
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta)
 	{
-		this.renderBackground(context);
+		this.renderBackground(context, mouseX, mouseY, delta);
 		context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 		context.getMatrices().push();
 		context.getMatrices().translate(backgroundPosX + 5, backgroundPosY + 8, 0);
@@ -94,7 +93,7 @@ public class SettlerNeedsScreen extends Screen
 		super.render(context, mouseX, mouseY, delta);
 	}
 
-	public void setMissingMaterials(UUID settlerUUID, List<ItemStack> missingMaterials, String structureName, String structureCoords, String structureState)
+	public void setMissingMaterials(UUID settlerUUID, List<SettlerNeed> missingMaterials, String structureName, String structureCoords, String structureState)
 	{
 		if (!settler.getUuid().equals(settlerUUID))
 			return;
@@ -109,10 +108,10 @@ public class SettlerNeedsScreen extends Screen
 
 	private void requestMissingMaterials()
 	{
-		PacketByteBuf passedData = new PacketByteBuf(Unpooled.buffer());
-		passedData.writeUuid(settler.getUuid());
-		passedData.writeString(settler.getSettlerFaction());
-		ClientPlayNetworking.send(FrontierPacketIds.SETTLER_NEEDS_REQUEST_ID, passedData);
+		if (this.client == null || this.client.player == null)
+			return;
+
+		ClientPlayNetworking.send(new FrontierPayloads.SettlerNeedsRequest(settler.getUuid(), settler.getSettlerFaction()));
 	}
 
 	private void renderNameplateText(DrawContext context)
@@ -142,7 +141,9 @@ public class SettlerNeedsScreen extends Screen
 
 		for (int i = 0; i < missingMaterials.size(); i++)
 		{
-			ItemStack itemStack = missingMaterials.get(i);
+			SettlerNeed need = missingMaterials.get(i);
+			ItemStack itemStack = need.stack().copy();
+			itemStack.setCount(need.count());
 			if (itemStack != null && !itemStack.isEmpty())
 			{
 				context.drawItem(itemStack, x, y);
@@ -157,8 +158,8 @@ public class SettlerNeedsScreen extends Screen
 
 				if (mouseX >= x && mouseX < x + ITEM_SIZE && mouseY >= y && mouseY < y + ITEM_SIZE)
 				{
-					int neededCount = itemStack.getOrCreateNbt().getInt("FrontierNeededCount");
-					int architectHasCount = Math.max(0, neededCount - itemStack.getCount());
+					int neededCount = need.neededCount();
+					int architectHasCount = Math.max(0, neededCount - need.count());
 					context.drawTooltip(this.textRenderer, Text.literal(itemStack.getName().getString() + " (" + architectHasCount + "/" + neededCount + ")"), mouseX, mouseY);
 				}
 			}

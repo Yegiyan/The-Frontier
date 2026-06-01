@@ -711,7 +711,7 @@ public class SettlerLumberjackGoal extends Goal
 			collectDrops(world, targetLeafPos, drops);
 			if (useShears)
 			{
-				shearsStack.damage(1, lumberjack, brokenLumberjack -> brokenLumberjack.sendEquipmentBreakStatus(EquipmentSlot.MAINHAND));
+				shearsStack.damage(1, lumberjack, EquipmentSlot.MAINHAND);
 				if (!shearsStack.isEmpty())
 					lumberjack.updateDisplayedLumberjackTool(shearsStack);
 				else
@@ -731,7 +731,7 @@ public class SettlerLumberjackGoal extends Goal
 	private boolean containsDrop(List<ItemStack> drops, ItemStack stack)
 	{
 		for (ItemStack drop : drops)
-			if (ItemStack.canCombine(drop, stack))
+			if (ItemStack.areItemsAndComponentsEqual(drop, stack))
 				return true;
 
 		return false;
@@ -917,7 +917,7 @@ public class SettlerLumberjackGoal extends Goal
 			return false;
 
 		collectDrops(world, logPos, drops);
-		axeStack.damage(1, lumberjack, brokenLumberjack -> brokenLumberjack.sendEquipmentBreakStatus(EquipmentSlot.MAINHAND));
+		axeStack.damage(1, lumberjack, EquipmentSlot.MAINHAND);
 		if (!axeStack.isEmpty())
 			lumberjack.updateDisplayedLumberjackAxe(axeStack);
 		else
@@ -963,7 +963,7 @@ public class SettlerLumberjackGoal extends Goal
 			ItemStack inventoryStack = lumberjack.getInventory().getStack(slot);
 			if (inventoryStack.isEmpty())
 				return true;
-			if (ItemStack.canCombine(inventoryStack, stack) && inventoryStack.getCount() < Math.min(inventoryStack.getMaxCount(), lumberjack.getInventory().getMaxCountPerStack()))
+			if (ItemStack.areItemsAndComponentsEqual(inventoryStack, stack) && inventoryStack.getCount() < Math.min(inventoryStack.getMaxCount(), lumberjack.getInventory().getMaxCountPerStack()))
 				return true;
 		}
 

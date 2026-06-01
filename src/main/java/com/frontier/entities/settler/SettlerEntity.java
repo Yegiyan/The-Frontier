@@ -2,6 +2,7 @@ package com.frontier.entities.settler;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Optional;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -27,7 +28,7 @@ import com.frontier.goals.SettlerGoToHomeGoal;
 import com.frontier.goals.SettlerGoToTownHallGoal;
 import com.frontier.goals.SettlerIdleInHomeGoal;
 import com.frontier.goals.SettlerIdleInTownHallGoal;
-import com.frontier.network.FrontierPacketIds;
+import com.frontier.network.FrontierPayloads;
 import com.frontier.pathing.SettlerNavigation;
 import com.frontier.settlements.Grave;
 import com.frontier.settlements.Settlement;
@@ -37,7 +38,6 @@ import com.frontier.structures.Structure;
 import com.frontier.structures.StructureType;
 import com.frontier.structures.settlement.House;
 
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.client.MinecraftClient;
@@ -48,6 +48,7 @@ import net.minecraft.block.ChestBlock;
 import net.minecraft.block.entity.BarrelBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ItemEntity;
@@ -73,7 +74,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
-import net.minecraft.network.PacketByteBuf;
+import net.minecraft.nbt.NbtSizeTracker;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
@@ -160,20 +161,26 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
         super(entityType, world);
         this.inventory = new SimpleInventory(27);
         this.storageInteractionDoorHandler = new SettlerDoorHandler(this);
-        this.dataTracker.startTracking(SETTLER_FIRST_NAME, "");
-        this.dataTracker.startTracking(SETTLER_LAST_NAME, "");
-        this.dataTracker.startTracking(SETTLER_FULL_NAME, "");
-        this.dataTracker.startTracking(SETTLER_FACTION, "");
-        this.dataTracker.startTracking(SETTLER_PROFESSION, "");
-        this.dataTracker.startTracking(SETTLER_EXPERTISE, "");
-        this.dataTracker.startTracking(SETTLER_HUNGER, 0);
-        this.dataTracker.startTracking(SETTLER_MORALE, 0);
-        this.dataTracker.startTracking(SETTLER_SKILL, 0);
-        this.dataTracker.startTracking(SETTLER_GENDER, "");
-        this.dataTracker.startTracking(SETTLER_TEXTURE, 0);
-        this.dataTracker.startTracking(SETTLER_HAS_CLAIMED_BED, false);
-        this.dataTracker.startTracking(SETTLER_IS_EATING, false);
     }
+
+	@Override
+	protected void initDataTracker(DataTracker.Builder builder)
+	{
+		super.initDataTracker(builder);
+		builder.add(SETTLER_FIRST_NAME, "");
+		builder.add(SETTLER_LAST_NAME, "");
+		builder.add(SETTLER_FULL_NAME, "");
+		builder.add(SETTLER_FACTION, "");
+		builder.add(SETTLER_PROFESSION, "");
+		builder.add(SETTLER_EXPERTISE, "");
+		builder.add(SETTLER_HUNGER, 0);
+		builder.add(SETTLER_MORALE, 0);
+		builder.add(SETTLER_SKILL, 0);
+		builder.add(SETTLER_GENDER, "");
+		builder.add(SETTLER_TEXTURE, 0);
+		builder.add(SETTLER_HAS_CLAIMED_BED, false);
+		builder.add(SETTLER_IS_EATING, false);
+	}
 
 	@Override
 	protected EntityNavigation createNavigation(World world)
@@ -209,7 +216,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    
 	    if (itemStack.getItem() == Items.NAME_TAG)
 	    {
-	        if (itemStack.hasCustomName() && !this.getWorld().isClient())
+	        if (itemStack.contains(DataComponentTypes.CUSTOM_NAME) && !this.getWorld().isClient())
 	        {
 	            this.setCustomName(itemStack.getName());
 	            itemStack.decrement(1);
@@ -1011,7 +1018,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 				continue;
 
 			ItemStack targetStack = inventory.getStack(slot);
-			if (targetStack.isEmpty() || !ItemStack.canCombine(targetStack, stackToInsert))
+			if (targetStack.isEmpty() || !ItemStack.areItemsAndComponentsEqual(targetStack, stackToInsert))
 				continue;
 
 			int maxCount = Math.min(targetStack.getMaxCount(), inventory.getMaxCountPerStack());
@@ -1051,7 +1058,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 				continue;
 
 			ItemStack targetStack = inventory.getStack(slot);
-			if (targetStack.isEmpty() || !ItemStack.canCombine(targetStack, stackToInsert))
+			if (targetStack.isEmpty() || !ItemStack.areItemsAndComponentsEqual(targetStack, stackToInsert))
 				continue;
 
 			int maxCount = Math.min(targetStack.getMaxCount(), inventory.getMaxCountPerStack());
@@ -1298,7 +1305,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			Math.max(firstPos.getY(), secondPos.getY()) + 1,
 			Math.max(firstPos.getZ(), secondPos.getZ()) + 1);
 
-		return new Box(minPos, maxPos);
+		return new Box(Vec3d.of(minPos), Vec3d.of(maxPos));
 	}
 
 	public boolean isLingeringAfterStorageInteraction()
@@ -1457,7 +1464,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			return null;
 
 		if (structure.isCustom() && structure.getCustomMinPos() != null && structure.getCustomMaxPos() != null)
-			return new Box(structure.getCustomMinPos(), structure.getCustomMaxPos().add(1, 1, 1)).expand(1.0D);
+			return new Box(Vec3d.of(structure.getCustomMinPos()), Vec3d.of(structure.getCustomMaxPos().add(1, 1, 1))).expand(1.0D);
 
 		int[] size = structure.getStructureSize();
 		if (size == null || size.length < 3)
@@ -1467,7 +1474,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		RotatedFootprint footprint = getRotatedFootprint(size[0], size[2], structure.getFacing());
 		BlockPos boundsMin = minPos.add(footprint.minX, 0, footprint.minZ);
 		BlockPos boundsMax = minPos.add(footprint.maxX + 1, size[1] + 1, footprint.maxZ + 1);
-		return new Box(boundsMin, boundsMax).expand(1.0D);
+		return new Box(Vec3d.of(boundsMin), Vec3d.of(boundsMax)).expand(1.0D);
 	}
 
 	private static RotatedFootprint getRotatedFootprint(int sizeX, int sizeZ, Direction facing)
@@ -1497,31 +1504,9 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	}
 	
 	@Override
-	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, EntityData entityData, NbtCompound entityNbt)
+	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, EntityData entityData)
 	{
-		entityData = super.initialize(world, difficulty, spawnReason, entityData, entityNbt);
-		if (entityNbt.contains("UUID"))
-			setUuid(entityNbt.getUuid("UUID"));
-		if (entityNbt.contains("FirstName")) 
-	        setSettlerFirstName(entityNbt.getString("FirstName"));
-		if (entityNbt.contains("LastName")) 
-	        setSettlerLastName(entityNbt.getString("LastName"));
-	    if (entityNbt.contains("Name")) 
-	        setSettlerName(entityNbt.getString("Name"));
-	    if (entityNbt.contains("Faction")) 
-	        setSettlerFaction(entityNbt.getString("Faction"));
-	    if (entityNbt.contains("Profession")) 
-	        setSettlerProfession(entityNbt.getString("Profession"));
-	    if (entityNbt.contains("Expertise"))
-	    	setSettlerExpertise(entityNbt.getString("Expertise"));
-	    if (entityNbt.contains("Morale"))
-	        setSettlerMorale(entityNbt.getInt("Morale"));
-	    if (entityNbt.contains("Skill"))
-	        setSettlerSkill(entityNbt.getInt("Skill"));
-	    if (entityNbt.contains("Hunger"))
-	        setSettlerHunger(entityNbt.getInt("Hunger"));
-	    if (entityNbt.contains("Gender")) 
-	        setSettlerGender(entityNbt.getString("Gender"));
+		entityData = super.initialize(world, difficulty, spawnReason, entityData);
 	    this.getDataTracker().set(SETTLER_TEXTURE, getSettlerTexture());
 	    return entityData;
 	}
@@ -1546,11 +1531,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    nbt.putBoolean("ContinueEatingMeal", continueEatingMeal);
 	    nbt.putBoolean("EatingFood", isEatingFood());
 	    if (!previousEatingMainHandStack.isEmpty())
-	    {
-	        NbtCompound previousEatingMainHandNbt = new NbtCompound();
-	        previousEatingMainHandStack.writeNbt(previousEatingMainHandNbt);
-	        nbt.put("PreviousEatingMainHand", previousEatingMainHandNbt);
-	    }
+	        nbt.put("PreviousEatingMainHand", previousEatingMainHandStack.encode(getRegistryManager()));
 	    
 	    nbt.putString("EntityType", this.getType().toString());
 	    
@@ -1560,10 +1541,12 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	        ItemStack stack = inventory.getStack(i);
 	        if (!stack.isEmpty())
 	        {
-	            NbtCompound itemTag = new NbtCompound();
-	            itemTag.putInt("Slot", i);
-	            stack.writeNbt(itemTag);
-	            inventoryList.add(itemTag);
+	            NbtElement encodedStack = stack.encode(getRegistryManager());
+	            if (encodedStack instanceof NbtCompound itemTag)
+	            {
+	            	itemTag.putInt("Slot", i);
+	            	inventoryList.add(itemTag);
+	            }
 	        }
 	    }
 	    nbt.put("Inventory", inventoryList);
@@ -1601,7 +1584,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    	this.getDataTracker().set(SETTLER_HAS_CLAIMED_BED, nbt.getBoolean("HasClaimedBed"));
 	    continueEatingMeal = nbt.getBoolean("ContinueEatingMeal");
 	    if (nbt.contains("PreviousEatingMainHand"))
-	        previousEatingMainHandStack = ItemStack.fromNbt(nbt.getCompound("PreviousEatingMainHand"));
+	        previousEatingMainHandStack = ItemStack.fromNbt(getRegistryManager(), nbt.get("PreviousEatingMainHand")).orElse(ItemStack.EMPTY);
 	    
 	    NbtList inventoryList = nbt.getList("Inventory", NbtElement.COMPOUND_TYPE);
 	    for (int i = 0; i < inventoryList.size(); i++)
@@ -1609,7 +1592,10 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	        NbtCompound itemTag = inventoryList.getCompound(i);
 	        int slot = itemTag.getInt("Slot");
 	        if (slot >= 0 && slot < inventory.size())
-	            inventory.setStack(slot, ItemStack.fromNbt(itemTag));
+	        {
+	        	Optional<ItemStack> stack = ItemStack.fromNbt(getRegistryManager(), itemTag);
+	        	stack.ifPresent(itemStack -> inventory.setStack(slot, itemStack));
+	        }
 	    }
 
 	    restoreReloadedEatingState(nbt);
@@ -1623,7 +1609,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	    if (nbtFile.exists())
 	    {
-	        try { nbt = NbtIo.readCompressed(nbtFile); } 
+	        try { nbt = NbtIo.readCompressed(nbtFile.toPath(), NbtSizeTracker.ofUnlimitedBytes()); } 
 	        catch (IOException e) { e.printStackTrace(); return; }
 	    }
 	    
@@ -1655,7 +1641,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    settlers.put(settlerFaction, faction);
 	    nbt.put("Settlers", settlers);
 
-	    try { NbtIo.writeCompressed(nbt, nbtFile); }
+	    try { NbtIo.writeCompressed(nbt, nbtFile.toPath()); }
 	    catch (IOException e) { e.printStackTrace(); }
 	}
 
@@ -1676,10 +1662,10 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	            nbtFile.createNewFile();
 	            nbt = new NbtCompound();
 	            nbt.put("Settlers", new NbtCompound());
-	            NbtIo.writeCompressed(nbt, nbtFile);
+	            NbtIo.writeCompressed(nbt, nbtFile.toPath());
 	        }
 	        else
-	            nbt = NbtIo.readCompressed(nbtFile);
+	            nbt = NbtIo.readCompressed(nbtFile.toPath(), NbtSizeTracker.ofUnlimitedBytes());
 
 	        NbtCompound settlers = nbt.getCompound("Settlers");
 	        for (String faction : settlers.getKeys()) 
@@ -1704,7 +1690,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    NbtCompound nbt;
 	    if (nbtFile.exists()) 
 	    {
-	        try { nbt = NbtIo.readCompressed(nbtFile); } 
+	        try { nbt = NbtIo.readCompressed(nbtFile.toPath(), NbtSizeTracker.ofUnlimitedBytes()); } 
 	        catch (IOException e) { e.printStackTrace(); return; }
 	    } 
 	    else 
@@ -1723,7 +1709,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    }
 	    nbt.put("Settlers", settlers);
 
-	    try { NbtIo.writeCompressed(nbt, nbtFile); }
+	    try { NbtIo.writeCompressed(nbt, nbtFile.toPath()); }
 	    catch (IOException e) { e.printStackTrace(); }
 	}
 	
@@ -1735,7 +1721,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    NbtCompound nbt;
 	    if (nbtFile.exists()) 
 	    {
-	        try { nbt = NbtIo.readCompressed(nbtFile); } 
+	        try { nbt = NbtIo.readCompressed(nbtFile.toPath(), NbtSizeTracker.ofUnlimitedBytes()); } 
 	        catch (IOException e) { e.printStackTrace(); return; }
 	    } 
 	    else 
@@ -1771,7 +1757,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	                settlements.put(factionName, factionNbt);
 	                nbt.put("Settlements", settlements);
 
-	                try { NbtIo.writeCompressed(nbt, nbtFile); }
+	                try { NbtIo.writeCompressed(nbt, nbtFile.toPath()); }
 	                catch (IOException e) { e.printStackTrace(); }
 	            }
 	        }
@@ -1786,7 +1772,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    NbtCompound nbt;
 	    if (nbtFile.exists()) 
 	    {
-	        try { nbt = NbtIo.readCompressed(nbtFile); } 
+	        try { nbt = NbtIo.readCompressed(nbtFile.toPath(), NbtSizeTracker.ofUnlimitedBytes()); } 
 	        catch (IOException e) { e.printStackTrace(); return; }
 	    }
 	    else
@@ -1811,7 +1797,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	    nbt.put("Settlers", settlers);
 
-	    try { NbtIo.writeCompressed(nbt, nbtFile); } 
+	    try { NbtIo.writeCompressed(nbt, nbtFile.toPath()); } 
 	    catch (IOException e) { e.printStackTrace(); }
 	}
 	
@@ -2171,13 +2157,11 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	public void syncInventory()
 	{
-	    PacketByteBuf buf = PacketByteBufs.create();
-	    buf.writeInt(this.getId());
-	    buf.writeInt(inventory.size());
+	    List<ItemStack> inventoryStacks = new ArrayList<>(inventory.size());
 	    for (int i = 0; i < inventory.size(); i++)
-	        buf.writeItemStack(inventory.getStack(i));
+	        inventoryStacks.add(inventory.getStack(i).copy());
 	    for (ServerPlayerEntity player : PlayerLookup.tracking(this))
-	        ServerPlayNetworking.send(player, FrontierPacketIds.SYNC_SETTLER_INVENTORY_ID, buf);
+	        ServerPlayNetworking.send(player, new FrontierPayloads.SyncSettlerInventory(this.getId(), inventoryStacks));
 	}
 
 	public void setClientInventory(DefaultedList<ItemStack> inventory)
@@ -2463,7 +2447,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	private boolean isInventoryFood(ItemStack stack)
 	{
-		if (stack == null || stack.isEmpty() || !stack.isFood())
+		if (stack == null || stack.isEmpty() || !stack.contains(DataComponentTypes.FOOD))
 			return false;
 
 		for (int slot = 0; slot < inventory.size(); slot++)

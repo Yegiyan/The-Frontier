@@ -1,7 +1,8 @@
 package com.frontier.settlements;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -39,6 +40,7 @@ import net.minecraft.nbt.NbtInt;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtLong;
+import net.minecraft.nbt.NbtSizeTracker;
 import net.minecraft.nbt.NbtString;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
@@ -280,19 +282,20 @@ public class SettlementManager
 	
 	public static void saveSettlements(MinecraftServer server)
 	{
-	    File saveDir = server.getSavePath(WorldSavePath.ROOT).toFile();
-	    File nbtFile = new File(saveDir, "thefrontier/SettlementData.nbt");
+	    Path saveDir = server.getSavePath(WorldSavePath.ROOT);
+	    Path frontierDir = saveDir.resolve("thefrontier");
+	    Path nbtFile = frontierDir.resolve("SettlementData.nbt");
 	    NbtCompound rootNbt;
 
-	    if (nbtFile.exists())
+	    if (Files.exists(nbtFile))
 	    {
-	        try { rootNbt = NbtIo.readCompressed(nbtFile); }
+	        try { rootNbt = NbtIo.readCompressed(nbtFile, NbtSizeTracker.ofUnlimitedBytes()); }
 	        catch (IOException e) { e.printStackTrace(); return; }
 	    }
 	    else
 	    {
 	        rootNbt = new NbtCompound();
-	        try { nbtFile.createNewFile(); }
+	        try { Files.createDirectories(frontierDir); }
 	        catch (IOException e) { e.printStackTrace(); }
 	    }
 
@@ -417,10 +420,10 @@ public class SettlementManager
 
 	public static void loadSettlements(MinecraftServer server)
 	{
-	    File saveDir = server.getSavePath(WorldSavePath.ROOT).toFile();
-	    File nbtFile = new File(saveDir, "thefrontier/SettlementData.nbt");
+	    Path saveDir = server.getSavePath(WorldSavePath.ROOT);
+	    Path nbtFile = saveDir.resolve("thefrontier").resolve("SettlementData.nbt");
 
-	    if (!nbtFile.exists())
+	    if (!Files.exists(nbtFile))
 	    {
 	        saveSettlements(server);
 	        return;
@@ -428,7 +431,7 @@ public class SettlementManager
 
 	    try
 	    {
-	        NbtCompound rootNbt = NbtIo.readCompressed(nbtFile);
+	        NbtCompound rootNbt = NbtIo.readCompressed(nbtFile, NbtSizeTracker.ofUnlimitedBytes());
 	        if (rootNbt.contains("Settlements"))
 	        {
 	            NbtCompound settlementsNbt = rootNbt.getCompound("Settlements");
@@ -648,7 +651,7 @@ public class SettlementManager
 	public static BlockState deserializeBlockState(NbtCompound compound)
 	{
 		String blockName = compound.getString("Name");
-		Block block = Registries.BLOCK.get(new Identifier(blockName));
+		Block block = Registries.BLOCK.get(Identifier.of(blockName));
 		BlockState state = block.getDefaultState();
 		NbtCompound properties = compound.getCompound("Properties");
 		for (String key : properties.getKeys())

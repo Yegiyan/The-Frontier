@@ -9,7 +9,7 @@ import com.frontier.entities.settler.LumberjackEntity;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.HireSettler;
-import com.frontier.network.FrontierPacketIds;
+import com.frontier.network.FrontierPayloads;
 import com.frontier.register.FrontierEntities;
 import com.frontier.util.FrontierUtil;
 
@@ -29,13 +29,14 @@ final class SettlerPacketsServer
 
 	static void register()
 	{
-		ServerPlayNetworking.registerGlobalReceiver(FrontierPacketIds.SETTLER_GUI_FOCUS_ID, (server, player, handler, buf, responseSender) ->
+		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.SettlerGuiFocus.ID, (payload, context) ->
 		{
-			UUID settlerUuid = buf.readUuid();
-			boolean isOpen = buf.readBoolean();
+			UUID settlerUuid = payload.settlerUuid();
+			boolean isOpen = payload.open();
 
-			server.execute(() ->
+			context.server().execute(() ->
 			{
+				var player = context.player();
 				if (!(player.getServerWorld().getEntity(settlerUuid) instanceof SettlerEntity settler))
 					return;
 
@@ -46,38 +47,40 @@ final class SettlerPacketsServer
 			});
 		});
 
-		ServerPlayNetworking.registerGlobalReceiver(FrontierPacketIds.SYNC_SETTLER_INVENTORY_ID, (server, player, handler, buf, responseSender) ->
+		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.SyncSettlerInventory.ID, (payload, context) ->
 		{
-			int entityId = buf.readInt();
-			DefaultedList<ItemStack> inventory = DefaultedList.ofSize(buf.readInt(), ItemStack.EMPTY);
+			int entityId = payload.entityId();
+			DefaultedList<ItemStack> inventory = DefaultedList.ofSize(payload.inventory().size(), ItemStack.EMPTY);
 			for (int i = 0; i < inventory.size(); i++)
-				inventory.set(i, buf.readItemStack());
-			server.execute(() ->
+				inventory.set(i, payload.inventory().get(i));
+			context.server().execute(() ->
 			{
+				var player = context.player();
 				Entity entity = player.getWorld().getEntityById(entityId);
 				if (entity instanceof SettlerEntity)
 					((SettlerEntity) entity).setClientInventory(inventory);
 			});
 		});
 
-		ServerPlayNetworking.registerGlobalReceiver(FrontierPacketIds.HIRE_SETTLER_ID, (server, player, handler, buf, responseSender) ->
+		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.HireSettler.ID, (payload, context) ->
 		{
-			String settlerProfession = buf.readString(32767);
-			String settlerFaction = buf.readString(32767);
-			String settlerFirstName = buf.readString(32767);
-			String settlerLastName = buf.readString(32767);
-			String settlerName = buf.readString(32767);
-			String settlerGender = buf.readString(32767);
-			String settlerExpertise = buf.readString(32767);
-			int settlerHunger = buf.readInt();
-			int settlerMorale = buf.readInt();
-			int settlerSkill = buf.readInt();
-			UUID settlerUUID = buf.readUuid();
-			BlockPos settlerPos = buf.readBlockPos();
-			int cost = buf.readInt();
+			String settlerProfession = payload.profession();
+			String settlerFaction = payload.faction();
+			String settlerFirstName = payload.firstName();
+			String settlerLastName = payload.lastName();
+			String settlerName = payload.name();
+			String settlerGender = payload.gender();
+			String settlerExpertise = payload.expertise();
+			int settlerHunger = payload.hunger();
+			int settlerMorale = payload.morale();
+			int settlerSkill = payload.skill();
+			UUID settlerUUID = payload.uuid();
+			BlockPos settlerPos = payload.pos();
+			int cost = payload.cost();
+			var player = context.player();
 			World world = player.getServerWorld();
 
-			server.execute(() ->
+			context.server().execute(() ->
 			{
 				SettlerEntity nomad = NomadEntity.findSettlerEntityInRadius(world, settlerPos, settlerName);
 				if (nomad != null)

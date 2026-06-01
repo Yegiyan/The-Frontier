@@ -13,7 +13,6 @@ import com.frontier.settlements.SettlementManager;
 
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.SpawnReason;
-import net.minecraft.nbt.NbtCompound;
 import net.minecraft.world.LocalDifficulty;
 import net.minecraft.world.ServerWorldAccess;
 import net.minecraft.world.World;
@@ -84,7 +83,6 @@ public class HireSettler
 		LocalDifficulty difficulty = world.getLocalDifficulty(settler.getBlockPos());
 	    SpawnReason spawnReason = SpawnReason.NATURAL;
 	    EntityData entityData = null;
-	    NbtCompound entityNbt = new NbtCompound();
 	    
 	    Random rand = new Random();
 
@@ -109,7 +107,7 @@ public class HireSettler
 	    	textureIdx = rand.nextInt(settler.getTextures(false).length);
 	    settler.setSettlerTexture(textureIdx);
 	    
-	    settler.initialize((ServerWorldAccess) world, difficulty, spawnReason, entityData, entityNbt);
+	    settler.initialize((ServerWorldAccess) world, difficulty, spawnReason, entityData);
 	    SettlementManager.getSettlement(faction).addSettler(settler);
 	    SettlementManager.saveSettlements(world.getServer());
 	    SettlerEntity.saveEntityData(settler, world);

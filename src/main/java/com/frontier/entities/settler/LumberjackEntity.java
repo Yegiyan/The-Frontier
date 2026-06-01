@@ -46,13 +46,13 @@ public class LumberjackEntity extends SettlerEntity
 	private static final TrackedData<Integer> LUMBERJACK_STATE = DataTracker.registerData(LumberjackEntity.class, TrackedDataHandlerRegistry.INTEGER);
 
 	public static final Identifier[] LUMBERJACK_TEXTURES_MALE = new Identifier[] {
-		new Identifier("frontier", "textures/entity/lumberjack/lumberjack_male_0.png"),
-		new Identifier("frontier", "textures/entity/lumberjack/lumberjack_male_1.png"),
+		Identifier.of("frontier", "textures/entity/lumberjack/lumberjack_male_0.png"),
+		Identifier.of("frontier", "textures/entity/lumberjack/lumberjack_male_1.png"),
 	};
 
 	public static final Identifier[] LUMBERJACK_TEXTURES_FEMALE = new Identifier[] {
-		new Identifier("frontier", "textures/entity/lumberjack/lumberjack_female_0.png"),
-		new Identifier("frontier", "textures/entity/lumberjack/lumberjack_female_1.png"),
+		Identifier.of("frontier", "textures/entity/lumberjack/lumberjack_female_0.png"),
+		Identifier.of("frontier", "textures/entity/lumberjack/lumberjack_female_1.png"),
 	};
 
 	private static final int AXE_STATUS_READY = 0;
@@ -240,8 +240,14 @@ public class LumberjackEntity extends SettlerEntity
 	public LumberjackEntity(EntityType<? extends PathAwareEntity> entityType, World world)
 	{
 		super(entityType, world);
-		this.dataTracker.startTracking(AXE_STATUS, AXE_STATUS_MISSING);
-		this.dataTracker.startTracking(LUMBERJACK_STATE, currentState.ordinal());
+	}
+
+	@Override
+	protected void initDataTracker(DataTracker.Builder builder)
+	{
+		super.initDataTracker(builder);
+		builder.add(AXE_STATUS, AXE_STATUS_MISSING);
+		builder.add(LUMBERJACK_STATE, LumberjackState.IDLE.ordinal());
 	}
 
 	@Override
@@ -261,9 +267,9 @@ public class LumberjackEntity extends SettlerEntity
 	}
 
 	@Override
-	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, EntityData entityData, NbtCompound entityNbt)
+	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, EntityData entityData)
 	{
-		entityData = super.initialize(world, difficulty, spawnReason, entityData, entityNbt);
+		entityData = super.initialize(world, difficulty, spawnReason, entityData);
 		refreshAxeStatus();
 		refreshPassiveState();
 		return entityData;
@@ -806,7 +812,7 @@ public class LumberjackEntity extends SettlerEntity
 		if (candidateSkill != currentSkill)
 			return candidateSkill > currentSkill;
 
-		return candidate.getMaxDamage() > current.getMaxDamage();
+		return getItemMaxDamage(candidate) > getItemMaxDamage(current);
 	}
 
 	private static Item[] getAxeCandidatesBestToWorst()
@@ -844,19 +850,24 @@ public class LumberjackEntity extends SettlerEntity
 		if (item == Items.GOLDEN_AXE)
 			return WOOD_AXE_SKILL;
 
-		int durability = item.getMaxDamage();
-		if (durability <= Items.WOODEN_AXE.getMaxDamage())
+		int durability = getItemMaxDamage(item);
+		if (durability <= getItemMaxDamage(Items.WOODEN_AXE))
 			return WOOD_AXE_SKILL;
-		if (durability <= Items.STONE_AXE.getMaxDamage())
-			return interpolateAxeSkill(durability, Items.WOODEN_AXE.getMaxDamage(), Items.STONE_AXE.getMaxDamage(), WOOD_AXE_SKILL, STONE_AXE_SKILL);
-		if (durability <= Items.IRON_AXE.getMaxDamage())
-			return interpolateAxeSkill(durability, Items.STONE_AXE.getMaxDamage(), Items.IRON_AXE.getMaxDamage(), STONE_AXE_SKILL, IRON_AXE_SKILL);
-		if (durability <= Items.DIAMOND_AXE.getMaxDamage())
-			return interpolateAxeSkill(durability, Items.IRON_AXE.getMaxDamage(), Items.DIAMOND_AXE.getMaxDamage(), IRON_AXE_SKILL, DIAMOND_AXE_SKILL);
-		if (durability <= Items.NETHERITE_AXE.getMaxDamage())
-			return interpolateAxeSkill(durability, Items.DIAMOND_AXE.getMaxDamage(), Items.NETHERITE_AXE.getMaxDamage(), DIAMOND_AXE_SKILL, NETHERITE_AXE_SKILL);
+		if (durability <= getItemMaxDamage(Items.STONE_AXE))
+			return interpolateAxeSkill(durability, getItemMaxDamage(Items.WOODEN_AXE), getItemMaxDamage(Items.STONE_AXE), WOOD_AXE_SKILL, STONE_AXE_SKILL);
+		if (durability <= getItemMaxDamage(Items.IRON_AXE))
+			return interpolateAxeSkill(durability, getItemMaxDamage(Items.STONE_AXE), getItemMaxDamage(Items.IRON_AXE), STONE_AXE_SKILL, IRON_AXE_SKILL);
+		if (durability <= getItemMaxDamage(Items.DIAMOND_AXE))
+			return interpolateAxeSkill(durability, getItemMaxDamage(Items.IRON_AXE), getItemMaxDamage(Items.DIAMOND_AXE), IRON_AXE_SKILL, DIAMOND_AXE_SKILL);
+		if (durability <= getItemMaxDamage(Items.NETHERITE_AXE))
+			return interpolateAxeSkill(durability, getItemMaxDamage(Items.DIAMOND_AXE), getItemMaxDamage(Items.NETHERITE_AXE), DIAMOND_AXE_SKILL, NETHERITE_AXE_SKILL);
 
 		return MAX_AXE_SKILL;
+	}
+
+	private static int getItemMaxDamage(Item item)
+	{
+		return item.getDefaultStack().getMaxDamage();
 	}
 
 	private static int interpolateAxeSkill(int durability, int lowerDurability, int upperDurability, int lowerSkill, int upperSkill)

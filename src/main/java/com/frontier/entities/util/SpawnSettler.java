@@ -8,7 +8,6 @@ import com.frontier.entities.settler.SettlerEntity;
 
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.SpawnReason;
-import net.minecraft.nbt.NbtCompound;
 import net.minecraft.world.LocalDifficulty;
 import net.minecraft.world.ServerWorldAccess;
 import net.minecraft.world.World;
@@ -20,7 +19,6 @@ public class SpawnSettler
 		LocalDifficulty difficulty = world.getLocalDifficulty(nomad.getBlockPos());
 	    SpawnReason spawnReason = SpawnReason.NATURAL;
 	    EntityData entityData = null;
-	    NbtCompound entityNbt = new NbtCompound();
 	    
 	    Random rand = new Random();
 
@@ -64,7 +62,7 @@ public class SpawnSettler
 	    	textureIdx = rand.nextInt(NomadEntity.NOMAD_TEXTURES_FEMALE.length);
 	    nomad.setSettlerTexture(textureIdx);
 	    
-	    nomad.initialize((ServerWorldAccess) world, difficulty, spawnReason, entityData, entityNbt);
+	    nomad.initialize((ServerWorldAccess) world, difficulty, spawnReason, entityData);
 	    NomadEntity.saveEntityData(nomad, world);
 	    world.spawnEntity(nomad);
 	}

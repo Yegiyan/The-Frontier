@@ -31,27 +31,33 @@ import net.minecraft.world.World;
 
 public class NomadEntity extends SettlerEntity
 {
-	private static final TrackedData<BlockPos> BELL_POSITION = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.BLOCK_POS);
+	private static final TrackedData<BlockPos> BELL_POSITION = DataTracker.registerData(NomadEntity.class, TrackedDataHandlerRegistry.BLOCK_POS);
 	private BlockPos bellPos;
 	
 	public static final Identifier[] NOMAD_TEXTURES_MALE = new Identifier[]
 	{
-	        new Identifier("frontier", "textures/entity/nomad/nomad_male_0.png"),
-	        new Identifier("frontier", "textures/entity/nomad/nomad_male_1.png"),
-	        new Identifier("frontier", "textures/entity/nomad/nomad_male_2.png"),
+	        Identifier.of("frontier", "textures/entity/nomad/nomad_male_0.png"),
+	        Identifier.of("frontier", "textures/entity/nomad/nomad_male_1.png"),
+	        Identifier.of("frontier", "textures/entity/nomad/nomad_male_2.png"),
 	};
 	
 	public static final Identifier[] NOMAD_TEXTURES_FEMALE = new Identifier[] 
 	{
-	        new Identifier("frontier", "textures/entity/nomad/nomad_female_0.png"),
-	        new Identifier("frontier", "textures/entity/nomad/nomad_female_1.png"),
-	        new Identifier("frontier", "textures/entity/nomad/nomad_female_2.png"),
+	        Identifier.of("frontier", "textures/entity/nomad/nomad_female_0.png"),
+	        Identifier.of("frontier", "textures/entity/nomad/nomad_female_1.png"),
+	        Identifier.of("frontier", "textures/entity/nomad/nomad_female_2.png"),
 	};
 	
 	public NomadEntity(EntityType<? extends PathAwareEntity> entityType, World world) 
 	{
 	    super(entityType, world);
-	    this.dataTracker.startTracking(BELL_POSITION, BlockPos.ORIGIN);
+	}
+
+	@Override
+	protected void initDataTracker(DataTracker.Builder builder)
+	{
+		super.initDataTracker(builder);
+		builder.add(BELL_POSITION, BlockPos.ORIGIN);
 	}
 	
 	@Override
@@ -81,11 +87,9 @@ public class NomadEntity extends SettlerEntity
 	}
 	
 	@Override
-	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, EntityData entityData, NbtCompound entityNbt)
+	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason spawnReason, EntityData entityData)
 	{
-		entityData = super.initialize(world, difficulty, spawnReason, entityData, entityNbt);
-		if (entityNbt.contains("BellPos"))
-		    setBellPosition(NbtHelper.toBlockPos(entityNbt.getCompound("BellPos")));
+		entityData = super.initialize(world, difficulty, spawnReason, entityData);
 	    return entityData;
 	}
 	
@@ -95,8 +99,7 @@ public class NomadEntity extends SettlerEntity
 	    super.readCustomDataFromNbt(nbt);
 	    if (nbt.contains("BellPos")) 
 	    {
-	        this.bellPos = NbtHelper.toBlockPos(nbt.getCompound("BellPos"));
-	        this.dataTracker.set(BELL_POSITION, bellPos);
+	        NbtHelper.toBlockPos(nbt, "BellPos").ifPresent(this::setBellPosition);
 	    }
 	}
 

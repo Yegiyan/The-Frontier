@@ -10,16 +10,14 @@ import com.frontier.PlayerData;
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.ArchitectAssignmentService;
-import com.frontier.network.FrontierPacketIds;
+import com.frontier.network.FrontierPayloads;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
 import com.frontier.structures.Structure;
 
-import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.network.PacketByteBuf;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
@@ -32,14 +30,15 @@ final class ArchitectPacketsServer
 
 	static void register()
 	{
-		ServerPlayNetworking.registerGlobalReceiver(FrontierPacketIds.SETTLER_NEEDS_REQUEST_ID, (server, player, handler, buf, responseSender) ->
+		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.SettlerNeedsRequest.ID, (payload, context) ->
 		{
-			UUID settlerUUID = buf.readUuid();
-			String settlerFaction = buf.readString(32767);
+			UUID settlerUUID = payload.settlerUuid();
+			String settlerFaction = payload.settlerFaction();
 
-			server.execute(() ->
+			context.server().execute(() ->
 			{
-				List<ItemStack> missingMaterials = new ArrayList<>();
+				var player = context.player();
+				List<FrontierPayloads.SettlerNeed> missingMaterials = new ArrayList<>();
 				Settlement settlement = SettlementManager.getSettlement(settlerFaction);
 				ServerWorld world = player.getServerWorld();
 				String structureName = "";
@@ -71,41 +70,30 @@ final class ArchitectPacketsServer
 							for (Map.Entry<Item, Integer> entry : architect.getMissingMaterials(world, assignedStructure).entrySet())
 							{
 								ItemStack stack = new ItemStack(entry.getKey());
-								stack.setCount(entry.getValue());
-								stack.getOrCreateNbt().putInt("FrontierNeededCount", requiredMaterials.getOrDefault(entry.getKey(), entry.getValue()));
-								missingMaterials.add(stack);
+								int missingCount = entry.getValue();
+								int neededCount = requiredMaterials.getOrDefault(entry.getKey(), missingCount);
+								stack.setCount(missingCount);
+								missingMaterials.add(new FrontierPayloads.SettlerNeed(stack, missingCount, neededCount));
 							}
 						}
 					}
 				}
 
-				missingMaterials.sort((itemStack1, itemStack2) -> Integer.compare(itemStack2.getCount(), itemStack1.getCount()));
+				missingMaterials.sort((need1, need2) -> Integer.compare(need2.count(), need1.count()));
 
-				PacketByteBuf buffer = new PacketByteBuf(Unpooled.buffer());
-				buffer.writeUuid(settlerUUID);
-				buffer.writeString(structureName);
-				buffer.writeString(structureCoords);
-				buffer.writeString(structureState);
-				buffer.writeInt(missingMaterials.size());
-				for (ItemStack itemStack : missingMaterials)
-				{
-					int neededCount = itemStack.getOrCreateNbt().getInt("FrontierNeededCount");
-					buffer.writeItemStack(itemStack);
-					buffer.writeInt(itemStack.getCount());
-					buffer.writeInt(neededCount);
-				}
-
-				ServerPlayNetworking.send(player, FrontierPacketIds.SETTLER_NEEDS_RESPONSE_ID, buffer);
+				ServerPlayNetworking.send(player, new FrontierPayloads.SettlerNeedsResponse(settlerUUID, structureName, structureCoords, structureState, missingMaterials));
 			});
 		});
 
-		ServerPlayNetworking.registerGlobalReceiver(FrontierPacketIds.UPGRADE_STRUCTURE_ID, (server, player, handler, buf, responseSender) ->
+		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.UpgradeStructure.ID, (payload, context) ->
 		{
-			UUID structureUUID = buf.readUuid();
-			UUID preferredArchitectUuid = buf.readUuid();
+			UUID structureUUID = payload.structureUuid();
+			UUID preferredArchitectUuid = payload.preferredArchitectUuid();
 
+			var server = context.server();
 			server.execute(() ->
 			{
+				var player = context.player();
 				PlayerData playerData = PlayerData.players.get(player.getUuid());
 				if (playerData != null)
 				{
@@ -181,13 +169,15 @@ final class ArchitectPacketsServer
 			});
 		});
 
-		ServerPlayNetworking.registerGlobalReceiver(FrontierPacketIds.REPAIR_STRUCTURE_ID, (server, player, handler, buf, responseSender) ->
+		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.RepairStructure.ID, (payload, context) ->
 		{
-			UUID structureUUID = buf.readUuid();
-			UUID preferredArchitectUuid = buf.readUuid();
+			UUID structureUUID = payload.structureUuid();
+			UUID preferredArchitectUuid = payload.preferredArchitectUuid();
 
+			var server = context.server();
 			server.execute(() ->
 			{
+				var player = context.player();
 				PlayerData playerData = PlayerData.players.get(player.getUuid());
 				if (playerData != null)
 				{
@@ -225,14 +215,16 @@ final class ArchitectPacketsServer
 			});
 		});
 
-		ServerPlayNetworking.registerGlobalReceiver(FrontierPacketIds.TOGGLE_ARCHITECT_AUTO_REPAIR_ID, (server, player, handler, buf, responseSender) ->
+		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.ToggleArchitectAutoRepair.ID, (payload, context) ->
 		{
-			UUID architectUuid = buf.readUuid();
-			String architectFaction = buf.readString(32767);
-			boolean autoRepairEnabled = buf.readBoolean();
+			UUID architectUuid = payload.architectUuid();
+			String architectFaction = payload.architectFaction();
+			boolean autoRepairEnabled = payload.autoRepairEnabled();
 
+			var server = context.server();
 			server.execute(() ->
 			{
+				var player = context.player();
 				PlayerData playerData = PlayerData.players.get(player.getUuid());
 				if (playerData == null || !playerData.isLeader())
 					return;
