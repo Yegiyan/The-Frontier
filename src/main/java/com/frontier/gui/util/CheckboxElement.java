@@ -6,7 +6,8 @@ import net.minecraft.util.Identifier;
 
 public class CheckboxElement
 {
-	private static final Identifier CHECKBOX_TEXTURE = Identifier.of("minecraft", "textures/gui/checkbox.png");
+	private static final Identifier CHECKBOX_TEXTURE = Identifier.of("minecraft", "widget/checkbox");
+	private static final Identifier CHECKBOX_SELECTED_TEXTURE = Identifier.of("minecraft", "widget/checkbox_selected");
 	private static final int SIZE = 20;
 	
 	private int x, y;
@@ -25,12 +26,12 @@ public class CheckboxElement
 
 	public void render(DrawContext context, TextRenderer textRenderer)
 	{
-		int textureY = checked ? SIZE : 0;
 		int scaledSize = (int) (SIZE * scale);
+		Identifier texture = checked ? CHECKBOX_SELECTED_TEXTURE : CHECKBOX_TEXTURE;
 		context.getMatrices().push();
 		context.getMatrices().translate(x, y, 0);
 		context.getMatrices().scale(scale, scale, 1);
-		context.drawTexture(CHECKBOX_TEXTURE, 0, 0, 0, textureY, SIZE, SIZE, 64, 64);
+		context.drawGuiTexture(texture, 0, 0, SIZE, SIZE);
 		context.getMatrices().pop();
 		context.getMatrices().push();
 		context.getMatrices().translate(x + scaledSize + 4, y + 2, 0);

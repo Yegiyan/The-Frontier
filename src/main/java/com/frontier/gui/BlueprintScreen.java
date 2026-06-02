@@ -9,7 +9,6 @@ import com.frontier.network.FrontierPayloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
@@ -18,7 +17,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 
-public class BlueprintScreen extends Screen 
+public class BlueprintScreen extends FrontierScreen 
 {
     private static final int MIN_STRUCTURE_NAME_LENGTH = 3;
     private static final int MAX_STRUCTURE_NAME_LENGTH = 16;
@@ -110,7 +109,7 @@ public class BlueprintScreen extends Screen
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) 
     {
-        this.renderBackground(context, mouseX, mouseY, delta);
+        FrontierScreenBackground.render(context, this.width, this.height);
         context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 
         context.drawText(this.textRenderer, Text.literal("Name:"), (backgroundPosX + 59), (backgroundPosY + 35), new Color(80, 80, 80).getRGB(), false);

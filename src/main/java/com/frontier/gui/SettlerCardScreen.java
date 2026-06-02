@@ -18,7 +18,6 @@ import com.frontier.network.FrontierPayloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.util.DefaultSkinHelper;
 import net.minecraft.inventory.SimpleInventory;
@@ -27,7 +26,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 
-public class SettlerCardScreen extends Screen
+public class SettlerCardScreen extends FrontierScreen
 {
     public static final int UI_OFFSET_X = 0;
     public static final int UI_OFFSET_Y = 40;
@@ -36,18 +35,24 @@ public class SettlerCardScreen extends Screen
     public static final int BACKGROUND_WIDTH = 256;
     public static final int BACKGROUND_HEIGHT = 250;
 
-    private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "textures/gui/social_interactions.png");
+    private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "social_interactions/background");
     private static final Identifier SLOT_TEXTURE = Identifier.of("minecraft", "textures/gui/container/generic_54.png");
     private static final Identifier PROFESSION_TEXTURE = Identifier.of("minecraft", "textures/item/writable_book.png");
-    private static final Identifier NOTIFICATION_TEXTURE = Identifier.of("minecraft", "textures/gui/unseen_notification.png");
+    private static final Identifier NOTIFICATION_TEXTURE = Identifier.of("minecraft", "icon/unseen_notification");
     
     private static final Identifier SEPARATOR_TEXTURE = Identifier.of("minecraft", "textures/gui/header_separator.png");
-    private static final Identifier BARS_TEXTURE = Identifier.of("minecraft", "textures/gui/bars.png");
-    
-    private static final Identifier HEALTH_TEXTURE = Identifier.of("minecraft", "textures/gui/icons.png");
-    private static final Identifier HUNGER_TEXTURE = Identifier.of("minecraft", "textures/gui/icons.png");
-    private static final Identifier MORALE_TEXTURE = Identifier.of("minecraft", "textures/gui/icons.png");
-    private static final Identifier SKILL_TEXTURE = Identifier.of("minecraft", "textures/gui/icons.png");
+    private static final Identifier HEALTH_TEXTURE = Identifier.of("minecraft", "hud/heart/full");
+    private static final Identifier HUNGER_TEXTURE = Identifier.of("minecraft", "hud/food_full");
+    private static final Identifier MORALE_TEXTURE = Identifier.of("minecraft", "hud/armor_full");
+    private static final Identifier SKILL_TEXTURE = Identifier.of("minecraft", "textures/item/experience_bottle.png");
+    private static final Identifier HEALTH_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/red_background");
+    private static final Identifier HEALTH_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/red_progress");
+    private static final Identifier HUNGER_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_background");
+    private static final Identifier HUNGER_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_progress");
+    private static final Identifier MORALE_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/green_background");
+    private static final Identifier MORALE_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/green_progress");
+    private static final Identifier SKILL_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/blue_background");
+    private static final Identifier SKILL_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/blue_progress");
 
     private static final int MAX_VISIBLE_NOTIFICATIONS = 9;
     private static final int NOTIFICATION_GRID_COLUMNS = 3;
@@ -56,7 +61,7 @@ public class SettlerCardScreen extends Screen
     private static final int NOTIFICATION_AREA_Y_OFFSET = 101;
     private static final int NOTIFICATION_AREA_WIDTH = 68;
     private static final int NOTIFICATION_AREA_HEIGHT = 54;
-    private static final int NOTIFICATION_TEXTURE_SIZE = 12;
+    private static final int NOTIFICATION_TEXTURE_SIZE = 10;
     private static final int SMALL_NOTIFICATION_SIZE = 16;
     private static final int LARGE_NOTIFICATION_SIZE = 24;
     private static final int NOTIFICATION_SCROLLBAR_WIDTH = 2;
@@ -110,13 +115,13 @@ public class SettlerCardScreen extends Screen
         if (hasMaterialNeed())
         	requestNotificationTooltip();
 
-        barTextures.add(new TextureElement(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, 0, 0, 256, 256, null, 1.0f, 1.0f));
+        barTextures.add(TextureElement.guiTexture(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, null, 1.0f, 1.0f));
         
         textures.add(new TextureElement(PROFESSION_TEXTURE, (backgroundPosX + 216), (backgroundPosY + 20), 12, 12, "Profession", 1.0f, 1.0f));
-        barTextures.add(new TextureElement(HEALTH_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 48), 9, 9, 53, 0, 256, 256, "Health (" + (int) settler.getHealth() + " / 20)", 1.0f, 1.0f));
-        barTextures.add(new TextureElement(HUNGER_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 59), 9, 8, 53, 28, 256, 256, "Hunger", 1.0f, 1.0f));
-        barTextures.add(new TextureElement(MORALE_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 68), 9, 9, 161, 0, 256, 256, "Morale", 1.0f, 1.0f));
-        barTextures.add(new TextureElement(SKILL_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 78), 9, 9, 89, 0, 256, 256, "Skill", 1.0f, 1.0f));
+        barTextures.add(TextureElement.guiTexture(HEALTH_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 48), 9, 9, "Health (" + (int) settler.getHealth() + " / 20)", 1.0f, 1.0f));
+        barTextures.add(TextureElement.guiTexture(HUNGER_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 59), 9, 9, "Hunger", 1.0f, 1.0f));
+        barTextures.add(TextureElement.guiTexture(MORALE_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 68), 9, 9, "Morale", 1.0f, 1.0f));
+        barTextures.add(new TextureElement(SKILL_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 78), 9, 9, 0, 0, 16, 16, "Skill", 1.0f, 1.0f));
 
         boolean isMale = settler.getSettlerGender().equals("Male");
         Identifier[] textures = settler.getTextures(isMale);
@@ -157,7 +162,7 @@ public class SettlerCardScreen extends Screen
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) 
     {
-        this.renderBackground(context, mouseX, mouseY, delta);
+        FrontierScreenBackground.render(context, this.width, this.height);
         context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 
         if (toggleMenu)
@@ -245,10 +250,34 @@ public class SettlerCardScreen extends Screen
     private void drawBar(DrawContext context, int x, int y, float value, int barIndex)
     {
         int barHeight = 5;
-        int barWidth = (int) (182 * value);
+        int barWidth = (int) (182 * Math.max(0.0f, Math.min(1.0f, value)));
         
-        context.drawTexture(BARS_TEXTURE, x, y, 0, 5 * barIndex, 182, barHeight);
-        context.drawTexture(BARS_TEXTURE, x, y, 0, 5 * (barIndex + 1), barWidth, barHeight);
+        context.drawGuiTexture(getBarBackgroundTexture(barIndex), x, y, 182, barHeight);
+        context.drawGuiTexture(getBarProgressTexture(barIndex), 182, barHeight, 0, 0, x, y, barWidth, barHeight);
+    }
+
+    private Identifier getBarBackgroundTexture(int barIndex)
+    {
+    	return switch (barIndex)
+    	{
+    		case 4 -> HEALTH_BAR_BACKGROUND_TEXTURE;
+    		case 12 -> HUNGER_BAR_BACKGROUND_TEXTURE;
+    		case 8 -> MORALE_BAR_BACKGROUND_TEXTURE;
+    		case 6 -> SKILL_BAR_BACKGROUND_TEXTURE;
+    		default -> HEALTH_BAR_BACKGROUND_TEXTURE;
+    	};
+    }
+
+    private Identifier getBarProgressTexture(int barIndex)
+    {
+    	return switch (barIndex)
+    	{
+    		case 4 -> HEALTH_BAR_PROGRESS_TEXTURE;
+    		case 12 -> HUNGER_BAR_PROGRESS_TEXTURE;
+    		case 8 -> MORALE_BAR_PROGRESS_TEXTURE;
+    		case 6 -> SKILL_BAR_PROGRESS_TEXTURE;
+    		default -> HEALTH_BAR_PROGRESS_TEXTURE;
+    	};
     }
 
     @Override
@@ -433,7 +462,7 @@ public class SettlerCardScreen extends Screen
     	int y = areaY + ((NOTIFICATION_AREA_HEIGHT - groupHeight) / 2) + (row * (scaledSize + NOTIFICATION_GRID_GAP));
     	float scale = scaledSize / (float) NOTIFICATION_TEXTURE_SIZE;
 
-    	return new TextureElement(NOTIFICATION_TEXTURE, x, y, NOTIFICATION_TEXTURE_SIZE, NOTIFICATION_TEXTURE_SIZE, notification.tooltip, scale, scale);
+    	return TextureElement.guiTexture(NOTIFICATION_TEXTURE, x, y, NOTIFICATION_TEXTURE_SIZE, NOTIFICATION_TEXTURE_SIZE, notification.tooltip, scale, scale);
     }
 
     private void renderNotificationHoverHighlight(DrawContext context, TextureElement notificationTexture)

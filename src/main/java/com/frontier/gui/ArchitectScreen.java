@@ -44,7 +44,6 @@ import net.minecraft.block.SweetBerryBushBlock;
 import net.minecraft.block.TurtleEggBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.component.DataComponentTypes;
@@ -101,7 +100,7 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 
-public class ArchitectScreen extends Screen
+public class ArchitectScreen extends FrontierScreen
 {
 	public static final int UI_OFFSET_X = 0;
     public static final int UI_OFFSET_Y = 72;
@@ -110,12 +109,14 @@ public class ArchitectScreen extends Screen
     public static final int BACKGROUND_WIDTH = 256;
     public static final int BACKGROUND_HEIGHT = 338;
 	
-    private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "textures/gui/social_interactions.png");
+    private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "social_interactions/background");
     private static final Identifier SEPARATOR_TEXTURE = Identifier.of("minecraft", "textures/gui/header_separator.png");
     private static final Identifier HANGINGSIGN_TEXTURE = Identifier.of("minecraft", "textures/gui/hanging_signs/spruce.png");
     private static final Identifier EMERALD_TEXTURE = Identifier.of("minecraft", "textures/item/emerald.png");    
-    private static final Identifier INFO_TEXTURE = Identifier.of("minecraft", "textures/gui/widgets.png");
-    private static final Identifier REPAIR_BUTTON_TEXTURE = Identifier.of("minecraft", "textures/gui/report_button.png");
+    private static final Identifier INFO_TEXTURE = Identifier.of("minecraft", "icon/info");
+    private static final Identifier REPAIR_BUTTON_TEXTURE = Identifier.of("minecraft", "social_interactions/report_button");
+    private static final Identifier REPAIR_BUTTON_HIGHLIGHTED_TEXTURE = Identifier.of("minecraft", "social_interactions/report_button_highlighted");
+    private static final Identifier REPAIR_BUTTON_DISABLED_TEXTURE = Identifier.of("minecraft", "social_interactions/report_button_disabled");
 
     private static final Identifier TOWNHALL_TEXTURE = Identifier.of("minecraft", "textures/item/bell.png");
     private static final Identifier WAREHOUSE_TEXTURE = Identifier.of("minecraft", "textures/block/barrel_side.png");
@@ -213,7 +214,6 @@ public class ArchitectScreen extends Screen
 	private static final int UPGRADE_SCROLLBAR_X = 241;
 	private static final int UPGRADE_SCROLLBAR_HEIGHT = ((UPGRADE_LIST_VISIBLE_ROWS - 1) * UPGRADE_ROW_SPACING) + UPGRADE_BUTTON_HEIGHT;
 	private static final int UPGRADE_REPAIR_BUTTON_SIZE = 20;
-	private static final int UPGRADE_REPAIR_BUTTON_TEXTURE_SIZE = 64;
 	private static final int UPGRADE_REPAIR_BUTTON_GAP = 4;
 	List<ItemStack> structureInventory;
 	private int scrollOffset = 0;
@@ -862,7 +862,7 @@ public class ArchitectScreen extends Screen
 			buyButton.setTooltip(Tooltip.of(Text.literal("Not enough inventory space!")));
 		}
 
-	    this.renderBackground(context, mouseX, mouseY, delta);
+	    FrontierScreenBackground.render(context, this.width, this.height);
 	    context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 	    super.render(context, mouseX, mouseY, delta);
 
@@ -875,7 +875,7 @@ public class ArchitectScreen extends Screen
 	        context.drawTexture(HANGINGSIGN_TEXTURE, (backgroundPosX + 175), (backgroundPosY + 16), 0, 0, 55, 32, 54, 32);
 	        context.drawTexture(EMERALD_TEXTURE, (backgroundPosX + 207), (backgroundPosY + 30), 0, 0, 16, 16, 16, 16);
 	        
-	        rectTextures.add(new TextureElement(INFO_TEXTURE, (backgroundPosX + 166), (backgroundPosY + 62), 22, 22, 1, 23, 256, 256, null, 1.0f, 1.0f));
+	        rectTextures.add(TextureElement.guiTexture(INFO_TEXTURE, (backgroundPosX + 166), (backgroundPosY + 62), 22, 22, null, 1.0f, 1.0f));
 	        for (TextureElement element : rectTextures)
 			{
 				element.drawRect(context);
@@ -932,7 +932,7 @@ public class ArchitectScreen extends Screen
 		
 		context.drawTexture(SEPARATOR_TEXTURE, (backgroundPosX + 10), (backgroundPosY + 137), 0, 0, 225, 2, 32, 2);
 
-		rectTextures.add(new TextureElement(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, 0, 0, 256, 256, null, 1.0f, 1.0f));
+		rectTextures.add(TextureElement.guiTexture(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, null, 1.0f, 1.0f));
 		for (TextureElement element : rectTextures)
 		{
 			element.drawRect(context);
@@ -955,7 +955,7 @@ public class ArchitectScreen extends Screen
 
 		context.drawTexture(SEPARATOR_TEXTURE, (backgroundPosX + 10), (backgroundPosY + 90), 0, 0, 225, 2, 32, 2);
 		
-		rectTextures.add(new TextureElement(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, 0, 0, 256, 256, null, 1.0f, 1.15f));
+		rectTextures.add(TextureElement.guiTexture(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, null, 1.0f, 1.15f));
 		for (TextureElement element : rectTextures)
 		{
 			element.drawRect(context);
@@ -1020,7 +1020,7 @@ public class ArchitectScreen extends Screen
 				TextUtil.renderTooltip(context, this.textRenderer, element.getToolTip(), mouseX, mouseY);
 		}
         
-        rectTextures.add(new TextureElement(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, 0, 0, 256, 256, null, 1.0f, 1.0f));
+        rectTextures.add(TextureElement.guiTexture(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, null, 1.0f, 1.0f));
 		for (TextureElement element : rectTextures)
 		{
 			element.drawRect(context);
@@ -1058,8 +1058,8 @@ public class ArchitectScreen extends Screen
 			boolean repairHovered = mouseX >= repairButtonX && mouseX < repairButtonX + UPGRADE_REPAIR_BUTTON_SIZE && mouseY >= repairButtonY && mouseY < repairButtonY + UPGRADE_REPAIR_BUTTON_SIZE;
 			if (!structure.isCustom())
 			{
-				int textureV = !repairEnabled ? UPGRADE_REPAIR_BUTTON_SIZE * 2 : (repairHovered ? UPGRADE_REPAIR_BUTTON_SIZE : 0);
-				context.drawTexture(REPAIR_BUTTON_TEXTURE, repairButtonX, repairButtonY, 0, textureV, UPGRADE_REPAIR_BUTTON_SIZE, UPGRADE_REPAIR_BUTTON_SIZE, UPGRADE_REPAIR_BUTTON_TEXTURE_SIZE, UPGRADE_REPAIR_BUTTON_TEXTURE_SIZE);
+				Identifier repairTexture = !repairEnabled ? REPAIR_BUTTON_DISABLED_TEXTURE : (repairHovered ? REPAIR_BUTTON_HIGHLIGHTED_TEXTURE : REPAIR_BUTTON_TEXTURE);
+				context.drawGuiTexture(repairTexture, repairButtonX, repairButtonY, UPGRADE_REPAIR_BUTTON_SIZE, UPGRADE_REPAIR_BUTTON_SIZE);
 			}
 			
 			boolean squareHovered = mouseX >= badgeX && mouseX < badgeX + badgeSize && mouseY >= badgeY && mouseY < badgeY + badgeSize;

@@ -45,7 +45,6 @@ import net.minecraft.block.SweetBerryBushBlock;
 import net.minecraft.block.TurtleEggBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.player.PlayerEntity;
@@ -102,7 +101,7 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.World;
 
-public class PlayerCardScreen extends Screen
+public class PlayerCardScreen extends FrontierScreen
 {
 	private static final int UI_OFFSET_X = 0;
 	private static final int UI_OFFSET_Y = 72;
@@ -111,9 +110,9 @@ public class PlayerCardScreen extends Screen
 	private static final int BACKGROUND_WIDTH = 256;
 	private static final int BACKGROUND_HEIGHT = 338;
 
-	private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "textures/gui/social_interactions.png");
+	private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "social_interactions/background");
 	private static final Identifier WINDOW_TEXTURE = Identifier.of("minecraft", "textures/gui/advancements/window.png");
-	private static final Identifier WINDOW_BACKGROUND_TEXTURE = Identifier.of("minecraft", "textures/gui/advancements/widgets.png");
+	private static final Identifier WINDOW_BACKGROUND_TEXTURE = Identifier.of("minecraft", "advancements/title_box");
 	
 	private static final Identifier FACTION_TEXTURE = Identifier.of("minecraft", "textures/mob_effect/resistance.png");
 	private static final Identifier RENOWN_TEXTURE = Identifier.of("minecraft", "textures/mob_effect/hero_of_the_village.png");
@@ -332,7 +331,7 @@ public class PlayerCardScreen extends Screen
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta)
 	{
-		this.renderBackground(context, mouseX, mouseY, delta);
+		FrontierScreenBackground.render(context, this.width, this.height);
 		rectTextures.clear();
 		context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 		playerButton.active = true;
@@ -367,8 +366,8 @@ public class PlayerCardScreen extends Screen
 
 		RenderSystem.enableBlend();
 		RenderSystem.defaultBlendFunc();
-		rectTextures.add(new TextureElement(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, 0, 0, 256, 256, null, 1.0f, 1.6225f));
-		rectTextures.add(new TextureElement(WINDOW_BACKGROUND_TEXTURE, (backgroundPosX + 9), (backgroundPosY + 75), 196, 16, 2, 57, 256, 256, null, 1.16f, 8.4f));
+		rectTextures.add(TextureElement.guiTexture(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, null, 1.0f, 1.6225f));
+		rectTextures.add(TextureElement.guiTexture(WINDOW_BACKGROUND_TEXTURE, (backgroundPosX + 9), (backgroundPosY + 75), 196, 16, null, 1.16f, 8.4f));
 		rectTextures.add(new TextureElement(WINDOW_TEXTURE, (backgroundPosX + 8), (backgroundPosY + 68), 252, 140, 0, 0, 256, 256, null, 0.923f, 1.03f));
 		for (TextureElement element : rectTextures)
 			element.drawRect(context);
@@ -435,7 +434,7 @@ public class PlayerCardScreen extends Screen
 
 		context.drawTexture(SEPARATOR_TEXTURE, (backgroundPosX + 10), (backgroundPosY + 90), 0, 0, 225, 2, 32, 2);
 		
-		rectTextures.add(new TextureElement(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, 0, 0, 256, 256, null, 1.0f, 1.15f));
+		rectTextures.add(TextureElement.guiTexture(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, null, 1.0f, 1.15f));
 		for (TextureElement element : rectTextures)
 		{
 			element.drawRect(context);

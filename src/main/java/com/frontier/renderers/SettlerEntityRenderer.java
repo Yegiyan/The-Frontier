@@ -1,7 +1,5 @@
 package com.frontier.renderers;
 
-import java.awt.Color;
-
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.LumberjackEntity;
@@ -9,7 +7,6 @@ import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
 
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.render.entity.MobEntityRenderer;
@@ -26,8 +23,9 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     
     private final MinecraftClient client = MinecraftClient.getInstance();
     private static final double SHOW_NAME_DISTANCE = 10D;
-    private static final int GOAL_TEXT_COLOR = 0xBEB66D;
-    private static final int LIGHT_RED = 0xFF7777;
+    private static final int GOAL_TEXT_COLOR = 0xFFBEB66D;
+    private static final int LIGHT_RED = 0xFFFF7777;
+    private static final int NAME_TEXT_COLOR = 0xFFFFFFFF;
 
     public SettlerEntityRenderer(EntityRendererFactory.Context context) 
     {
@@ -52,8 +50,8 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
         {
         	String alertText = getAlertText(entity);
         	int goalColor = alertText != null ? LIGHT_RED : GOAL_TEXT_COLOR;
-        	renderText(Text.literal(alertText != null ? alertText : getGoalText(entity)), goalColor, 0.80D, entity, matrices, vertexConsumers, light);
-        	renderText(entity.getName(), new Color(255, 255, 255, 255).getRGB(), 0.50D, entity, matrices, vertexConsumers, light);
+        	renderSettlerLabel(entity, Text.literal(alertText != null ? alertText : getGoalText(entity)).copy().withColor(goalColor), .28F, tickDelta, matrices, vertexConsumers, light);
+        	renderSettlerLabel(entity, entity.getName().copy().withColor(NAME_TEXT_COLOR), 0F, tickDelta, matrices, vertexConsumers, light);
         }
     }
 
@@ -221,22 +219,14 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     	return client.world != null && !client.world.isDay();
     }
     
-    private void renderText(Text text, int textColor, double height, SettlerEntity entity, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light)
+    private void renderSettlerLabel(SettlerEntity entity, Text text, float yOffset, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light)
     {
-    	if (MinecraftClient.getInstance().options.hudHidden)
-            return;
-
-        int textHighlightOpacity = new Color(0, 0, 0, 60).getRGB();
+    	if (client.options.hudHidden)
+    		return;
 
         matrices.push();
-        matrices.translate(0.0D, entity.getHeight() + height, 0.0D);
-        matrices.multiply(MinecraftClient.getInstance().gameRenderer.getCamera().getRotation());
-        matrices.scale(-0.025F, -0.025F, 0.025F);
-
-        TextRenderer textRenderer = this.getTextRenderer();
-        float width = (float) (-textRenderer.getWidth(text) / 2);
-        textRenderer.draw(text, width, 0, textColor, false, matrices.peek().getPositionMatrix(), vertexConsumers, TextRenderer.TextLayerType.NORMAL, textHighlightOpacity, light);
-
+        matrices.translate(0.0F, yOffset, 0.0F);
+        this.renderLabelIfPresent(entity, text, matrices, vertexConsumers, light, tickDelta);
         matrices.pop();
     }
 }

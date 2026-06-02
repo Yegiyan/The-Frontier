@@ -9,14 +9,13 @@ import com.frontier.network.FrontierPayloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 
-public class CreateSettlementScreen extends Screen 
+public class CreateSettlementScreen extends FrontierScreen 
 {
 	public static final int UI_OFFSET_X = 0;
     public static final int UI_OFFSET_Y = 65;
@@ -84,7 +83,7 @@ public class CreateSettlementScreen extends Screen
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) 
     {
-        this.renderBackground(context, mouseX, mouseY, delta);
+        FrontierScreenBackground.render(context, this.width, this.height);
         context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 
         context.drawText(this.textRenderer, titleText, (backgroundPosX + 62), (backgroundPosY + 15), new Color(255, 255, 255).getRGB(), true);

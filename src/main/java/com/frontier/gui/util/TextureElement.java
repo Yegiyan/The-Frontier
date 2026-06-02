@@ -17,6 +17,7 @@ public class TextureElement
     private String tooltip;
     private float scaleX;
     private float scaleY;
+    private boolean guiTexture;
 
     public TextureElement(Identifier textureID, int x, int y, int width, int height, int rectX, int rectY, int rectWidth, int rectHeight, String tooltip, float scaleX, float scaleY) 
     {
@@ -57,8 +58,21 @@ public class TextureElement
         this.scaleY = scaleY;
     }
 
+    public static TextureElement guiTexture(Identifier textureID, int x, int y, int width, int height, String tooltip, float scaleX, float scaleY)
+    {
+        TextureElement element = new TextureElement(textureID, x, y, width, height, tooltip, scaleX, scaleY);
+        element.guiTexture = true;
+        return element;
+    }
+
     public void draw(DrawContext context) 
     {
+        if (guiTexture)
+        {
+            context.drawGuiTexture(textureID, x, y, getScaledWidth(), getScaledHeight());
+            return;
+        }
+
         context.getMatrices().push();
         context.getMatrices().translate(x, y, 0);
         context.getMatrices().scale(scaleX, scaleY, 1);
@@ -68,6 +82,12 @@ public class TextureElement
     
     public void drawRect(DrawContext context) 
     {
+        if (guiTexture)
+        {
+            context.drawGuiTexture(textureID, x, y, getScaledWidth(), getScaledHeight());
+            return;
+        }
+
         context.getMatrices().push();
         context.getMatrices().translate(x, y, 0);
         context.getMatrices().scale(scaleX, scaleY, 1);

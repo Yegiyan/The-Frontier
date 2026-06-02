@@ -14,19 +14,18 @@ import com.frontier.network.FrontierPayloads.SettlerNeed;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
-public class SettlerNeedsScreen extends Screen
+public class SettlerNeedsScreen extends FrontierScreen
 {
 	public static final int UI_OFFSET_X = 0;
 	public static final int UI_OFFSET_Y = 40;
 
 	private static final Identifier BACKGROUND_TEXTURE = Identifier.of("minecraft", "textures/gui/demo_background.png");
-	private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "textures/gui/social_interactions.png");
+	private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "social_interactions/background");
 	public static final int BACKGROUND_WIDTH = 256;
 	public static final int BACKGROUND_HEIGHT = 250;
 	private static final float NAMEPLATE_SCALE_Y = 1.20f;
@@ -80,12 +79,12 @@ public class SettlerNeedsScreen extends Screen
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta)
 	{
-		this.renderBackground(context, mouseX, mouseY, delta);
+		FrontierScreenBackground.render(context, this.width, this.height);
 		context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 		context.getMatrices().push();
 		context.getMatrices().translate(backgroundPosX + 5, backgroundPosY + 8, 0);
 		context.getMatrices().scale(1.0f, NAMEPLATE_SCALE_Y, 1.0f);
-		context.drawTexture(NAMEPLATE_TEXTURE, 0, 0, 0, 0, 238, 36, 256, 256);
+		context.drawGuiTexture(NAMEPLATE_TEXTURE, 0, 0, 238, 36);
 		context.getMatrices().pop();
 		renderNameplateText(context);
 		renderMissingMaterials(context, mouseX, mouseY);

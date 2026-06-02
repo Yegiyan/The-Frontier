@@ -16,7 +16,6 @@ import com.frontier.util.FrontierUtil;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.util.DefaultSkinHelper;
 import net.minecraft.entity.player.PlayerEntity;
@@ -27,7 +26,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 
-public class HireSettlerScreen extends Screen
+public class HireSettlerScreen extends FrontierScreen
 {
 	public static final int UI_OFFSET_X = 0;
     public static final int UI_OFFSET_Y = 60;
@@ -36,10 +35,20 @@ public class HireSettlerScreen extends Screen
     public static final int BACKGROUND_WIDTH = 256;
     public static final int BACKGROUND_HEIGHT = 285;
 	
-    private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "textures/gui/social_interactions.png");
+    private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "social_interactions/background");
     private static final Identifier SEPARATOR_TEXTURE = Identifier.of("minecraft", "textures/gui/header_separator.png");
-    private static final Identifier BARS_TEXTURE = Identifier.of("minecraft", "textures/gui/bars.png");
-    private static final Identifier ICONS_TEXTURE = Identifier.of("minecraft", "textures/gui/icons.png");
+    private static final Identifier HEALTH_ICON_TEXTURE = Identifier.of("minecraft", "hud/heart/full");
+    private static final Identifier HUNGER_ICON_TEXTURE = Identifier.of("minecraft", "hud/food_full");
+    private static final Identifier MORALE_ICON_TEXTURE = Identifier.of("minecraft", "hud/armor_full");
+    private static final Identifier SKILL_ICON_TEXTURE = Identifier.of("minecraft", "textures/item/experience_bottle.png");
+    private static final Identifier HEALTH_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/red_background");
+    private static final Identifier HEALTH_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/red_progress");
+    private static final Identifier HUNGER_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_background");
+    private static final Identifier HUNGER_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_progress");
+    private static final Identifier MORALE_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/green_background");
+    private static final Identifier MORALE_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/green_progress");
+    private static final Identifier SKILL_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/blue_background");
+    private static final Identifier SKILL_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/blue_progress");
     private static final Identifier HANGINGSIGN_TEXTURE = Identifier.of("minecraft", "textures/gui/hanging_signs/spruce.png");
     private static final Identifier EMERALD_TEXTURE = Identifier.of("minecraft", "textures/item/emerald.png");
     
@@ -296,7 +305,7 @@ public class HireSettlerScreen extends Screen
 
 	private void setupTextures()
 	{
-		barTextures.add(new TextureElement(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, 0, 0, 256, 256, null, 1.0f, 1.0f));
+		barTextures.add(TextureElement.guiTexture(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, null, 1.0f, 1.0f));
 		mainTextures.add(new TextureElement(expertiseTexture, (backgroundPosX + 214), (backgroundPosY + 18), 12, 12, "Expertise", 1.2f, 1.2f));
 
 		governingTextures.add(new TextureElement(ARCHITECT_TEXTURE, (backgroundPosX + 7), (backgroundPosY + 120), 16, 16, "Sells blueprints and can construct or maintain buildings", 1.0f, 1.0f));
@@ -340,10 +349,10 @@ public class HireSettlerScreen extends Screen
 
 	private void setupBarTextures()
 	{
-		barTextures.add(new TextureElement(ICONS_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 51), 9, 9, 53, 0, 256, 256, "Health (" + (int) settler.getHealth() + " / 20)", 1.0f, 1.0f));
-		barTextures.add(new TextureElement(ICONS_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 64), 9, 8, 53, 28, 256, 256, "Hunger", 1.0f, 1.0f));
-		barTextures.add(new TextureElement(ICONS_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 75), 9, 9, 161, 0, 256, 256, "Morale", 1.0f, 1.0f));
-		barTextures.add(new TextureElement(ICONS_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 87), 9, 9, 89, 0, 256, 256, "Skill (in field of expertise)", 1.0f, 1.0f));
+		barTextures.add(TextureElement.guiTexture(HEALTH_ICON_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 51), 9, 9, "Health (" + (int) settler.getHealth() + " / 20)", 1.0f, 1.0f));
+		barTextures.add(TextureElement.guiTexture(HUNGER_ICON_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 64), 9, 9, "Hunger", 1.0f, 1.0f));
+		barTextures.add(TextureElement.guiTexture(MORALE_ICON_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 75), 9, 9, "Morale", 1.0f, 1.0f));
+		barTextures.add(new TextureElement(SKILL_ICON_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 87), 9, 9, 0, 0, 16, 16, "Skill (in field of expertise)", 1.0f, 1.0f));
 	}
 
 	private void setupPortrait()
@@ -711,7 +720,7 @@ public class HireSettlerScreen extends Screen
 		if (this.player != null)
 			this.playerEmeralds = countEmeralds(this.player);
 
-		this.renderBackground(context, mouseX, mouseY, delta);
+		FrontierScreenBackground.render(context, this.width, this.height);
 		context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 
 		if (page == Page.MAIN)
@@ -1006,10 +1015,34 @@ public class HireSettlerScreen extends Screen
     private void drawBar(DrawContext context, int x, int y, float value, int barIndex)
     {
         int barHeight = 5;
-        int barWidth = (int) (182 * value);
+        int barWidth = (int) (182 * Math.max(0.0f, Math.min(1.0f, value)));
         
-        context.drawTexture(BARS_TEXTURE, x, y, 0, 5 * barIndex, 182, barHeight);
-        context.drawTexture(BARS_TEXTURE, x, y, 0, 5 * (barIndex + 1), barWidth, barHeight);
+        context.drawGuiTexture(getBarBackgroundTexture(barIndex), x, y, 182, barHeight);
+        context.drawGuiTexture(getBarProgressTexture(barIndex), 182, barHeight, 0, 0, x, y, barWidth, barHeight);
+    }
+
+    private Identifier getBarBackgroundTexture(int barIndex)
+    {
+    	return switch (barIndex)
+    	{
+    		case 4 -> HEALTH_BAR_BACKGROUND_TEXTURE;
+    		case 12 -> HUNGER_BAR_BACKGROUND_TEXTURE;
+    		case 8 -> MORALE_BAR_BACKGROUND_TEXTURE;
+    		case 6 -> SKILL_BAR_BACKGROUND_TEXTURE;
+    		default -> HEALTH_BAR_BACKGROUND_TEXTURE;
+    	};
+    }
+
+    private Identifier getBarProgressTexture(int barIndex)
+    {
+    	return switch (barIndex)
+    	{
+    		case 4 -> HEALTH_BAR_PROGRESS_TEXTURE;
+    		case 12 -> HUNGER_BAR_PROGRESS_TEXTURE;
+    		case 8 -> MORALE_BAR_PROGRESS_TEXTURE;
+    		case 6 -> SKILL_BAR_PROGRESS_TEXTURE;
+    		default -> HEALTH_BAR_PROGRESS_TEXTURE;
+    	};
     }
     
 	private String formatExpertiseText(String str)

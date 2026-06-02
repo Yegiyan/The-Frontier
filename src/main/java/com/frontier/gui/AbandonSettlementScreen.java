@@ -8,7 +8,6 @@ import com.frontier.network.FrontierPayloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.entity.player.PlayerEntity;
@@ -16,7 +15,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 
-public class AbandonSettlementScreen extends Screen 
+public class AbandonSettlementScreen extends FrontierScreen 
 {
 	public static final int UI_OFFSET_X = 0;
     public static final int UI_OFFSET_Y = 0;
@@ -76,7 +75,7 @@ public class AbandonSettlementScreen extends Screen
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) 
     {
-        this.renderBackground(context, mouseX, mouseY, delta);
+        FrontierScreenBackground.render(context, this.width, this.height);
         context.drawTexture(BACKGROUND_TEXTURE, backgroundPosX, backgroundPosY, 0, 0, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
 
         context.drawText(this.textRenderer, titleText, (backgroundPosX + 68), (backgroundPosY + 10), new Color(255, 255, 255).getRGB(), true);
