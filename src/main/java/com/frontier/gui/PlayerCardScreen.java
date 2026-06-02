@@ -277,9 +277,9 @@ public class PlayerCardScreen extends FrontierScreen
 		float scaleY = 1.0f;
 		
 		sideButtons.clear();
-		sideButtons.add(new SideButtonElement(backgroundPosX - 32, backgroundPosY + 10, "Faction Relations", RELATIONS_TEXTURE, Tab.RELATIONS, scaleX, scaleY));
-		sideButtons.add(new SideButtonElement(backgroundPosX - 32, backgroundPosY + 40, "Faction Resources", RESOURCES_TEXTURE, Tab.RESOURCES, scaleX, scaleY));
-		sideButtons.add(new SideButtonElement(backgroundPosX - 32, backgroundPosY + 70, "Faction Statistics", INFORMATION_TEXTURE, Tab.STATISTICS, scaleX, scaleY));
+		sideButtons.add(new SideButtonElement(backgroundPosX - 28, backgroundPosY + 10, "Faction Relations", RELATIONS_TEXTURE, Tab.RELATIONS, scaleX, scaleY));
+		sideButtons.add(new SideButtonElement(backgroundPosX - 28, backgroundPosY + 40, "Faction Resources", RESOURCES_TEXTURE, Tab.RESOURCES, scaleX, scaleY));
+		sideButtons.add(new SideButtonElement(backgroundPosX - 28, backgroundPosY + 70, "Faction Statistics", INFORMATION_TEXTURE, Tab.STATISTICS, scaleX, scaleY));
 		
 		if (!playerData.getProfession().equals("Leader"))
 		{
@@ -443,7 +443,7 @@ public class PlayerCardScreen extends FrontierScreen
 		}
 
 		for (CheckboxElement checkbox : checkboxes)
-			checkbox.render(context, this.textRenderer);
+			checkbox.render(context, this.textRenderer, mouseX, mouseY);
 
 		int x = backgroundPosX + 10;
 		int y = backgroundPosY + 95;

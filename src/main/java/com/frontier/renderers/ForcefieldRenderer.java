@@ -11,6 +11,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BufferRenderer;
+import net.minecraft.client.render.BuiltBuffer;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.Frustum;
 import net.minecraft.client.render.GameRenderer;
@@ -30,7 +31,7 @@ public class ForcefieldRenderer
 {
 	private static final Identifier FORCEFIELD_TEXTURE = Identifier.of("minecraft", "textures/misc/forcefield.png");
 	private static final float TEXTURE_SCROLL_SPEED = 200.0f;
-	private static final int VISIBLE_RANGE = 128;
+	private static final float BORDER_FACE_OFFSET = 0.002f;
 	//private static final int BORDER_HEIGHT = 3;
 
 	private static final float R = 130;
@@ -40,19 +41,10 @@ public class ForcefieldRenderer
 
 	public static void drawForcefield(MinecraftClient client, MatrixStack matrixStack, PlayerEntity leader, Set<ChunkPos> territory, int yLevelRange, Camera camera)
 	{
+		if (client.world == null || territory == null || territory.isEmpty() || yLevelRange < 0)
+			return;
+
 		BlockPos leaderPos = leader.getBlockPos();
-		Frustum frustum = new Frustum(matrixStack.peek().getPositionMatrix(), RenderSystem.getProjectionMatrix());
-	    frustum.setPosition(camera.getPos().x, camera.getPos().y, camera.getPos().z);
-
-		int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
-		for (ChunkPos chunkPos : territory)
-		{
-			minX = Math.min(minX, chunkPos.getStartX());
-			minZ = Math.min(minZ, chunkPos.getStartZ());
-			maxX = Math.max(maxX, chunkPos.getEndX());
-			maxZ = Math.max(maxZ, chunkPos.getEndZ());
-		}
-
 		int leaderY = leaderPos.getY();
 		int[] yLevels = new int[yLevelRange * 2 + 1];
 		for (int i = 0; i <= yLevelRange * 2; i++)
@@ -62,6 +54,8 @@ public class ForcefieldRenderer
 		RenderSystem.setShaderTexture(0, FORCEFIELD_TEXTURE);
 		RenderSystem.enableBlend();
 		RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
+		RenderSystem.enableDepthTest();
+		RenderSystem.depthMask(false);
 		RenderSystem.setShaderColor(convertRGB(R), convertRGB(G), convertRGB(B), A);
 
 		Tessellator tessellator = Tessellator.getInstance();
@@ -69,33 +63,46 @@ public class ForcefieldRenderer
 		long gameTime = client.world.getTime();
 		float textureOffset = (gameTime % 1000) / TEXTURE_SCROLL_SPEED;
 
-		for (int y : yLevels)
+		for (ChunkPos chunkPos : territory)
 		{
-			for (int x = minX; x <= maxX; x++)
-			{
-				for (int z = minZ; z <= maxZ; z++)
-				{
-					boolean isEdge = x == minX || x == maxX || z == minZ || z == maxZ;
-					boolean isWithinRange = Math.abs(leaderPos.getX() - x) <= VISIBLE_RANGE && Math.abs(leaderPos.getZ() - z) <= VISIBLE_RANGE;
-					if (isEdge && isWithinRange)
-					{
-						BlockPos pos = new BlockPos(x, y, z);
-						if (frustum.isVisible(new Box(pos)))
-						{
-							Direction direction = getDirection(minX, maxX, minZ, maxZ, x, z);
-							addForcefieldVertex(buffer, matrixStack, client, pos, direction, textureOffset, 0.0f, 0.0f, camera);
-							if ((x == minX || x == maxX) && (z == minZ || z == maxZ))
-								addCornerVertex(buffer, matrixStack, client, pos, x == minX, z == minZ, textureOffset, 0.0f, 0.0f, camera);
-						}
-					}
-				}
-			}
+			drawChunkSide(buffer, matrixStack, client, territory, chunkPos, Direction.WEST, yLevels, textureOffset, camera);
+			drawChunkSide(buffer, matrixStack, client, territory, chunkPos, Direction.EAST, yLevels, textureOffset, camera);
+			drawChunkSide(buffer, matrixStack, client, territory, chunkPos, Direction.NORTH, yLevels, textureOffset, camera);
+			drawChunkSide(buffer, matrixStack, client, territory, chunkPos, Direction.SOUTH, yLevels, textureOffset, camera);
 		}
 
-		BufferRenderer.drawWithGlobalProgram(buffer.end());
+		BuiltBuffer builtBuffer = buffer.endNullable();
+		if (builtBuffer != null)
+			BufferRenderer.drawWithGlobalProgram(builtBuffer);
 
+		RenderSystem.depthMask(true);
 		RenderSystem.disableBlend();
 		RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+	}
+
+	private static void drawChunkSide(BufferBuilder buffer, MatrixStack matrixStack, MinecraftClient client, Set<ChunkPos> territory, ChunkPos chunkPos, Direction direction, int[] yLevels, float textureOffset, Camera camera)
+	{
+		ChunkPos neighbor = new ChunkPos(chunkPos.x + direction.getOffsetX(), chunkPos.z + direction.getOffsetZ());
+		if (territory.contains(neighbor))
+			return;
+
+		for (int y : yLevels)
+		{
+			for (int i = 0; i < 16; i++)
+			{
+				BlockPos pos = switch (direction)
+				{
+					case WEST -> new BlockPos(chunkPos.getStartX(), y, chunkPos.getStartZ() + i);
+					case EAST -> new BlockPos(chunkPos.getEndX(), y, chunkPos.getStartZ() + i);
+					case NORTH -> new BlockPos(chunkPos.getStartX() + i, y, chunkPos.getStartZ());
+					case SOUTH -> new BlockPos(chunkPos.getStartX() + i, y, chunkPos.getEndZ());
+					default -> null;
+				};
+
+				if (pos != null)
+					addForcefieldVertex(buffer, matrixStack, client, pos, direction, textureOffset, 0.0f, 0.0f, camera);
+			}
+		}
 	}
 
 	private static void addForcefieldVertex(BufferBuilder buffer, MatrixStack matrixStack, MinecraftClient client, BlockPos pos, Direction direction, float textureOffset, float textureOffsetX, float textureOffsetY, Camera camera)
@@ -110,23 +117,23 @@ public class ForcefieldRenderer
 		{
 			case NORTH ->
 			{
-				addQuadVertices(buffer, matrix, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, -textureOffset, textureOffsetX, textureOffsetY, true);
-				addQuadVertices(buffer, matrix, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, -textureOffset, textureOffsetX, textureOffsetY, true);
+				addQuadVertices(buffer, matrix, 0, 0, -BORDER_FACE_OFFSET, 1, 0, -BORDER_FACE_OFFSET, 1, 1, -BORDER_FACE_OFFSET, 0, 1, -BORDER_FACE_OFFSET, -textureOffset, textureOffsetX, textureOffsetY, true);
+				addQuadVertices(buffer, matrix, 0, 1, -BORDER_FACE_OFFSET, 1, 1, -BORDER_FACE_OFFSET, 1, 0, -BORDER_FACE_OFFSET, 0, 0, -BORDER_FACE_OFFSET, -textureOffset, textureOffsetX, textureOffsetY, true);
 			}
 			case SOUTH ->
 			{
-				addQuadVertices(buffer, matrix, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, textureOffset, textureOffsetX, textureOffsetY, false);
-				addQuadVertices(buffer, matrix, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1, textureOffset, textureOffsetX, textureOffsetY, false);
+				addQuadVertices(buffer, matrix, 0, 0, 1 + BORDER_FACE_OFFSET, 1, 0, 1 + BORDER_FACE_OFFSET, 1, 1, 1 + BORDER_FACE_OFFSET, 0, 1, 1 + BORDER_FACE_OFFSET, textureOffset, textureOffsetX, textureOffsetY, false);
+				addQuadVertices(buffer, matrix, 0, 1, 1 + BORDER_FACE_OFFSET, 1, 1, 1 + BORDER_FACE_OFFSET, 1, 0, 1 + BORDER_FACE_OFFSET, 0, 0, 1 + BORDER_FACE_OFFSET, textureOffset, textureOffsetX, textureOffsetY, false);
 			}
 			case WEST ->
 			{
-				addQuadVertices(buffer, matrix, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0, textureOffset, textureOffsetX, textureOffsetY, false);
-				addQuadVertices(buffer, matrix, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, textureOffset, textureOffsetX, textureOffsetY, false);
+				addQuadVertices(buffer, matrix, -BORDER_FACE_OFFSET, 0, 0, -BORDER_FACE_OFFSET, 0, 1, -BORDER_FACE_OFFSET, 1, 1, -BORDER_FACE_OFFSET, 1, 0, textureOffset, textureOffsetX, textureOffsetY, false);
+				addQuadVertices(buffer, matrix, -BORDER_FACE_OFFSET, 1, 0, -BORDER_FACE_OFFSET, 1, 1, -BORDER_FACE_OFFSET, 0, 1, -BORDER_FACE_OFFSET, 0, 0, textureOffset, textureOffsetX, textureOffsetY, false);
 			}
 			case EAST ->
 			{
-				addQuadVertices(buffer, matrix, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, -textureOffset, textureOffsetX, textureOffsetY, true);
-				addQuadVertices(buffer, matrix, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 0, -textureOffset, textureOffsetX, textureOffsetY, true);
+				addQuadVertices(buffer, matrix, 1 + BORDER_FACE_OFFSET, 0, 0, 1 + BORDER_FACE_OFFSET, 0, 1, 1 + BORDER_FACE_OFFSET, 1, 1, 1 + BORDER_FACE_OFFSET, 1, 0, -textureOffset, textureOffsetX, textureOffsetY, true);
+				addQuadVertices(buffer, matrix, 1 + BORDER_FACE_OFFSET, 1, 0, 1 + BORDER_FACE_OFFSET, 1, 1, 1 + BORDER_FACE_OFFSET, 0, 1, 1 + BORDER_FACE_OFFSET, 0, 0, -textureOffset, textureOffsetX, textureOffsetY, true);
 			}
 			default ->
 			{
@@ -163,6 +170,9 @@ public class ForcefieldRenderer
 	
 	public static void drawForcefieldAtPosition(MinecraftClient client, MatrixStack matrixStack, BlockPos position, int sizeX, int sizeY, int sizeZ, Camera camera)
 	{
+		if (client.world == null)
+			return;
+
 	    int minX = position.getX();
 	    int minY = position.getY();
 	    int minZ = position.getZ();
@@ -175,6 +185,8 @@ public class ForcefieldRenderer
 	    RenderSystem.setShaderTexture(0, FORCEFIELD_TEXTURE);
 	    RenderSystem.enableBlend();
 	    RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
+	    RenderSystem.enableDepthTest();
+	    RenderSystem.depthMask(false);
 	    RenderSystem.setShaderColor(convertRGB(R), convertRGB(G), convertRGB(B), A);
 
 	    // disable face culling to render inside faces
@@ -197,11 +209,14 @@ public class ForcefieldRenderer
 	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.NORTH, textureOffset, camera, frustum);
 	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.SOUTH, textureOffset, camera, frustum);
 
-	    BufferRenderer.drawWithGlobalProgram(buffer.end());
+	    BuiltBuffer builtBuffer = buffer.endNullable();
+	    if (builtBuffer != null)
+	    	BufferRenderer.drawWithGlobalProgram(builtBuffer);
 
 	    // re-enable face culling after rendering
 	    RenderSystem.enableCull();
 
+	    RenderSystem.depthMask(true);
 	    RenderSystem.disableBlend();
 	    RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
 	}

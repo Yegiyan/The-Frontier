@@ -6,13 +6,16 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.RotationAxis;
 
 public class SideButtonElement
 {
-	private static final Identifier SIDE_BUTTON_TEXTURE = Identifier.of("minecraft", "textures/gui/recipe_book.png");
-	private static final int SIZE = 25;
-	private static final int UNFOCUSED_X = 153;
-	private static final int FOCUSED_X = 188;
+	private static final Identifier SELECTED_TAB_TEXTURE = Identifier.of("minecraft", "advancements/tab_above_middle_selected");
+	private static final Identifier UNSELECTED_TAB_TEXTURE = Identifier.of("minecraft", "advancements/tab_above_middle");
+	private static final int SOURCE_WIDTH = 28;
+	private static final int SOURCE_HEIGHT = 32;
+	private static final int WIDTH = 32;
+	private static final int HEIGHT = 28;
 	
 	private int x, y;
 	private boolean focused;
@@ -43,25 +46,22 @@ public class SideButtonElement
 
 	public void render(DrawContext context, TextRenderer textRenderer)
 	{
-		int textureX = focused ? FOCUSED_X : UNFOCUSED_X;
+		Identifier tabTexture = focused ? SELECTED_TAB_TEXTURE : UNSELECTED_TAB_TEXTURE;
 		if (!active)
-			textureX = UNFOCUSED_X;
+			tabTexture = UNSELECTED_TAB_TEXTURE;
 
 		context.getMatrices().push();
 		context.getMatrices().translate(x, y, 0);
 		context.getMatrices().scale(scaleX, scaleY, 1);
-
-		if (focused)
-			context.drawTexture(SIDE_BUTTON_TEXTURE, 0, 0, textureX, 2, 35, 26, 256, 256);
-		else
-			context.drawTexture(SIDE_BUTTON_TEXTURE, 3, 0, textureX, 2, 35, 26, 256, 256);
-
+		context.getMatrices().translate(0, HEIGHT, 0);
+		context.getMatrices().multiply(RotationAxis.NEGATIVE_Z.rotationDegrees(90));
+		context.drawGuiTexture(tabTexture, 0, 0, SOURCE_WIDTH, SOURCE_HEIGHT);
 		context.getMatrices().pop();
 
 		if (this.icon != null)
 		{
 			context.getMatrices().push();
-			context.getMatrices().translate(x + (int) (9 * scaleX), y + (int) (5 * scaleY), 0);
+			context.getMatrices().translate(x + (int) (7 * scaleX), y + (int) (6 * scaleY), 0);
 
 			if (focused)
 			{
@@ -88,8 +88,8 @@ public class SideButtonElement
 
 	public boolean isMouseOver(int mouseX, int mouseY)
 	{
-		int scaledSizeX = (int) ((SIZE * scaleX) + 10);
-		int scaledSizeY = (int) (SIZE * scaleY);
+		int scaledSizeX = (int) (WIDTH * scaleX);
+		int scaledSizeY = (int) (HEIGHT * scaleY);
 		return mouseX >= x && mouseX <= x + scaledSizeX && mouseY >= y && mouseY <= y + scaledSizeY;
 	}
 	

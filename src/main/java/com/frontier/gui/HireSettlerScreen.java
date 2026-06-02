@@ -39,16 +39,16 @@ public class HireSettlerScreen extends FrontierScreen
     private static final Identifier SEPARATOR_TEXTURE = Identifier.of("minecraft", "textures/gui/header_separator.png");
     private static final Identifier HEALTH_ICON_TEXTURE = Identifier.of("minecraft", "hud/heart/full");
     private static final Identifier HUNGER_ICON_TEXTURE = Identifier.of("minecraft", "hud/food_full");
-    private static final Identifier MORALE_ICON_TEXTURE = Identifier.of("minecraft", "hud/armor_full");
-    private static final Identifier SKILL_ICON_TEXTURE = Identifier.of("minecraft", "textures/item/experience_bottle.png");
+    private static final Identifier MORALE_ICON_TEXTURE = Identifier.of("minecraft", "icon/accessibility");
+    private static final Identifier SKILL_ICON_TEXTURE = Identifier.of("minecraft", "icon/search");
     private static final Identifier HEALTH_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/red_background");
     private static final Identifier HEALTH_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/red_progress");
-    private static final Identifier HUNGER_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_background");
-    private static final Identifier HUNGER_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_progress");
-    private static final Identifier MORALE_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/green_background");
-    private static final Identifier MORALE_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/green_progress");
-    private static final Identifier SKILL_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/blue_background");
-    private static final Identifier SKILL_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/blue_progress");
+    private static final Identifier HUNGER_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/white_background");
+    private static final Identifier HUNGER_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/white_progress");
+    private static final Identifier MORALE_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_background");
+    private static final Identifier MORALE_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_progress");
+    private static final Identifier SKILL_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/purple_background");
+    private static final Identifier SKILL_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/purple_progress");
     private static final Identifier HANGINGSIGN_TEXTURE = Identifier.of("minecraft", "textures/gui/hanging_signs/spruce.png");
     private static final Identifier EMERALD_TEXTURE = Identifier.of("minecraft", "textures/item/emerald.png");
     
@@ -352,7 +352,7 @@ public class HireSettlerScreen extends FrontierScreen
 		barTextures.add(TextureElement.guiTexture(HEALTH_ICON_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 51), 9, 9, "Health (" + (int) settler.getHealth() + " / 20)", 1.0f, 1.0f));
 		barTextures.add(TextureElement.guiTexture(HUNGER_ICON_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 64), 9, 9, "Hunger", 1.0f, 1.0f));
 		barTextures.add(TextureElement.guiTexture(MORALE_ICON_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 75), 9, 9, "Morale", 1.0f, 1.0f));
-		barTextures.add(new TextureElement(SKILL_ICON_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 87), 9, 9, 0, 0, 16, 16, "Skill (in field of expertise)", 1.0f, 1.0f));
+		barTextures.add(TextureElement.guiTexture(SKILL_ICON_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 87), 9, 9, "Skill (in field of expertise)", 1.0f, 1.0f));
 	}
 
 	private void setupPortrait()

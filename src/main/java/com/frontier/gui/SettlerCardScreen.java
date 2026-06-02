@@ -43,16 +43,16 @@ public class SettlerCardScreen extends FrontierScreen
     private static final Identifier SEPARATOR_TEXTURE = Identifier.of("minecraft", "textures/gui/header_separator.png");
     private static final Identifier HEALTH_TEXTURE = Identifier.of("minecraft", "hud/heart/full");
     private static final Identifier HUNGER_TEXTURE = Identifier.of("minecraft", "hud/food_full");
-    private static final Identifier MORALE_TEXTURE = Identifier.of("minecraft", "hud/armor_full");
-    private static final Identifier SKILL_TEXTURE = Identifier.of("minecraft", "textures/item/experience_bottle.png");
+    private static final Identifier MORALE_TEXTURE = Identifier.of("minecraft", "icon/accessibility");
+    private static final Identifier SKILL_TEXTURE = Identifier.of("minecraft", "icon/search");
     private static final Identifier HEALTH_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/red_background");
     private static final Identifier HEALTH_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/red_progress");
-    private static final Identifier HUNGER_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_background");
-    private static final Identifier HUNGER_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_progress");
-    private static final Identifier MORALE_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/green_background");
-    private static final Identifier MORALE_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/green_progress");
-    private static final Identifier SKILL_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/blue_background");
-    private static final Identifier SKILL_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/blue_progress");
+    private static final Identifier HUNGER_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/white_background");
+    private static final Identifier HUNGER_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/white_progress");
+    private static final Identifier MORALE_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_background");
+    private static final Identifier MORALE_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_progress");
+    private static final Identifier SKILL_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/purple_background");
+    private static final Identifier SKILL_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/purple_progress");
 
     private static final int MAX_VISIBLE_NOTIFICATIONS = 9;
     private static final int NOTIFICATION_GRID_COLUMNS = 3;
@@ -121,15 +121,15 @@ public class SettlerCardScreen extends FrontierScreen
         barTextures.add(TextureElement.guiTexture(HEALTH_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 48), 9, 9, "Health (" + (int) settler.getHealth() + " / 20)", 1.0f, 1.0f));
         barTextures.add(TextureElement.guiTexture(HUNGER_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 59), 9, 9, "Hunger", 1.0f, 1.0f));
         barTextures.add(TextureElement.guiTexture(MORALE_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 68), 9, 9, "Morale", 1.0f, 1.0f));
-        barTextures.add(new TextureElement(SKILL_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 78), 9, 9, 0, 0, 16, 16, "Skill", 1.0f, 1.0f));
+        barTextures.add(TextureElement.guiTexture(SKILL_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 78), 9, 9, "Skill", 1.0f, 1.0f));
 
         boolean isMale = settler.getSettlerGender().equals("Male");
-        Identifier[] textures = settler.getTextures(isMale);
+        Identifier[] settlerTextures = settler.getTextures(isMale);
 
-        if (textures != null && textures.length > 0)
+        if (settlerTextures != null && settlerTextures.length > 0)
         {
-            int textureIndex = Math.floorMod(settler.getSettlerTexture(), textures.length);
-            skinTexture = textures[textureIndex];
+            int textureIndex = Math.floorMod(settler.getSettlerTexture(), settlerTextures.length);
+            skinTexture = settlerTextures[textureIndex];
         }
         else
             skinTexture = DefaultSkinHelper.getTexture();

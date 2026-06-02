@@ -30,6 +30,10 @@ public class Frontier implements ModInitializer
     //  - Use farm blueprint to designate a plot?
     //  - Farmer can toggle working at only designated plots!
 
+    // Test more of the mod features for bugs
+    // Check to see if we can use better textures for some UI icons
+    // Adjustment some UI elements
+
     @Override
     public void onInitialize()
     {

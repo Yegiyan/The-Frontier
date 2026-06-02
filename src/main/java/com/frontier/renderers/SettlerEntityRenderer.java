@@ -171,9 +171,9 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     		case GOING_TO_TOWNHALL -> "Going to Town Hall";
     		case IDLE_IN_TOWNHALL -> "Waiting in Town Hall";
     		case GATHER_MATERIALS -> "Gathering Materials";
-    		case BUILD_STRUCTURE -> "Constructing";
-    		case REPAIR_STRUCTURE -> "Repairing";
-    		case UPGRADE_STRUCTURE -> "Upgrading";
+    		case BUILD_STRUCTURE -> "Constructing Structure";
+    		case REPAIR_STRUCTURE -> "Repairing Structure";
+    		case UPGRADE_STRUCTURE -> "Upgrading Structure";
     	};
     }
 
@@ -193,7 +193,7 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
     		case PLANT_CROPS -> "Planting Crops";
     		case HARVEST_CROPS -> "Harvesting Crops";
     		case DEPOSIT_CROPS -> "Depositing Crops";
-    		case INSPECT_CROPS -> "Inspecting Crops";
+    		case INSPECT_CROPS -> "Tending to Crops";
     	};
     }
 

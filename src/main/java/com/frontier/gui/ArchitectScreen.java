@@ -964,7 +964,7 @@ public class ArchitectScreen extends FrontierScreen
 		}
 
 		for (CheckboxElement checkbox : checkboxes)
-			checkbox.render(context, this.textRenderer);
+			checkbox.render(context, this.textRenderer, mouseX, mouseY);
 
 		int x = backgroundPosX + 10;
 		int y = backgroundPosY + 95;
