@@ -117,11 +117,11 @@ public class SettlerCardScreen extends FrontierScreen
 
         barTextures.add(TextureElement.guiTexture(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, null, 1.0f, 1.0f));
         
-        textures.add(new TextureElement(PROFESSION_TEXTURE, (backgroundPosX + 216), (backgroundPosY + 20), 12, 12, "Profession", 1.0f, 1.0f));
-        barTextures.add(TextureElement.guiTexture(HEALTH_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 48), 9, 9, "Health (" + (int) settler.getHealth() + " / 20)", 1.0f, 1.0f));
+        textures.add(new TextureElement(PROFESSION_TEXTURE, (backgroundPosX + 216), (backgroundPosY + 20), 12, 12, "Profession", 0.9f, 0.9f));
+        barTextures.add(TextureElement.guiTexture(HEALTH_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 49), 9, 9, "Health (" + (int) settler.getHealth() + " / 20)", 1.0f, 1.0f));
         barTextures.add(TextureElement.guiTexture(HUNGER_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 59), 9, 9, "Hunger", 1.0f, 1.0f));
-        barTextures.add(TextureElement.guiTexture(MORALE_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 68), 9, 9, "Morale", 1.0f, 1.0f));
-        barTextures.add(TextureElement.guiTexture(SKILL_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 78), 9, 9, "Skill", 1.0f, 1.0f));
+        barTextures.add(TextureElement.guiTexture(MORALE_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 69), 9, 9, "Morale", 0.91f, 0.91f));
+        barTextures.add(TextureElement.guiTexture(SKILL_TEXTURE, (backgroundPosX + 14), (backgroundPosY + 78), 9, 9, "Skill", 0.9f, 0.9f));
 
         boolean isMale = settler.getSettlerGender().equals("Male");
         Identifier[] settlerTextures = settler.getTextures(isMale);

@@ -205,10 +205,10 @@ public class PlayerCardScreen extends FrontierScreen
 		backgroundPosX = (this.width - BACKGROUND_WIDTH) / 2 + UI_OFFSET_X;
 		backgroundPosY = (this.height - BACKGROUND_HEIGHT) / 2 + UI_OFFSET_Y;
 
-		textures.add(new TextureElement(RENOWN_TEXTURE, backgroundPosX + 20, backgroundPosY + 37, 12, 12, "Renown", 1.0f, 1.0f));
+		textures.add(new TextureElement(RENOWN_TEXTURE, backgroundPosX + 20, backgroundPosY + 28, 12, 12, "Renown", 1.0f, 1.0f));
 		
-		textures.add(new TextureElement(professionTexture, backgroundPosX + 214, backgroundPosY + 24, 12, 12, "Profession", 1.0f, 1.0f));
-		textures.add(new TextureElement(FACTION_TEXTURE, backgroundPosX + 214, backgroundPosY + 37, 12, 12, "Faction", 1.0f, 1.0f));
+		textures.add(new TextureElement(professionTexture, backgroundPosX + 214, backgroundPosY + 17, 12, 12, "Profession", 1.0f, 1.0f));
+		textures.add(new TextureElement(FACTION_TEXTURE, backgroundPosX + 214, backgroundPosY + 28, 12, 12, "Faction", 1.0f, 1.0f));
 		
 		//textures.add(new TextureElement(REGION_TEXTURE, backgroundPosX + 25, backgroundPosY + 91, 10, 10, "Current Region", 1.0f, 1.0f));
 		//textures.add(new TextureElement(TERRITORY_TEXTURE, backgroundPosX + 25, backgroundPosY + 105, 12, 12, "Current Territory", 1.0f, 1.0f));
@@ -366,9 +366,9 @@ public class PlayerCardScreen extends FrontierScreen
 
 		RenderSystem.enableBlend();
 		RenderSystem.defaultBlendFunc();
-		rectTextures.add(TextureElement.guiTexture(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, null, 1.0f, 1.6225f));
-		rectTextures.add(TextureElement.guiTexture(WINDOW_BACKGROUND_TEXTURE, (backgroundPosX + 9), (backgroundPosY + 75), 196, 16, null, 1.16f, 8.4f));
-		rectTextures.add(new TextureElement(WINDOW_TEXTURE, (backgroundPosX + 8), (backgroundPosY + 68), 252, 140, 0, 0, 256, 256, null, 0.923f, 1.03f));
+		rectTextures.add(TextureElement.guiTexture(NAMEPLATE_TEXTURE, (backgroundPosX + 5), (backgroundPosY + 8), 238, 36, null, 1.0f, 1.15f));
+		rectTextures.add(TextureElement.guiTexture(WINDOW_BACKGROUND_TEXTURE, (backgroundPosX + 9), (backgroundPosY + 60), 196, 16, null, 1.16f, 9.22f));
+		rectTextures.add(new TextureElement(WINDOW_TEXTURE, (backgroundPosX + 8), (backgroundPosY + 53), 252, 140, 0, 0, 256, 256, null, 0.923f, 1.13f));
 		for (TextureElement element : rectTextures)
 			element.drawRect(context);
 		RenderSystem.disableBlend();
@@ -381,24 +381,24 @@ public class PlayerCardScreen extends FrontierScreen
 		});
 		
 		if (skinTexture != null)
-			context.drawTexture(skinTexture, backgroundPosX + 22, backgroundPosY + 26, 8, 8, 8, 8, 64, 64);
+			context.drawTexture(skinTexture, backgroundPosX + 22, backgroundPosY + 19, 8, 8, 8, 8, 64, 64);
 
-		TextUtil.drawText(context, this.textRenderer, nameText, backgroundPosX + 36, backgroundPosY + 26);
-		TextUtil.drawText(context, textRenderer, renownText, backgroundPosX + 36, backgroundPosY + 39, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.LEFT);
+		TextUtil.drawText(context, this.textRenderer, nameText, backgroundPosX + 36, backgroundPosY + 19);
+		TextUtil.drawText(context, textRenderer, renownText, backgroundPosX + 36, backgroundPosY + 30, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.LEFT);
 		
-		TextUtil.drawText(context, textRenderer, professionText, backgroundPosX + 213, backgroundPosY + 26, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.RIGHT);
-		TextUtil.drawText(context, textRenderer, factionText, backgroundPosX + 213, backgroundPosY + 39, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.RIGHT);
+		TextUtil.drawText(context, textRenderer, professionText, backgroundPosX + 213, backgroundPosY + 19, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.RIGHT);
+		TextUtil.drawText(context, textRenderer, factionText, backgroundPosX + 213, backgroundPosY + 30, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.RIGHT);
 		
-		TextUtil.drawText(context, this.textRenderer, regionText, backgroundPosX + 27, backgroundPosY + 92, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.LEFT, mouseX, mouseY, "Current Region");
-		TextUtil.drawText(context, textRenderer, territoryText, backgroundPosX + 27, backgroundPosY + 107, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.LEFT, mouseX, mouseY, "Current Territory");
+		TextUtil.drawText(context, this.textRenderer, regionText, backgroundPosX + 27, backgroundPosY + 80, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.LEFT, mouseX, mouseY, "Current Region");
+		TextUtil.drawText(context, textRenderer, territoryText, backgroundPosX + 27, backgroundPosY + 95, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.LEFT, mouseX, mouseY, "Current Territory");
 		
-		TextUtil.drawText(context, textRenderer, directionText, backgroundPosX + 225, backgroundPosY + 92, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.RIGHT, mouseX, mouseY, "Current Region Location");
-		TextUtil.drawText(context, textRenderer, biomeNameText, backgroundPosX + 225, backgroundPosY + 107, new Color(255, 255, 255).getRGB(), true, true, 85, TextAlign.RIGHT, mouseX, mouseY, "Current Biome");
+		TextUtil.drawText(context, textRenderer, directionText, backgroundPosX + 225, backgroundPosY + 80, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.RIGHT, mouseX, mouseY, "Current Region Location");
+		TextUtil.drawText(context, textRenderer, biomeNameText, backgroundPosX + 225, backgroundPosY + 95, new Color(255, 255, 255).getRGB(), true, true, 85, TextAlign.RIGHT, mouseX, mouseY, "Current Biome");
 
 		if (biomeNameText.getString().length() >= 16)
-			context.drawTexture(SEPARATOR_TEXTURE, backgroundPosX + 27, backgroundPosY + 130, 0, 0, 194, 2, 32, 2);
+			context.drawTexture(SEPARATOR_TEXTURE, backgroundPosX + 27, backgroundPosY + 118, 0, 0, 194, 2, 32, 2);
 		else
-			context.drawTexture(SEPARATOR_TEXTURE, backgroundPosX + 27, backgroundPosY + 122, 0, 0, 194, 2, 32, 2);
+			context.drawTexture(SEPARATOR_TEXTURE, backgroundPosX + 27, backgroundPosY + 110, 0, 0, 194, 2, 32, 2);
 	}
 
 	private void renderFactionPage(DrawContext context, int mouseX, int mouseY)

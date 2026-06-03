@@ -59,6 +59,7 @@ public class SettlerLumberjackGoal extends Goal
 	private final SettlerDoorHandler doorHandler;
 	private final Map<BlockPos, Integer> skippedTreeBases = new HashMap<>();
 	private final List<BlockPos> skippedDepositContainers = new ArrayList<>();
+	private final Set<BlockPos> skippedLeafTargets = new HashSet<>();
 
 	private TreeTarget treeTarget;
 	private TreeTarget pendingReplantTree;
@@ -121,7 +122,12 @@ public class SettlerLumberjackGoal extends Goal
 		if (saplingTargetPos != null)
 		{
 			if (hasUsableSaplingTarget(world))
+			{
+				if (trySwitchSaplingWorkToTree(world))
+					return true;
+
 				return true;
+			}
 
 			clearSaplingTarget();
 		}
@@ -184,6 +190,9 @@ public class SettlerLumberjackGoal extends Goal
 
 		if (saplingTargetPos != null)
 		{
+			if (trySwitchSaplingWorkToTree(world))
+				return true;
+
 			if (hasUsableSaplingTarget(world))
 				return true;
 
@@ -362,17 +371,14 @@ public class SettlerLumberjackGoal extends Goal
 		lumberjack.setCuttingState();
 		lumberjack.getLookControl().lookAt(targetLogPos.getX() + 0.5D, targetLogPos.getY() + 0.5D, targetLogPos.getZ() + 0.5D);
 
-		if (refreshLeafTarget(world, targetLogPos))
-		{
-			tickLeafClearing(world);
-			return;
-		}
-
 		if (!canReachWorkPos(targetLogPos))
 		{
-			if (isTargetStuck() && refreshLeafTarget(world, targetLogPos))
+			if (isTargetStuck(targetLogPos))
 			{
-				tickLeafClearing(world);
+				if (refreshLeafTarget(world, targetLogPos))
+					tickLeafClearing(world);
+				else
+					skipTreeTarget();
 				return;
 			}
 
@@ -539,6 +545,12 @@ public class SettlerLumberjackGoal extends Goal
 
 	private void tickSaplingInspection(ServerWorld world)
 	{
+		if (trySwitchSaplingWorkToTree(world))
+		{
+			tickCutting(world);
+			return;
+		}
+
 		if (!hasUsableSaplingTarget(world))
 		{
 			clearSaplingTarget();
@@ -596,6 +608,15 @@ public class SettlerLumberjackGoal extends Goal
 			clearSaplingTarget();
 
 		nextWorkAge = lumberjack.age + WORK_COOLDOWN_TICKS;
+	}
+
+	private boolean trySwitchSaplingWorkToTree(ServerWorld world)
+	{
+		if (saplingTargetPos == null || lumberjack.age < nextSearchAge)
+			return false;
+
+		nextSearchAge = lumberjack.age + TREE_SEARCH_INTERVAL_TICKS;
+		return refreshTreeTarget(world);
 	}
 
 	private boolean refreshSaplingTarget(ServerWorld world)
@@ -678,10 +699,18 @@ public class SettlerLumberjackGoal extends Goal
 			targetLeafPos = null;
 			return;
 		}
+		trackTarget(targetLeafPos);
 
 		lumberjack.getLookControl().lookAt(targetLeafPos.getX() + 0.5D, targetLeafPos.getY() + 0.5D, targetLeafPos.getZ() + 0.5D);
 		if (!canReachWorkPos(targetLeafPos))
 		{
+			if (isTargetStuck(targetLeafPos))
+			{
+				skippedLeafTargets.add(targetLeafPos);
+				targetLeafPos = null;
+				return;
+			}
+
 			if (!moveCloser(targetLeafPos))
 				targetLeafPos = null;
 			return;
@@ -986,7 +1015,7 @@ public class SettlerLumberjackGoal extends Goal
 		for (BlockPos pos : BlockPos.iterate(logPos.add(-LEAF_SEARCH_RADIUS, -LEAF_SEARCH_RADIUS, -LEAF_SEARCH_RADIUS), logPos.add(LEAF_SEARCH_RADIUS, LEAF_SEARCH_RADIUS, LEAF_SEARCH_RADIUS)))
 		{
 			BlockPos leafPos = pos.toImmutable();
-			if (!isLeaf(world, leafPos) || lumberjack.isInsideSettlementStructureBounds(world, leafPos))
+			if (skippedLeafTargets.contains(leafPos) || !isLeaf(world, leafPos) || lumberjack.isInsideSettlementStructureBounds(world, leafPos))
 				continue;
 
 			double distance = leafPos.getSquaredDistance(lumberjack.getBlockPos());
@@ -1080,12 +1109,12 @@ public class SettlerLumberjackGoal extends Goal
 		}
 	}
 
-	private boolean isTargetStuck()
+	private boolean isTargetStuck(BlockPos targetPos)
 	{
-		if (targetLogPos == null || trackedTargetPos == null || !targetLogPos.equals(trackedTargetPos))
+		if (targetPos == null || trackedTargetPos == null || !targetPos.equals(trackedTargetPos))
 			return false;
 
-		double distanceSquared = lumberjack.getPos().squaredDistanceTo(Vec3d.ofCenter(targetLogPos));
+		double distanceSquared = lumberjack.getPos().squaredDistanceTo(Vec3d.ofCenter(targetPos));
 		if (distanceSquared < trackedTargetBestDistanceSquared - 0.25D)
 		{
 			trackedTargetBestDistanceSquared = distanceSquared;
@@ -1128,6 +1157,7 @@ public class SettlerLumberjackGoal extends Goal
 		targetLogPos = null;
 		targetLeafPos = null;
 		trackedTargetPos = null;
+		skippedLeafTargets.clear();
 		leavesClearedForTree = 0;
 	}
 

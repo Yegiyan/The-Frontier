@@ -113,7 +113,7 @@ public class ArchitectScreen extends FrontierScreen
     private static final Identifier SEPARATOR_TEXTURE = Identifier.of("minecraft", "textures/gui/header_separator.png");
     private static final Identifier HANGINGSIGN_TEXTURE = Identifier.of("minecraft", "textures/gui/hanging_signs/spruce.png");
     private static final Identifier EMERALD_TEXTURE = Identifier.of("minecraft", "textures/item/emerald.png");    
-    private static final Identifier INFO_TEXTURE = Identifier.of("minecraft", "icon/info");
+    private static final Identifier INFO_TEXTURE = Identifier.of("minecraft", "gamemode_switcher/slot");
     private static final Identifier REPAIR_BUTTON_TEXTURE = Identifier.of("minecraft", "social_interactions/report_button");
     private static final Identifier REPAIR_BUTTON_HIGHLIGHTED_TEXTURE = Identifier.of("minecraft", "social_interactions/report_button_highlighted");
     private static final Identifier REPAIR_BUTTON_DISABLED_TEXTURE = Identifier.of("minecraft", "social_interactions/report_button_disabled");
