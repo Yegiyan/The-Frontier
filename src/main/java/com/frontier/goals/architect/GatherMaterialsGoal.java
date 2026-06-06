@@ -4,7 +4,6 @@ import java.util.EnumSet;
 
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.SettlerEntity;
-import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.settlements.SettlementManager;
 import com.frontier.structures.Structure;
 
@@ -20,8 +19,6 @@ public class GatherMaterialsGoal extends Goal
 
 	private final ArchitectEntity architect;
 	private final double speed;
-	private final SettlerDoorHandler doorHandler;
-
 	private Structure targetStorage;
 	private BlockPos targetPos;
 	private SettlerEntity.StorageItemsTarget storageTarget;
@@ -32,7 +29,6 @@ public class GatherMaterialsGoal extends Goal
 	{
 		this.architect = architect;
 		this.speed = speed;
-		this.doorHandler = new SettlerDoorHandler(architect);
 		this.setControls(EnumSet.of(Goal.Control.MOVE, Goal.Control.LOOK));
 	}
 
@@ -128,7 +124,6 @@ public class GatherMaterialsGoal extends Goal
 		else if (targetPos != null && architect.shouldForceUpgradeMaterialGather())
 		{
 			architect.getLookControl().lookAt(targetPos.getX() + 0.5D, targetPos.getY() + 0.5D, targetPos.getZ() + 0.5D);
-			doorHandler.tick(targetPos, speed);
 			if (!isAtTargetStorage())
 			{
 				if (architect.getNavigation().isIdle())
@@ -188,7 +183,6 @@ public class GatherMaterialsGoal extends Goal
 	@Override
 	public void stop()
 	{
-		doorHandler.stop();
 		architect.getNavigation().stop();
 		targetStorage = null;
 		targetPos = null;

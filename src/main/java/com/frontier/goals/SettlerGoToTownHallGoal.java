@@ -3,7 +3,6 @@ package com.frontier.goals;
 import java.util.EnumSet;
 
 import com.frontier.entities.settler.SettlerEntity;
-import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.settlements.Settlement;
 import com.frontier.structures.Structure;
 import com.frontier.structures.StructureType;
@@ -19,7 +18,6 @@ public class SettlerGoToTownHallGoal extends Goal
 
 	private final SettlerEntity settler;
 	private final double speed;
-	private final SettlerDoorHandler doorHandler;
 	private Structure townHall;
 	private BlockPos targetPos;
 	private int nextAttemptAge;
@@ -28,7 +26,6 @@ public class SettlerGoToTownHallGoal extends Goal
 	{
 		this.settler = settler;
 		this.speed = speed;
-		this.doorHandler = new SettlerDoorHandler(settler);
 		this.setControls(EnumSet.of(Goal.Control.MOVE));
 	}
 
@@ -64,15 +61,8 @@ public class SettlerGoToTownHallGoal extends Goal
 	}
 
 	@Override
-	public void tick()
-	{
-		doorHandler.tick(targetPos, speed);
-	}
-
-	@Override
 	public void stop()
 	{
-		doorHandler.stop();
 		settler.getNavigation().stop();
 	}
 

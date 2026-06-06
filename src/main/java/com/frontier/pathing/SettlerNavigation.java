@@ -5,6 +5,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.entities.util.SettlerDoorHandler;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ai.pathing.MobNavigation;
@@ -15,9 +16,13 @@ import org.jetbrains.annotations.Nullable;
 
 public class SettlerNavigation extends MobNavigation
 {
+	private static final int PATH_RECALCULATION_TICKS = 60;
+
 	private final SettlerEntity settler;
 	private final SettlerPathfinder pathfinder;
+	private final SettlerDoorHandler doorHandler;
 	private BlockPos targetPos;
+	private BlockPos requestedMoveTargetPos;
 	private int targetDistance;
 
 	public SettlerNavigation(SettlerEntity settler, World world)
@@ -25,6 +30,7 @@ public class SettlerNavigation extends MobNavigation
 		super(settler, world);
 		this.settler = settler;
 		this.pathfinder = new SettlerPathfinder();
+		this.doorHandler = new SettlerDoorHandler(settler);
 	}
 
 	@Override
@@ -86,9 +92,49 @@ public class SettlerNavigation extends MobNavigation
 	public boolean startMovingAlong(@Nullable Path path, double speed)
 	{
 		if (path != null)
+		{
 			targetPos = path.getTarget();
+			if (requestedMoveTargetPos == null)
+				requestedMoveTargetPos = path.getTarget();
+		}
 
 		return super.startMovingAlong(path, speed);
+	}
+
+	@Override
+	public boolean startMovingTo(double x, double y, double z, double speed)
+	{
+		BlockPos requestedTarget = BlockPos.ofFloored(x, y, z);
+		if (requestedMoveTargetPos != null
+			&& requestedMoveTargetPos.equals(requestedTarget)
+			&& currentPath != null
+			&& !currentPath.isFinished()
+			&& !isIdle())
+		{
+			setSpeed(speed);
+			return true;
+		}
+
+		requestedMoveTargetPos = requestedTarget;
+		return super.startMovingTo(x, y, z, speed);
+	}
+
+	@Override
+	public void tick()
+	{
+		BlockPos barrierTarget = requestedMoveTargetPos != null ? requestedMoveTargetPos : targetPos;
+		if (barrierTarget != null)
+			doorHandler.tick(barrierTarget, speed);
+
+		super.tick();
+	}
+
+	@Override
+	public void stop()
+	{
+		doorHandler.stop();
+		requestedMoveTargetPos = null;
+		super.stop();
 	}
 
 	@Override
@@ -97,7 +143,7 @@ public class SettlerNavigation extends MobNavigation
 		if (targetPos == null)
 			return;
 
-		if (world.getTime() - lastRecalculateTime > 20L)
+		if (world.getTime() - lastRecalculateTime > PATH_RECALCULATION_TICKS + Math.floorMod(settler.getId(), 20))
 		{
 			currentPath = null;
 			currentPath = findCustomPath(targetPos, targetDistance, false);

@@ -4,7 +4,6 @@ import java.util.EnumSet;
 import java.util.Random;
 
 import com.frontier.entities.settler.SettlerEntity;
-import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.settlements.Settlement;
 import com.frontier.structures.Structure;
 import com.frontier.structures.StructureType;
@@ -21,7 +20,6 @@ public class SettlerIdleInTownHallGoal extends Goal
 
 	private final SettlerEntity settler;
 	private final double speed;
-	private final SettlerDoorHandler doorHandler;
 	private final Random random = new Random();
 
 	private Structure townHall;
@@ -32,7 +30,6 @@ public class SettlerIdleInTownHallGoal extends Goal
 	{
 		this.settler = settler;
 		this.speed = speed;
-		this.doorHandler = new SettlerDoorHandler(settler);
 		this.setControls(EnumSet.of(Goal.Control.MOVE, Goal.Control.LOOK));
 	}
 
@@ -59,8 +56,6 @@ public class SettlerIdleInTownHallGoal extends Goal
 	@Override
 	public void tick()
 	{
-		doorHandler.tick(targetPos, speed);
-
 		if (cooldown > 0)
 		{
 			cooldown--;
@@ -86,7 +81,6 @@ public class SettlerIdleInTownHallGoal extends Goal
 	@Override
 	public void stop()
 	{
-		doorHandler.stop();
 		settler.getNavigation().stop();
 		targetPos = null;
 	}

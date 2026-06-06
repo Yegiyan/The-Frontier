@@ -8,7 +8,6 @@ import java.util.Random;
 import com.frontier.Frontier;
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.SettlerEntity;
-import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
 import com.frontier.structures.Structure;
@@ -28,8 +27,7 @@ public class IdleInTownHallGoal extends Goal
 {
 	private final ArchitectEntity architect;
 	private final double speed;
-	private final SettlerDoorHandler doorHandler;
-	
+
 	private BlockPos targetPos;
 	private Path path;
 	
@@ -50,7 +48,6 @@ public class IdleInTownHallGoal extends Goal
 	{
 		this.architect = architect;
 		this.speed = speed;
-		this.doorHandler = new SettlerDoorHandler(architect);
 		this.setControls(EnumSet.of(Goal.Control.MOVE, Goal.Control.LOOK));
 	}
 
@@ -210,7 +207,6 @@ public class IdleInTownHallGoal extends Goal
 		if (cooldown > 0)
 		{
 			cooldown--;
-			doorHandler.tick(targetPos, speed);
 			return;
 		}
 
@@ -230,8 +226,6 @@ public class IdleInTownHallGoal extends Goal
 
 			cooldown = 20 + random.nextInt(60); // 1-4 seconds
 		}
-		else
-			doorHandler.tick(targetPos, speed);
 	}
 
 	private void lookAtBlock()
@@ -276,7 +270,6 @@ public class IdleInTownHallGoal extends Goal
 	@Override
 	public void stop()
 	{
-		doorHandler.stop();
 		architect.getNavigation().stop();
 		targetPos = null;
 		depositTarget = null;

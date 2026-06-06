@@ -22,7 +22,6 @@ import com.frontier.Frontier;
 import com.frontier.PlayerData;
 import com.frontier.calendar.FrontierCalendarManager;
 import com.frontier.gui.SettlerCardScreen;
-import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.goals.SettlerEatFoodGoal;
 import com.frontier.goals.SettlerGoToHomeGoal;
 import com.frontier.goals.SettlerGoToTownHallGoal;
@@ -121,7 +120,6 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private BlockPos openedContainerBarrelPos;
 	private int openedContainerChestCloseAge;
 	private int openedContainerBarrelCloseAge;
-	private final SettlerDoorHandler storageInteractionDoorHandler;
 	private ItemStack previousEatingMainHandStack = ItemStack.EMPTY;
 	private boolean continueEatingMeal;
 	private int storageInteractionLingerUntilAge;
@@ -160,7 +158,6 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
     {
         super(entityType, world);
         this.inventory = new SimpleInventory(27);
-        this.storageInteractionDoorHandler = new SettlerDoorHandler(this);
     }
 
 	@Override
@@ -1322,7 +1319,6 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	{
 		storageInteractionLingerUntilAge = 0;
 		storageInteractionRepathCooldown = 0;
-		storageInteractionDoorHandler.stop();
 	}
 
 	private void startStorageInteractionLinger()
@@ -1338,7 +1334,6 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	private void moveToStorageInteractionTarget(BlockPos targetPos, double speed)
 	{
-		storageInteractionDoorHandler.tick(targetPos, speed);
 		if (storageInteractionRepathCooldown > 0 && !getNavigation().isIdle())
 		{
 			storageInteractionRepathCooldown--;

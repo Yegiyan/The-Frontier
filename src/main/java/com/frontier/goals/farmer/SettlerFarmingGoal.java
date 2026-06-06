@@ -2,6 +2,7 @@ package com.frontier.goals.farmer;
 
 import java.util.EnumSet;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -10,7 +11,6 @@ import java.util.Map;
 import java.util.Set;
 
 import com.frontier.entities.settler.FarmerEntity;
-import com.frontier.settlements.FarmPlot;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -50,9 +50,11 @@ public class SettlerFarmingGoal extends Goal
 	private static final int SKIPPED_TARGET_COOLDOWN_TICKS = 200;
 	private static final int CROP_INSPECTION_MIN_TICKS = 60;
 	private static final int CROP_INSPECTION_RANDOM_TICKS = 80;
-	private static final int CROP_INSPECTION_PRIORITY_CHECK_TICKS = 20;
+	private static final int CROP_INSPECTION_HARVEST_CHECK_TICKS = 100;
+	private static final int CROP_INSPECTION_SUPPORT_CHECK_TICKS = 200;
 	private static final int SEED_FETCH_TARGET_COUNT = 16;
 	private static final int FARMLAND_WATER_RADIUS = 4;
+	private static final int FARM_BLOCK_SCAN_CACHE_TICKS = 20;
 
 	private static final Direction[] CARDINAL_DIRECTIONS = new Direction[]
 	{
@@ -83,12 +85,19 @@ public class SettlerFarmingGoal extends Goal
 	private int repathCooldown;
 	private int nextWorkAge;
 	private int nextCropInspectionAge;
-	private int nextCropInspectionPriorityCheckAge;
+	private int nextCropInspectionHarvestCheckAge;
+	private int nextCropInspectionSupportCheckAge;
 	private BlockPos trackedTargetPos;
 	private int trackedTargetStartAge;
 	private int trackedTargetLastProgressAge;
 	private double trackedTargetBestDistanceSquared;
 	private final Map<BlockPos, Integer> skippedWorkTargets = new HashMap<>();
+	private Set<BlockPos> plantedCropPositionsCache = Collections.emptySet();
+	private int plantedCropPositionsCacheAge = Integer.MIN_VALUE;
+	private Set<BlockPos> connectedFarmlandCache = Collections.emptySet();
+	private int connectedFarmlandCacheAge = Integer.MIN_VALUE;
+	private Set<BlockPos> harvestCandidatePositionsCache = Collections.emptySet();
+	private int harvestCandidatePositionsCacheAge = Integer.MIN_VALUE;
 
 	public SettlerFarmingGoal(FarmerEntity farmer, double speed)
 	{
@@ -103,12 +112,6 @@ public class SettlerFarmingGoal extends Goal
 		if (!canWorkToday())
 			return false;
 
-		if (!farmer.isWithinAssignedFarmPlotRange())
-		{
-			mode = FarmingMode.GATHERING_SEEDS;
-			return refreshSeedStorageTarget();
-		}
-
 		mode = chooseMode();
 		return refreshTargetForMode();
 	}
@@ -119,7 +122,7 @@ public class SettlerFarmingGoal extends Goal
 		setFarmerStateForMode();
 		repathCooldown = 0;
 		nextWorkAge = farmer.age;
-		nextCropInspectionPriorityCheckAge = farmer.age;
+		scheduleCropInspectionPriorityChecks();
 	}
 
 	@Override
@@ -138,9 +141,6 @@ public class SettlerFarmingGoal extends Goal
 		if (mode == FarmingMode.INSPECTING_CROPS)
 			return hasUsableInspectingTarget()
 				|| farmer.getWorld() instanceof ServerWorld world && hasInspectionWork(world);
-
-		if (!farmer.isWithinAssignedFarmPlotRange() && !hasUsableTargetForMode())
-			return false;
 
 		return hasUsableTargetForMode() || refreshTargetForMode();
 	}
@@ -271,10 +271,21 @@ public class SettlerFarmingGoal extends Goal
 
 		if (mode == FarmingMode.INSPECTING_CROPS)
 		{
-			if (farmer.age < nextCropInspectionPriorityCheckAge)
+			if (targetCropPos != null && isHarvestableTarget(world, targetCropPos))
+				return switchMode(FarmingMode.HARVESTING_CROPS);
+
+			if (farmer.age >= nextCropInspectionHarvestCheckAge)
+			{
+				nextCropInspectionHarvestCheckAge = farmer.age + CROP_INSPECTION_HARVEST_CHECK_TICKS;
+				if (findHarvestingTarget(world) != null)
+					return switchMode(FarmingMode.HARVESTING_CROPS);
+			}
+
+			if (farmer.age < nextCropInspectionSupportCheckAge)
 				return false;
 
-			nextCropInspectionPriorityCheckAge = farmer.age + CROP_INSPECTION_PRIORITY_CHECK_TICKS;
+			nextCropInspectionSupportCheckAge = farmer.age + CROP_INSPECTION_SUPPORT_CHECK_TICKS;
+			return switchToAvailableSupportMode(world);
 		}
 
 		if (mode != FarmingMode.HARVESTING_CROPS && findHarvestingTarget(world) != null)
@@ -282,16 +293,17 @@ public class SettlerFarmingGoal extends Goal
 
 		if (mode == FarmingMode.TILLING_LAND && findPlantingTarget(world) != null)
 			return switchMode(FarmingMode.PLANTING_SEEDS);
+		return false;
+	}
 
-		if (mode == FarmingMode.INSPECTING_CROPS)
-		{
-			if (findPlantingTarget(world) != null)
-				return switchMode(FarmingMode.PLANTING_SEEDS);
-			if (findSeedStorageTarget(world) != null)
-				return switchMode(FarmingMode.GATHERING_SEEDS);
-			if (findTillingTarget(world) != null)
-				return switchMode(FarmingMode.TILLING_LAND);
-		}
+	private boolean switchToAvailableSupportMode(ServerWorld world)
+	{
+		if (findPlantingTarget(world) != null)
+			return switchMode(FarmingMode.PLANTING_SEEDS);
+		if (findSeedStorageTarget(world) != null)
+			return switchMode(FarmingMode.GATHERING_SEEDS);
+		if (findTillingTarget(world) != null)
+			return switchMode(FarmingMode.TILLING_LAND);
 
 		return false;
 	}
@@ -307,9 +319,16 @@ public class SettlerFarmingGoal extends Goal
 		seedSlot = -1;
 		repathCooldown = 0;
 		nextWorkAge = farmer.age;
-		nextCropInspectionPriorityCheckAge = farmer.age;
+		scheduleCropInspectionPriorityChecks();
 		setFarmerStateForMode();
 		return refreshTargetForMode();
+	}
+
+	private void scheduleCropInspectionPriorityChecks()
+	{
+		int stagger = Math.floorMod(farmer.getId(), 20);
+		nextCropInspectionHarvestCheckAge = farmer.age + CROP_INSPECTION_HARVEST_CHECK_TICKS + stagger;
+		nextCropInspectionSupportCheckAge = farmer.age + CROP_INSPECTION_SUPPORT_CHECK_TICKS + stagger;
 	}
 
 	private void setFarmerStateForMode()
@@ -612,6 +631,7 @@ public class SettlerFarmingGoal extends Goal
 		playBreakSound(world, targetCropPos, cropState);
 		farmer.syncInventory();
 		farmer.markDirty();
+		invalidateFarmBlockScanCaches();
 		targetCropPos = null;
 		return true;
 	}
@@ -666,6 +686,7 @@ public class SettlerFarmingGoal extends Goal
 		farmer.triggerWorkSwing();
 		farmer.syncInventory();
 		farmer.markDirty();
+		invalidateFarmBlockScanCaches();
 		targetCropPos = null;
 	}
 
@@ -707,6 +728,7 @@ public class SettlerFarmingGoal extends Goal
 		playPlantSound(world, targetCropPos, cropState);
 		farmer.syncInventory();
 		farmer.markDirty();
+		invalidateFarmBlockScanCaches();
 		targetCropPos = null;
 		seedSlot = -1;
 		return true;
@@ -735,6 +757,7 @@ public class SettlerFarmingGoal extends Goal
 		playTillSound(world, targetCropPos);
 		farmer.syncInventory();
 		farmer.markDirty();
+		invalidateFarmBlockScanCaches();
 		targetCropPos = null;
 		return true;
 	}
@@ -755,44 +778,40 @@ public class SettlerFarmingGoal extends Goal
 
 	private PlantingTarget findStarterPlantingTarget(ServerWorld world)
 	{
-		for (FarmPlot plot : farmer.getAssignedFarmPlots())
-			for (BlockPos farmlandPos : plot.getFarmlandBlocks())
-			{
-				BlockPos cropPos = farmlandPos.up();
-				if (isSkippedWorkTarget(cropPos))
-					continue;
+		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
+		{
+			BlockPos cropPos = farmlandPos.up();
+			if (isSkippedWorkTarget(cropPos))
+				continue;
 
-				int slot = findPlantableSeedSlot(world, cropPos);
-				if (slot >= 0)
-					return new PlantingTarget(cropPos, slot);
-			}
+			int slot = findPlantableSeedSlot(world, cropPos);
+			if (slot >= 0)
+				return new PlantingTarget(cropPos, slot);
+		}
 
 		return null;
 	}
 
 	private PlantingTarget findStarterPlantingTarget(ServerWorld world, ItemStack seedStack)
 	{
-		for (FarmPlot plot : farmer.getAssignedFarmPlots())
-			for (BlockPos farmlandPos : plot.getFarmlandBlocks())
-			{
-				BlockPos cropPos = farmlandPos.up();
-				if (!isSkippedWorkTarget(cropPos) && isPlantableSeed(seedStack, world, cropPos))
-					return new PlantingTarget(cropPos, -1);
-			}
+		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
+		{
+			BlockPos cropPos = farmlandPos.up();
+			if (!isSkippedWorkTarget(cropPos) && isPlantableSeed(seedStack, world, cropPos))
+				return new PlantingTarget(cropPos, -1);
+		}
 
 		return null;
 	}
 
 	private PlantingTarget findAdjacentPlantingTarget(ServerWorld world, Set<BlockPos> plantedCrops)
 	{
-		Set<BlockPos> assignedFarmland = getAssignedFarmlandPositions();
-
 		for (BlockPos plantedCropPos : plantedCrops)
 		{
 			for (int[] offset : PLANTING_NEIGHBOR_OFFSETS)
 			{
 				BlockPos candidateFarmlandPos = plantedCropPos.down().add(offset[0], 0, offset[1]);
-				if (!assignedFarmland.contains(candidateFarmlandPos))
+				if (!farmer.hasAssignedFarmland(candidateFarmlandPos))
 					continue;
 
 				BlockPos candidateCropPos = candidateFarmlandPos.up();
@@ -811,14 +830,12 @@ public class SettlerFarmingGoal extends Goal
 
 	private PlantingTarget findAdjacentPlantingTarget(ServerWorld world, Set<BlockPos> plantedCrops, ItemStack seedStack)
 	{
-		Set<BlockPos> assignedFarmland = getAssignedFarmlandPositions();
-
 		for (BlockPos plantedCropPos : plantedCrops)
 		{
 			for (int[] offset : PLANTING_NEIGHBOR_OFFSETS)
 			{
 				BlockPos candidateFarmlandPos = plantedCropPos.down().add(offset[0], 0, offset[1]);
-				if (!assignedFarmland.contains(candidateFarmlandPos))
+				if (!farmer.hasAssignedFarmland(candidateFarmlandPos))
 					continue;
 
 				BlockPos candidateCropPos = candidateFarmlandPos.up();
@@ -875,15 +892,19 @@ public class SettlerFarmingGoal extends Goal
 
 	private Set<BlockPos> findPlantedCropPositions(ServerWorld world)
 	{
-		Set<BlockPos> crops = new HashSet<>();
-		for (FarmPlot plot : farmer.getAssignedFarmPlots())
-			for (BlockPos farmlandPos : plot.getFarmlandBlocks())
-			{
-				BlockPos cropPos = farmlandPos.up();
-				if (isPlantedCrop(world, cropPos))
-					crops.add(cropPos);
-			}
+		if (isFarmBlockScanCacheValid(plantedCropPositionsCacheAge))
+			return plantedCropPositionsCache;
 
+		Set<BlockPos> crops = new HashSet<>();
+		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
+		{
+			BlockPos cropPos = farmlandPos.up();
+			if (isPlantedCrop(world, cropPos))
+				crops.add(cropPos);
+		}
+
+		plantedCropPositionsCache = crops;
+		plantedCropPositionsCacheAge = farmer.age;
 		return crops;
 	}
 
@@ -925,6 +946,9 @@ public class SettlerFarmingGoal extends Goal
 
 	private Set<BlockPos> getHarvestCandidatePositions(ServerWorld world)
 	{
+		if (isFarmBlockScanCacheValid(harvestCandidatePositionsCacheAge))
+			return harvestCandidatePositionsCache;
+
 		Set<BlockPos> candidates = new HashSet<>();
 		for (BlockPos farmlandPos : getConnectedFarmlandPositions(world))
 		{
@@ -933,6 +957,8 @@ public class SettlerFarmingGoal extends Goal
 				candidates.add(farmlandPos.offset(direction).up());
 		}
 
+		harvestCandidatePositionsCache = candidates;
+		harvestCandidatePositionsCacheAge = farmer.age;
 		return candidates;
 	}
 
@@ -1018,30 +1044,20 @@ public class SettlerFarmingGoal extends Goal
 
 	private boolean isAssignedFarmland(BlockPos farmlandPos)
 	{
-		for (FarmPlot plot : farmer.getAssignedFarmPlots())
-			if (plot.getFarmlandBlocks().contains(farmlandPos))
-				return true;
-
-		return false;
-	}
-
-	private Set<BlockPos> getAssignedFarmlandPositions()
-	{
-		Set<BlockPos> positions = new HashSet<>();
-		for (FarmPlot plot : farmer.getAssignedFarmPlots())
-			positions.addAll(plot.getFarmlandBlocks());
-		return positions;
+		return farmer.hasAssignedFarmland(farmlandPos);
 	}
 
 	private Set<BlockPos> getConnectedFarmlandPositions(ServerWorld world)
 	{
+		if (isFarmBlockScanCacheValid(connectedFarmlandCacheAge))
+			return connectedFarmlandCache;
+
 		Set<BlockPos> connectedFarmland = new HashSet<>();
 		Set<BlockPos> frontier = new HashSet<>();
 
-		for (FarmPlot plot : farmer.getAssignedFarmPlots())
-			for (BlockPos farmlandPos : plot.getFarmlandBlocks())
-				if (world.getBlockState(farmlandPos).isOf(Blocks.FARMLAND) && connectedFarmland.add(farmlandPos))
-					frontier.add(farmlandPos);
+		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
+			if (world.getBlockState(farmlandPos).isOf(Blocks.FARMLAND) && connectedFarmland.add(farmlandPos))
+				frontier.add(farmlandPos);
 
 		while (!frontier.isEmpty())
 		{
@@ -1059,17 +1075,31 @@ public class SettlerFarmingGoal extends Goal
 			frontier = nextFrontier;
 		}
 
+		connectedFarmlandCache = connectedFarmland;
+		connectedFarmlandCacheAge = farmer.age;
 		return connectedFarmland;
 	}
 
 	@SuppressWarnings("unused")
 	private BlockPos findSampleEmptyFarmlandCropPos(ServerWorld world)
 	{
-		for (FarmPlot plot : farmer.getAssignedFarmPlots())
-			for (BlockPos farmlandPos : plot.getFarmlandBlocks())
-				if (isEmptyFarmlandCropPos(world, farmlandPos))
-					return farmlandPos.up();
+		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
+			if (isEmptyFarmlandCropPos(world, farmlandPos))
+				return farmlandPos.up();
 		return null;
+	}
+
+	private boolean isFarmBlockScanCacheValid(int cacheAge)
+	{
+		return cacheAge != Integer.MIN_VALUE
+			&& farmer.age - cacheAge < FARM_BLOCK_SCAN_CACHE_TICKS;
+	}
+
+	private void invalidateFarmBlockScanCaches()
+	{
+		plantedCropPositionsCacheAge = Integer.MIN_VALUE;
+		connectedFarmlandCacheAge = Integer.MIN_VALUE;
+		harvestCandidatePositionsCacheAge = Integer.MIN_VALUE;
 	}
 
 	private int findPlantableSeedSlot(ServerWorld world, BlockPos cropPos)
@@ -1366,6 +1396,10 @@ public class SettlerFarmingGoal extends Goal
 
 	private boolean moveCloser(BlockPos cropPos)
 	{
+		BlockPos navigationTarget = getNavigationTarget(cropPos);
+		if (navigationTarget == null)
+			return false;
+
 		if (repathCooldown > 0 && !farmer.getNavigation().isIdle())
 		{
 			repathCooldown--;
@@ -1373,10 +1407,6 @@ public class SettlerFarmingGoal extends Goal
 		}
 
 		repathCooldown = REPATH_COOLDOWN_TICKS;
-		BlockPos navigationTarget = getNavigationTarget(cropPos);
-		if (navigationTarget == null)
-			return false;
-
 		return farmer.getNavigation().startMovingTo(navigationTarget.getX() + 0.5D, navigationTarget.getY(), navigationTarget.getZ() + 0.5D, speed);
 	}
 

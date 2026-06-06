@@ -1,6 +1,7 @@
 package com.frontier.pathing;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,7 @@ import net.minecraft.world.World;
 class SettlerPathCache
 {
 	private static final int MAX_ENTRIES = 256;
-	private static final int MAX_AGE_TICKS = 20;
+	private static final int MAX_AGE_TICKS = 200;
 
 	private static final Map<Key, CachedPath> CACHE = new LinkedHashMap<>(MAX_ENTRIES, 0.75F, true)
 	{
@@ -36,16 +37,15 @@ class SettlerPathCache
 	{
 		Key key = Key.of(world, settler, start, target, distance);
 		CachedPath cachedPath = CACHE.get(key);
-		if (cachedPath == null)
-			return null;
-
-		if (world.getTime() - cachedPath.createdAt > MAX_AGE_TICKS)
+		if (cachedPath != null)
 		{
+			if (world.getTime() - cachedPath.createdAt <= MAX_AGE_TICKS)
+				return cachedPath.toPath();
+
 			CACHE.remove(key);
-			return null;
 		}
 
-		return cachedPath.toPath();
+		return getReusablePathSuffix(world, key, start);
 	}
 
 	static void put(World world, SettlerEntity settler, BlockPos start, BlockPos target, int distance, Path path)
@@ -54,6 +54,30 @@ class SettlerPathCache
 			return;
 
 		CACHE.put(Key.of(world, settler, start, target, distance), CachedPath.from(world, path));
+	}
+
+	private static Path getReusablePathSuffix(World world, Key requestedKey, BlockPos start)
+	{
+		Iterator<Map.Entry<Key, CachedPath>> iterator = CACHE.entrySet().iterator();
+		while (iterator.hasNext())
+		{
+			Map.Entry<Key, CachedPath> entry = iterator.next();
+			CachedPath cachedPath = entry.getValue();
+			if (world.getTime() - cachedPath.createdAt > MAX_AGE_TICKS)
+			{
+				iterator.remove();
+				continue;
+			}
+
+			if (!entry.getKey().matchesExceptStart(requestedKey))
+				continue;
+
+			Path suffixPath = cachedPath.toPathFrom(start);
+			if (suffixPath != null)
+				return suffixPath;
+		}
+
+		return null;
 	}
 
 	private static class CachedPath
@@ -82,9 +106,24 @@ class SettlerPathCache
 
 		private Path toPath()
 		{
+			return toPathFromIndex(0);
+		}
+
+		private Path toPathFrom(BlockPos start)
+		{
+			int startIndex = nodes.indexOf(start);
+			if (startIndex < 0)
+				return null;
+
+			return toPathFromIndex(startIndex);
+		}
+
+		private Path toPathFromIndex(int startIndex)
+		{
 			List<PathNode> pathNodes = new ArrayList<>();
-			for (BlockPos pos : nodes)
+			for (int i = startIndex; i < nodes.size(); i++)
 			{
+				BlockPos pos = nodes.get(i);
 				PathNode node = new PathNode(pos.getX(), pos.getY(), pos.getZ());
 				node.type = PathNodeType.WALKABLE;
 				pathNodes.add(node);
@@ -145,6 +184,16 @@ class SettlerPathCache
 		public int hashCode()
 		{
 			return Objects.hash(worldKey, start, target, distance, width, height);
+		}
+
+		private boolean matchesExceptStart(Key key)
+		{
+			return key != null
+				&& distance == key.distance
+				&& width == key.width
+				&& height == key.height
+				&& Objects.equals(worldKey, key.worldKey)
+				&& Objects.equals(target, key.target);
 		}
 	}
 }

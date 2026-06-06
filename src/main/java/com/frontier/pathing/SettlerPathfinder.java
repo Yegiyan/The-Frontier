@@ -50,11 +50,12 @@ class SettlerPathfinder
 		if (settler == null || world == null || rawTarget == null)
 			return null;
 
-		BlockPos start = findNearestStandable(world, settler.getBlockPos(), settler.getBlockPos(), 2);
+		SearchContext context = new SearchContext(world);
+		BlockPos start = findNearestStandable(context, settler.getBlockPos(), settler.getBlockPos(), 2);
 		if (start == null)
 			return null;
 
-		BlockPos target = resolveTarget(world, rawTarget, start);
+		BlockPos target = resolveTarget(context, rawTarget, start);
 		if (target == null)
 			return null;
 
@@ -62,12 +63,58 @@ class SettlerPathfinder
 		if (cachedPath != null)
 			return cachedPath;
 
-		Path path = search(world, start, target, Math.max(0, distance));
+		Path directPath = findDirectPath(context, start, target, Math.max(0, distance));
+		if (directPath != null)
+		{
+			SettlerPathCache.put(world, settler, start, target, distance, directPath);
+			return directPath;
+		}
+
+		Path path = search(context, start, target, Math.max(0, distance));
 		SettlerPathCache.put(world, settler, start, target, distance, path);
 		return path;
 	}
 
-	private Path search(World world, BlockPos start, BlockPos target, int distance)
+	private Path findDirectPath(SearchContext context, BlockPos start, BlockPos target, int distance)
+	{
+		List<BlockPos> positions = new ArrayList<>();
+		BlockPos current = start;
+		positions.add(current);
+
+		int maxSteps = Math.min(MAX_HORIZONTAL_RANGE, start.getManhattanDistance(target) + HORIZONTAL_PADDING);
+		for (int steps = 0; steps < maxSteps; steps++)
+		{
+			if (isWithinTargetDistance(current, target, distance))
+				return buildPath(positions, target, true);
+
+			int dx = Integer.compare(target.getX(), current.getX());
+			int dz = Integer.compare(target.getZ(), current.getZ());
+			if (dx == 0 && dz == 0)
+				return buildPath(positions, target, false);
+
+			Step step = null;
+			if (dx != 0 && dz != 0 && canMoveDiagonally(context, current, dx, dz) && !hasBarrier(context, current))
+			{
+				Step diagonalStep = resolveMove(context, current, dx, dz);
+				if (diagonalStep != null && !hasBarrier(context, diagonalStep.pos))
+					step = diagonalStep;
+			}
+
+			if (step == null && dx != 0)
+				step = resolveMove(context, current, dx, 0);
+			if (step == null && dz != 0)
+				step = resolveMove(context, current, 0, dz);
+			if (step == null || hasBarrier(context, step.pos))
+				return null;
+
+			current = step.pos;
+			positions.add(current);
+		}
+
+		return isWithinTargetDistance(current, target, distance) ? buildPath(positions, target, true) : null;
+	}
+
+	private Path search(SearchContext context, BlockPos start, BlockPos target, int distance)
 	{
 		int horizontalRange = Math.min(MAX_HORIZONTAL_RANGE, Math.max(MIN_HORIZONTAL_RANGE, start.getManhattanDistance(target) + HORIZONTAL_PADDING));
 		PriorityQueue<SearchNode> openSet = new PriorityQueue<>(Comparator.comparingDouble(SearchNode::getScore).thenComparingInt(SearchNode::getOrder));
@@ -107,17 +154,17 @@ class SettlerPathfinder
 					if (!isInsideSearchBounds(start, current.pos, dx, dz, horizontalRange))
 						continue;
 
-					if (dx != 0 && dz != 0 && !canMoveDiagonally(world, current.pos, dx, dz))
+					if (dx != 0 && dz != 0 && !canMoveDiagonally(context, current.pos, dx, dz))
 						continue;
 
-					Step step = resolveMove(world, current.pos, dx, dz);
+					Step step = resolveMove(context, current.pos, dx, dz);
 					if (step == null || closedNodes.contains(step.pos.asLong()))
 						continue;
 
-					if (dx != 0 && dz != 0 && (hasBarrier(world, current.pos) || hasBarrier(world, step.pos)))
+					if (dx != 0 && dz != 0 && (hasBarrier(context, current.pos) || hasBarrier(context, step.pos)))
 						continue;
 
-					double nextCost = current.cost + getMoveCost(world, current.pos, step, dx, dz);
+					double nextCost = current.cost + getMoveCost(context, current.pos, step, dx, dz);
 					SearchNode knownNode = knownNodes.get(step.pos.asLong());
 					if (knownNode != null && nextCost >= knownNode.cost)
 						continue;
@@ -144,12 +191,12 @@ class SettlerPathfinder
 			&& Math.abs(current.getY() - start.getY()) <= MAX_VERTICAL_RANGE;
 	}
 
-	private boolean canMoveDiagonally(World world, BlockPos current, int dx, int dz)
+	private boolean canMoveDiagonally(SearchContext context, BlockPos current, int dx, int dz)
 	{
-		return resolveMove(world, current, dx, 0) != null && resolveMove(world, current, 0, dz) != null;
+		return resolveMove(context, current, dx, 0) != null && resolveMove(context, current, 0, dz) != null;
 	}
 
-	private Step resolveMove(World world, BlockPos from, int dx, int dz)
+	private Step resolveMove(SearchContext context, BlockPos from, int dx, int dz)
 	{
 		int x = from.getX() + dx;
 		int z = from.getZ() + dz;
@@ -157,14 +204,14 @@ class SettlerPathfinder
 		for (int yOffset : VERTICAL_OFFSETS)
 		{
 			BlockPos candidate = new BlockPos(x, from.getY() + yOffset, z);
-			if (isStandable(world, candidate))
+			if (isStandable(context, candidate))
 				return new Step(candidate, yOffset);
 		}
 
 		return null;
 	}
 
-	private double getMoveCost(World world, BlockPos from, Step step, int dx, int dz)
+	private double getMoveCost(SearchContext context, BlockPos from, Step step, int dx, int dz)
 	{
 		double cost = dx != 0 && dz != 0 ? DIAGONAL_COST : 1.0D;
 		if (step.yOffset > 0)
@@ -172,22 +219,21 @@ class SettlerPathfinder
 		else if (step.yOffset < 0)
 			cost += DROP_COST * -step.yOffset;
 
-		if (hasBarrier(world, step.pos))
+		if (hasBarrier(context, step.pos))
 			cost += BARRIER_COST;
 
-		BlockState floorState = world.getBlockState(step.pos.down());
-		if (floorState.isOf(Blocks.DIRT_PATH))
+		if (isDirtPath(context, step.pos.down()))
 			cost *= ROAD_COST_MULTIPLIER;
 
-		if (world.getBlockState(from.down()).isOf(Blocks.DIRT_PATH) && floorState.isOf(Blocks.DIRT_PATH))
+		if (isDirtPath(context, from.down()) && isDirtPath(context, step.pos.down()))
 			cost *= ROAD_COST_MULTIPLIER;
 
 		return cost;
 	}
 
-	private BlockPos resolveTarget(World world, BlockPos rawTarget, BlockPos start)
+	private BlockPos resolveTarget(SearchContext context, BlockPos rawTarget, BlockPos start)
 	{
-		BlockPos barrierTarget = resolveBarrierTarget(world, rawTarget, start);
+		BlockPos barrierTarget = resolveBarrierTarget(context, rawTarget, start);
 		if (barrierTarget != null)
 			return barrierTarget;
 
@@ -206,7 +252,7 @@ class SettlerPathfinder
 					for (int yOffset = -3; yOffset <= 4; yOffset++)
 					{
 						BlockPos candidate = rawTarget.add(xOffset, yOffset, zOffset);
-						if (!isStandable(world, candidate))
+						if (!isStandable(context, candidate))
 							continue;
 
 						double score = getTargetCandidateScore(rawTarget, start, candidate);
@@ -223,36 +269,36 @@ class SettlerPathfinder
 				return nearest;
 		}
 
-		if (isLoaded(world, rawTarget) && world.getBlockState(rawTarget).isAir())
+		if (context.isLoaded(rawTarget) && context.getBlockState(rawTarget).isAir())
 		{
 			BlockPos scanPos = rawTarget.down();
-			while (scanPos.getY() >= world.getBottomY() && isLoaded(world, scanPos) && world.getBlockState(scanPos).isAir())
+			while (scanPos.getY() >= context.world.getBottomY() && context.isLoaded(scanPos) && context.getBlockState(scanPos).isAir())
 				scanPos = scanPos.down();
 
 			BlockPos standingPos = scanPos.up();
-			if (isStandable(world, standingPos))
+			if (isStandable(context, standingPos))
 				return standingPos;
 		}
 
 		return null;
 	}
 
-	private BlockPos resolveBarrierTarget(World world, BlockPos rawTarget, BlockPos start)
+	private BlockPos resolveBarrierTarget(SearchContext context, BlockPos rawTarget, BlockPos start)
 	{
-		BlockPos barrierPos = getBarrierRootPos(world, rawTarget);
+		BlockPos barrierPos = getBarrierRootPos(context, rawTarget);
 		if (barrierPos == null)
 			return null;
 
-		BlockState barrierState = world.getBlockState(barrierPos);
+		BlockState barrierState = context.getBlockState(barrierPos);
 		Direction primaryDirection = getBarrierExitDirection(barrierState, barrierPos, start);
 		if (primaryDirection == null)
 			return null;
 
-		BlockPos target = findNearbyNonBarrierStandable(world, barrierPos.offset(primaryDirection), 1);
+		BlockPos target = findNearbyNonBarrierStandable(context, barrierPos.offset(primaryDirection), 1);
 		if (target != null)
 			return target;
 
-		return findNearbyNonBarrierStandable(world, barrierPos.offset(primaryDirection.getOpposite()), 1);
+		return findNearbyNonBarrierStandable(context, barrierPos.offset(primaryDirection.getOpposite()), 1);
 	}
 
 	private Direction getBarrierExitDirection(BlockState barrierState, BlockPos barrierPos, BlockPos start)
@@ -277,9 +323,9 @@ class SettlerPathfinder
 		return null;
 	}
 
-	private BlockPos findNearbyNonBarrierStandable(World world, BlockPos origin, int radius)
+	private BlockPos findNearbyNonBarrierStandable(SearchContext context, BlockPos origin, int radius)
 	{
-		if (isNonBarrierStandable(world, origin))
+		if (isNonBarrierStandable(context, origin))
 			return origin;
 
 		BlockPos nearest = null;
@@ -297,7 +343,7 @@ class SettlerPathfinder
 					for (int yOffset = -1; yOffset <= 1; yOffset++)
 					{
 						BlockPos candidate = origin.add(xOffset, yOffset, zOffset);
-						if (!isNonBarrierStandable(world, candidate))
+						if (!isNonBarrierStandable(context, candidate))
 							continue;
 
 						double distance = candidate.getSquaredDistance(origin);
@@ -317,9 +363,9 @@ class SettlerPathfinder
 		return null;
 	}
 
-	private boolean isNonBarrierStandable(World world, BlockPos pos)
+	private boolean isNonBarrierStandable(SearchContext context, BlockPos pos)
 	{
-		return isStandable(world, pos) && !hasBarrier(world, pos);
+		return isStandable(context, pos) && !hasBarrier(context, pos);
 	}
 
 	private double getTargetCandidateScore(BlockPos rawTarget, BlockPos start, BlockPos candidate)
@@ -330,9 +376,9 @@ class SettlerPathfinder
 		return horizontalDistance + verticalDistance * 2.0D + startTieBreaker;
 	}
 
-	private BlockPos findNearestStandable(World world, BlockPos origin, BlockPos fallback, int radius)
+	private BlockPos findNearestStandable(SearchContext context, BlockPos origin, BlockPos fallback, int radius)
 	{
-		if (isStandable(world, origin))
+		if (isStandable(context, origin))
 			return origin;
 
 		BlockPos reference = fallback != null ? fallback : origin;
@@ -351,7 +397,7 @@ class SettlerPathfinder
 					for (int yOffset = -2; yOffset <= 2; yOffset++)
 					{
 						BlockPos candidate = origin.add(xOffset, yOffset, zOffset);
-						if (!isStandable(world, candidate))
+						if (!isStandable(context, candidate))
 							continue;
 
 						double distance = candidate.getSquaredDistance(reference);
@@ -371,18 +417,9 @@ class SettlerPathfinder
 		return null;
 	}
 
-	private boolean isStandable(World world, BlockPos pos)
+	private boolean isStandable(SearchContext context, BlockPos pos)
 	{
-		if (!isLoaded(world, pos) || !isLoaded(world, pos.up()) || !isLoaded(world, pos.down()))
-			return false;
-
-		BlockState feetState = world.getBlockState(pos);
-		BlockState headState = world.getBlockState(pos.up());
-		BlockState floorState = world.getBlockState(pos.down());
-
-		return isClearancePassable(world, pos, feetState)
-			&& isClearancePassable(world, pos.up(), headState)
-			&& isSafeFloor(world, pos.down(), floorState);
+		return context.isStandable(pos);
 	}
 
 	private boolean isClearancePassable(World world, BlockPos pos, BlockState state)
@@ -416,13 +453,6 @@ class SettlerPathfinder
 		return floorHeight >= 0.5D && floorHeight <= 1.0D;
 	}
 
-	private boolean isLoaded(World world, BlockPos pos)
-	{
-		return pos.getY() >= world.getBottomY()
-			&& pos.getY() < world.getTopY()
-			&& world.getChunk(ChunkSectionPos.getSectionCoord(pos.getX()), ChunkSectionPos.getSectionCoord(pos.getZ()), ChunkStatus.FULL, false) != null;
-	}
-
 	private boolean isHazardous(BlockState state)
 	{
 		if (state.isIn(BlockTags.FIRE)
@@ -438,17 +468,17 @@ class SettlerPathfinder
 			&& state.get(Properties.LIT);
 	}
 
-	private boolean hasBarrier(World world, BlockPos pos)
+	private boolean hasBarrier(SearchContext context, BlockPos pos)
 	{
-		return isBarrier(world.getBlockState(pos)) || isBarrier(world.getBlockState(pos.up()));
+		return context.hasBarrier(pos);
 	}
 
-	private BlockPos getBarrierRootPos(World world, BlockPos pos)
+	private BlockPos getBarrierRootPos(SearchContext context, BlockPos pos)
 	{
-		if (!isLoaded(world, pos))
+		if (!context.isLoaded(pos))
 			return null;
 
-		BlockState state = world.getBlockState(pos);
+		BlockState state = context.getBlockState(pos);
 		if (state.getBlock() instanceof DoorBlock)
 		{
 			if (state.contains(Properties.DOUBLE_BLOCK_HALF) && state.get(Properties.DOUBLE_BLOCK_HALF) == net.minecraft.block.enums.DoubleBlockHalf.UPPER)
@@ -465,6 +495,11 @@ class SettlerPathfinder
 	private boolean isBarrier(BlockState state)
 	{
 		return state.getBlock() instanceof DoorBlock || state.getBlock() instanceof FenceGateBlock;
+	}
+
+	private boolean isDirtPath(SearchContext context, BlockPos pos)
+	{
+		return context.isLoaded(pos) && context.getBlockState(pos).isOf(Blocks.DIRT_PATH);
 	}
 
 	private boolean isWithinTargetDistance(BlockPos pos, BlockPos target, int distance)
@@ -506,6 +541,11 @@ class SettlerPathfinder
 		}
 
 		Collections.reverse(positions);
+		return buildPath(positions, target, reachesTarget);
+	}
+
+	private Path buildPath(List<BlockPos> positions, BlockPos target, boolean reachesTarget)
+	{
 		List<PathNode> pathNodes = new ArrayList<>();
 		for (BlockPos pos : positions)
 		{
@@ -515,6 +555,63 @@ class SettlerPathfinder
 		}
 
 		return new Path(pathNodes, target, reachesTarget);
+	}
+
+	private class SearchContext
+	{
+		private final World world;
+		private final Map<Long, BlockState> blockStates = new HashMap<>();
+		private final Map<Long, Boolean> loadedPositions = new HashMap<>();
+		private final Map<Long, Boolean> standablePositions = new HashMap<>();
+		private final Map<Long, Boolean> barrierPositions = new HashMap<>();
+
+		private SearchContext(World world)
+		{
+			this.world = world;
+		}
+
+		private BlockState getBlockState(BlockPos pos)
+		{
+			return blockStates.computeIfAbsent(pos.asLong(), key -> world.getBlockState(pos));
+		}
+
+		private boolean isLoaded(BlockPos pos)
+		{
+			return loadedPositions.computeIfAbsent(pos.asLong(), key ->
+				pos.getY() >= world.getBottomY()
+					&& pos.getY() < world.getTopY()
+					&& world.getChunk(ChunkSectionPos.getSectionCoord(pos.getX()), ChunkSectionPos.getSectionCoord(pos.getZ()), ChunkStatus.FULL, false) != null);
+		}
+
+		private boolean isStandable(BlockPos pos)
+		{
+			return standablePositions.computeIfAbsent(pos.asLong(), key ->
+			{
+				BlockPos headPos = pos.up();
+				BlockPos floorPos = pos.down();
+				if (!isLoaded(pos) || !isLoaded(headPos) || !isLoaded(floorPos))
+					return false;
+
+				BlockState feetState = getBlockState(pos);
+				BlockState headState = getBlockState(headPos);
+				BlockState floorState = getBlockState(floorPos);
+
+				return isClearancePassable(world, pos, feetState)
+					&& isClearancePassable(world, headPos, headState)
+					&& isSafeFloor(world, floorPos, floorState);
+			});
+		}
+
+		private boolean hasBarrier(BlockPos pos)
+		{
+			return barrierPositions.computeIfAbsent(pos.asLong(), key ->
+			{
+				BlockPos headPos = pos.up();
+				return isLoaded(pos)
+					&& isLoaded(headPos)
+					&& (isBarrier(getBlockState(pos)) || isBarrier(getBlockState(headPos)));
+			});
+		}
 	}
 
 	private static class Step

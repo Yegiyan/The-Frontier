@@ -1,6 +1,5 @@
 package com.frontier.goals.architect;
 
-import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
@@ -18,7 +17,6 @@ public class GoToTownHallGoal extends Goal
 	private final double speed;
 	private BlockPos townHallCenter;
 	private Structure townHall;
-	private final SettlerDoorHandler doorHandler;
 
 	private static final double ARRIVAL_DISTANCE_SQUARED = 4.0D;
 
@@ -26,7 +24,6 @@ public class GoToTownHallGoal extends Goal
 	{
 		this.architect = architect;
 		this.speed = speed;
-		this.doorHandler = new SettlerDoorHandler(architect);
 	}
 
 	@Override
@@ -104,7 +101,6 @@ public class GoToTownHallGoal extends Goal
 		if (resumeAssignedWorkIfReady())
 			return;
 
-		doorHandler.tick(townHallCenter, speed);
 		if (this.townHallCenter != null && this.architect.getNavigation().isIdle() && !isAtTownHall())
 			navigateToTownHall();
 	}
@@ -112,7 +108,6 @@ public class GoToTownHallGoal extends Goal
 	@Override
 	public void stop()
 	{
-		doorHandler.stop();
 		this.architect.getNavigation().stop();
 	}
 

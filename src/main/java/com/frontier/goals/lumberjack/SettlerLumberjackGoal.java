@@ -12,7 +12,6 @@ import java.util.Set;
 
 import com.frontier.entities.settler.LumberjackEntity;
 import com.frontier.entities.settler.SettlerEntity;
-import com.frontier.entities.util.SettlerDoorHandler;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -56,7 +55,6 @@ public class SettlerLumberjackGoal extends Goal
 
 	private final LumberjackEntity lumberjack;
 	private final double speed;
-	private final SettlerDoorHandler doorHandler;
 	private final Map<BlockPos, Integer> skippedTreeBases = new HashMap<>();
 	private final List<BlockPos> skippedDepositContainers = new ArrayList<>();
 	private final Set<BlockPos> skippedLeafTargets = new HashSet<>();
@@ -82,7 +80,6 @@ public class SettlerLumberjackGoal extends Goal
 	{
 		this.lumberjack = lumberjack;
 		this.speed = speed;
-		this.doorHandler = new SettlerDoorHandler(lumberjack);
 		this.setControls(EnumSet.of(Goal.Control.MOVE, Goal.Control.LOOK));
 	}
 
@@ -231,7 +228,6 @@ public class SettlerLumberjackGoal extends Goal
 	public void stop()
 	{
 		boolean pausedForInteraction = lumberjack.isMovementPausedForInteraction();
-		doorHandler.stop();
 		lumberjack.getNavigation().stop();
 		if (!lumberjack.isLingeringAfterStorageInteraction())
 			lumberjack.clearStorageInteractionState();
@@ -1072,8 +1068,6 @@ public class SettlerLumberjackGoal extends Goal
 	private boolean moveCloser(BlockPos workPos)
 	{
 		BlockPos navigationTarget = getNavigationTarget(workPos);
-		doorHandler.tick(navigationTarget, speed);
-
 		if (repathCooldown > 0 && !lumberjack.getNavigation().isIdle())
 		{
 			repathCooldown--;
@@ -1146,7 +1140,6 @@ public class SettlerLumberjackGoal extends Goal
 		if (treeTarget != null)
 			skippedTreeBases.put(treeTarget.base, lumberjack.age + TREE_RETRY_COOLDOWN_TICKS);
 
-		doorHandler.stop();
 		lumberjack.getNavigation().stop();
 		clearWorkTargets();
 	}

@@ -3,7 +3,6 @@ package com.frontier.goals.architect;
 import java.util.EnumSet;
 
 import com.frontier.entities.settler.ArchitectEntity;
-import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.structures.Structure;
 
 import net.minecraft.entity.ai.goal.Goal;
@@ -17,15 +16,12 @@ public class GoToBuildSiteGoal extends Goal
 
 	private final ArchitectEntity architect;
 	private final double speed;
-	private final SettlerDoorHandler doorHandler;
-
 	private BlockPos targetPos;
 
 	public GoToBuildSiteGoal(ArchitectEntity architect, double speed)
 	{
 		this.architect = architect;
 		this.speed = speed;
-		this.doorHandler = new SettlerDoorHandler(architect);
 		this.setControls(EnumSet.of(Goal.Control.MOVE, Goal.Control.LOOK));
 	}
 
@@ -115,8 +111,6 @@ public class GoToBuildSiteGoal extends Goal
 		}
 
 		architect.getLookControl().lookAt(targetPos.getX() + 0.5D, targetPos.getY() + 0.5D, targetPos.getZ() + 0.5D);
-		doorHandler.tick(targetPos, speed);
-
 		if (architect.getNavigation().isIdle())
 			navigateToTarget();
 	}
@@ -124,7 +118,6 @@ public class GoToBuildSiteGoal extends Goal
 	@Override
 	public void stop()
 	{
-		doorHandler.stop();
 		architect.getNavigation().stop();
 		targetPos = null;
 	}

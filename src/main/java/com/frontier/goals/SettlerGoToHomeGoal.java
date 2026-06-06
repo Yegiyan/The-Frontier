@@ -5,7 +5,6 @@ import java.util.List;
 
 import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.SettlerEntity;
-import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.goals.farmer.FarmerState;
 import com.frontier.structures.settlement.House;
 
@@ -20,7 +19,6 @@ public class SettlerGoToHomeGoal extends Goal
 
 	private final SettlerEntity settler;
 	private final double speed;
-	private final SettlerDoorHandler doorHandler;
 	private House ownedHouse;
 	private BlockPos interiorTargetPos;
 	private BlockPos targetPos;
@@ -30,7 +28,6 @@ public class SettlerGoToHomeGoal extends Goal
 	{
 		this.settler = settler;
 		this.speed = speed;
-		this.doorHandler = new SettlerDoorHandler(settler);
 		this.setControls(EnumSet.of(Goal.Control.MOVE));
 	}
 
@@ -74,8 +71,6 @@ public class SettlerGoToHomeGoal extends Goal
 	public void tick()
 	{
 		targetPos = interiorTargetPos;
-		doorHandler.tick(targetPos, speed);
-
 		if (targetPos != null && settler.getNavigation().isIdle() && !isAtInteriorTarget())
 			navigateToTarget();
 	}
@@ -83,7 +78,6 @@ public class SettlerGoToHomeGoal extends Goal
 	@Override
 	public void stop()
 	{
-		doorHandler.stop();
 		settler.getNavigation().stop();
 		ownedHouse = null;
 		interiorTargetPos = null;

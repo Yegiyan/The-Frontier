@@ -2,13 +2,14 @@ package com.frontier.entities.settler;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.frontier.goals.SettlerDepositExcessItemsGoal;
 import com.frontier.goals.SettlerCraftingGoal;
 import com.frontier.entities.util.SettlerCraftingRequest;
 import com.frontier.goals.SelfDefenseGoal;
-import com.frontier.goals.farmer.GoToFarmPlotGoal;
 import com.frontier.goals.farmer.FarmerState;
 import com.frontier.goals.farmer.SettlerFarmingGoal;
 import com.frontier.settlements.FarmPlot;
@@ -57,6 +58,8 @@ public class FarmerEntity extends SettlerEntity
 	private FarmerState currentState = FarmerState.IDLE;
 	private FarmerState currentFarmingActivity = FarmerState.PLANT_CROPS;
 	private List<FarmPlot> assignedFarmPlots = new ArrayList<>();
+	private List<BlockPos> assignedFarmlandBlocks = new ArrayList<>();
+	private Set<BlockPos> assignedFarmlandBlockSet = new HashSet<>();
 	private ItemStack previousFarmingMainHandStack = ItemStack.EMPTY;
 	private ItemStack displayedFarmingHoeStack = ItemStack.EMPTY;
 	private boolean farmingHoeDisplayActive;
@@ -177,7 +180,6 @@ public class FarmerEntity extends SettlerEntity
 				farmer.refreshHoeStatus();
 		}));
 		this.goalSelector.add(4, new SettlerFarmingGoal(this, FARM_PLOT_TRAVEL_SPEED));
-		this.goalSelector.add(5, new GoToFarmPlotGoal(this, FARM_PLOT_TRAVEL_SPEED));
 	}
 	
 	@Override
@@ -319,14 +321,19 @@ public class FarmerEntity extends SettlerEntity
 		if (!getWorld().isClient)
 		{
 			restoreFarmPlotAssignmentIfNeeded();
-			if (this.age % HOE_CHECK_INTERVAL_TICKS == 0)
+			if (shouldRunIntervalCheck(HOE_CHECK_INTERVAL_TICKS))
 				refreshHoeStatus();
-			if (this.age % HOE_UPGRADE_CHECK_INTERVAL_TICKS == 0 && getWorld() instanceof ServerWorld world)
+			if (shouldRunIntervalCheck(HOE_UPGRADE_CHECK_INTERVAL_TICKS) && getWorld() instanceof ServerWorld world)
 				refreshHoeUpgradeSearch(world);
-			if (this.age % HOE_CHECK_INTERVAL_TICKS == 0)
+			if (shouldRunIntervalCheck(HOE_CHECK_INTERVAL_TICKS))
 				refreshPassiveState();
 			tickFarmingHoeEquipment();
 		}
+	}
+
+	private boolean shouldRunIntervalCheck(int intervalTicks)
+	{
+		return intervalTicks > 0 && Math.floorMod(this.age + getId(), intervalTicks) == 0;
 	}
 
 	public void equipFarmingHoe(ItemStack hoeStack, int lingerTicks)
@@ -480,8 +487,19 @@ public class FarmerEntity extends SettlerEntity
 	public void setAssignedFarmPlots(List<FarmPlot> assignedFarmPlots)
 	{
 		this.assignedFarmPlots = assignedFarmPlots == null ? new ArrayList<>() : new ArrayList<>(assignedFarmPlots);
+		rebuildAssignedFarmlandCache();
 		waitingForFarmPlotAssignmentRestore = false;
 		restoreFarmWorkStateAfterAssignment();
+	}
+
+	public List<BlockPos> getAssignedFarmlandBlocks()
+	{
+		return Collections.unmodifiableList(assignedFarmlandBlocks);
+	}
+
+	public boolean hasAssignedFarmland(BlockPos farmlandPos)
+	{
+		return assignedFarmlandBlockSet.contains(farmlandPos);
 	}
 
 	public boolean hasFarmPlotAssignment()
@@ -499,12 +517,28 @@ public class FarmerEntity extends SettlerEntity
 
 	public boolean isWithinAssignedFarmPlotRange()
 	{
-		for (FarmPlot plot : assignedFarmPlots)
-			for (BlockPos farmlandBlock : plot.getFarmlandBlocks())
-				if (isWithinOneBlockOfFarmland(farmlandBlock))
-					return true;
+		for (BlockPos farmlandBlock : assignedFarmlandBlocks)
+			if (isWithinOneBlockOfFarmland(farmlandBlock))
+				return true;
 
 		return false;
+	}
+
+	private void rebuildAssignedFarmlandCache()
+	{
+		List<BlockPos> farmlandBlocks = new ArrayList<>();
+		Set<BlockPos> farmlandBlockSet = new HashSet<>();
+
+		for (FarmPlot plot : assignedFarmPlots)
+			for (BlockPos farmlandBlock : plot.getFarmlandBlocks())
+			{
+				BlockPos immutablePos = farmlandBlock.toImmutable();
+				farmlandBlocks.add(immutablePos);
+				farmlandBlockSet.add(immutablePos);
+			}
+
+		this.assignedFarmlandBlocks = farmlandBlocks;
+		this.assignedFarmlandBlockSet = farmlandBlockSet;
 	}
 
 	private void refreshHoeStatus()
@@ -569,7 +603,6 @@ public class FarmerEntity extends SettlerEntity
 	{
 		FarmerState state = getState();
 		return state == FarmerState.GATHER_SEEDS
-			|| state == FarmerState.GOING_TO_FARM
 			|| state == FarmerState.TILL_SOIL
 			|| state == FarmerState.PLANT_CROPS
 			|| state == FarmerState.HARVEST_CROPS
@@ -614,7 +647,7 @@ public class FarmerEntity extends SettlerEntity
 		if (isPersistableFarmingActivity(currentFarmingActivity))
 			return currentFarmingActivity;
 
-		return isWithinAssignedFarmPlotRange() ? FarmerState.IDLE : FarmerState.GOING_TO_FARM;
+		return FarmerState.PLANT_CROPS;
 	}
 
 	private boolean isWithinOneBlockOfFarmland(BlockPos farmlandBlock)

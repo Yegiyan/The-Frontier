@@ -8,7 +8,6 @@ import java.util.Map;
 
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.SettlerCraftingRequest;
-import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.structures.Structure;
 
 import net.minecraft.entity.ai.goal.Goal;
@@ -39,7 +38,6 @@ public class SettlerCraftingGoal extends Goal
 	private final SettlerEntity settler;
 	private final SettlerCraftingRequest request;
 	private final double speed;
-	private final SettlerDoorHandler doorHandler;
 
 	private SettlerEntity.StorageItemTarget outputTarget;
 	private SettlerEntity.StorageItemsTarget ingredientTarget;
@@ -59,7 +57,6 @@ public class SettlerCraftingGoal extends Goal
 		this.settler = settler;
 		this.request = request;
 		this.speed = speed;
-		this.doorHandler = new SettlerDoorHandler(settler);
 		this.setControls(EnumSet.of(Goal.Control.MOVE, Goal.Control.LOOK));
 	}
 
@@ -167,7 +164,6 @@ public class SettlerCraftingGoal extends Goal
 	public void stop()
 	{
 		clearWorkTarget();
-		doorHandler.stop();
 		settler.getNavigation().stop();
 	}
 
@@ -392,7 +388,6 @@ public class SettlerCraftingGoal extends Goal
 		if (isMovementTargetStuck(moveTarget))
 			return false;
 
-		doorHandler.tick(moveTarget, speed);
 		if (workstationRepathCooldown > 0 && !settler.getNavigation().isIdle())
 		{
 			workstationRepathCooldown--;
@@ -523,7 +518,6 @@ public class SettlerCraftingGoal extends Goal
 		craftingLingerUntilAge = 0;
 		trackedMoveTarget = null;
 		settler.clearStorageInteractionState();
-		doorHandler.stop();
 	}
 
 	private boolean isMovementTargetStuck(BlockPos targetPos)

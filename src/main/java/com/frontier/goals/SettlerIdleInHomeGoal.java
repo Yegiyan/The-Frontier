@@ -5,7 +5,6 @@ import java.util.Random;
 
 import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.SettlerEntity;
-import com.frontier.entities.util.SettlerDoorHandler;
 import com.frontier.goals.farmer.FarmerState;
 
 import net.minecraft.entity.ai.goal.Goal;
@@ -20,7 +19,6 @@ public class SettlerIdleInHomeGoal extends Goal
 
 	private final SettlerEntity settler;
 	private final double speed;
-	private final SettlerDoorHandler doorHandler;
 	private final Random random = new Random();
 
 	private BlockPos targetPos;
@@ -30,7 +28,6 @@ public class SettlerIdleInHomeGoal extends Goal
 	{
 		this.settler = settler;
 		this.speed = speed;
-		this.doorHandler = new SettlerDoorHandler(settler);
 		this.setControls(EnumSet.of(Goal.Control.MOVE, Goal.Control.LOOK));
 	}
 
@@ -62,8 +59,6 @@ public class SettlerIdleInHomeGoal extends Goal
 			return;
 		}
 
-		doorHandler.tick(targetPos, speed);
-
 		if (cooldown > 0)
 		{
 			cooldown--;
@@ -88,7 +83,6 @@ public class SettlerIdleInHomeGoal extends Goal
 	@Override
 	public void stop()
 	{
-		doorHandler.stop();
 		settler.getNavigation().stop();
 		targetPos = null;
 	}
