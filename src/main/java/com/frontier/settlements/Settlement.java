@@ -39,6 +39,7 @@ public class Settlement
     private List<Structure> structures;
     private List<Grave> graves;
     private List<FarmPlot> farmPlots;
+    private transient SettlementTreeIndex treeIndex;
     private Map<ChunkPos, Set<BlockPos>> farmScanCache;
     private List<ChunkPos> pendingFarmScanChunks;
     private boolean farmScanInProgress;
@@ -79,6 +80,7 @@ public class Settlement
         this.structures = new ArrayList<>();
         this.graves = new ArrayList<>();
         this.farmPlots = new ArrayList<>();
+        this.treeIndex = new SettlementTreeIndex(this);
         this.farmScanCache = new HashMap<>();
         this.pendingFarmScanChunks = new ArrayList<>();
         this.farmScanInProgress = false;
@@ -92,6 +94,7 @@ public class Settlement
         
         initSettlementStats();
         generateTerritory();
+        this.treeIndex.requestRebuild();
     }
     
     private void generateTerritory()
@@ -519,10 +522,12 @@ public class Settlement
     
     public void expandTerritory(ChunkPos chunk) {
         this.territory.add(chunk);
+        getTreeIndex().requestRebuild();
     }
 
     public void contractTerritory(ChunkPos chunk) {
         this.territory.remove(chunk);
+        getTreeIndex().requestRebuild();
     }
     
     public void addStructure(Structure structure) {
@@ -622,6 +627,17 @@ public class Settlement
 
     public void setFarmPlots(List<FarmPlot> farmPlots) {
         this.farmPlots = farmPlots == null ? new ArrayList<>() : new ArrayList<>(farmPlots);
+    }
+
+    public SettlementTreeIndex getTreeIndex()
+    {
+        if (treeIndex == null)
+        {
+            treeIndex = new SettlementTreeIndex(this);
+            treeIndex.requestRebuild();
+        }
+
+        return treeIndex;
     }
     
     public void addGrave(Grave grave) {

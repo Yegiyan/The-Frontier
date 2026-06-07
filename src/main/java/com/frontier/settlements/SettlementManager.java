@@ -61,6 +61,7 @@ public class SettlementManager
 {
     private static Map<String, Settlement> settlements = new HashMap<>();
     private static BlockPos settlementOriginPos = null;
+	private static final int TREE_INDEX_COLUMNS_PER_TICK = 64;
     //world.getBlockState(blockHitResult.getBlockPos()).getBlock() == Blocks.BELL
     
     public static void registerCallback()
@@ -554,6 +555,7 @@ public class SettlementManager
 						settlement.setFarmPlots(deserializeFarmPlots(farmPlotsNbt));
 						settlement.restoreFarmerPlotAssignments(server.getOverworld());
 					}
+					settlement.getTreeIndex().requestRebuild();
 	                
 	                // load statistics
 	                NbtCompound statisticsNbt = settlementNbt.getCompound("Statistics");
@@ -784,6 +786,16 @@ public class SettlementManager
 		for (Settlement settlement : settlements.values())
 			if (settlement.tickFarmPlotScan(world))
 				settlement.assignFarmersToFarmPlots(world);
+	}
+
+	public static void tickTreeIndexes(MinecraftServer server)
+	{
+		if (server == null)
+			return;
+
+		ServerWorld world = server.getOverworld();
+		for (Settlement settlement : settlements.values())
+			settlement.getTreeIndex().tickRebuild(world, TREE_INDEX_COLUMNS_PER_TICK);
 	}
     
 	public static String getSettlementTerritoryName(BlockPos pos)

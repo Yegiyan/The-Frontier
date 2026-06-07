@@ -62,6 +62,8 @@ public class LumberjackEntity extends SettlerEntity
 	private static final int AXE_UPGRADE_CHECK_INTERVAL_TICKS = 200;
 	private static final double AXE_FETCH_SPEED = 0.45D;
 	private static final double LUMBERJACK_WORK_SPEED = 0.45D;
+	private static final int LOG_DEPOSIT_SOURCE_SLOTS_PER_TICK = 1;
+	private static final int LOG_DEPOSIT_ITEMS_PER_TICK = 64;
 
 	private static final int WOOD_AXE_SKILL = 0;
 	private static final int STONE_AXE_SKILL = 20;
@@ -578,7 +580,7 @@ public class LumberjackEntity extends SettlerEntity
 
 	public StorageFetchResult tickDepositLogsToStorage(ServerWorld world, BlockPos containerPos, double speed)
 	{
-		return tickInventoryItemsDepositToContainer(world, containerPos, LumberjackEntity::isForestryDropItem, speed);
+		return tickInventoryItemsDepositToContainer(world, containerPos, LumberjackEntity::isForestryDropItem, speed, LOG_DEPOSIT_SOURCE_SLOTS_PER_TICK, LOG_DEPOSIT_ITEMS_PER_TICK, true);
 	}
 
 	public List<ChunkPos> getSettlementTerritoryChunks()

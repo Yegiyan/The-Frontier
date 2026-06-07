@@ -12,6 +12,7 @@ import java.util.Set;
 
 import com.frontier.entities.settler.LumberjackEntity;
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.settlements.SettlementTreeIndex;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -29,9 +30,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.BlockSoundGroup;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.Heightmap;
 import net.minecraft.world.World;
 
 public class SettlerLumberjackGoal extends Goal
@@ -43,9 +42,9 @@ public class SettlerLumberjackGoal extends Goal
 	private static final int TARGET_STUCK_TIMEOUT_TICKS = 120;
 	private static final int TREE_RETRY_COOLDOWN_TICKS = 20 * 20;
 	private static final int TREE_SEARCH_INTERVAL_TICKS = 20 * 5;
-	private static final int TREE_SEARCH_CHUNK_LIMIT = 128;
-	private static final int TREE_SEARCH_CHUNKS_PER_TICK = 1;
-	private static final int TREE_COLUMN_SCAN_DEPTH = 32;
+	private static final int SAPLING_INSPECTION_MIN_TICKS = 20;
+	private static final int SAPLING_INSPECTION_RANDOM_TICKS = 40;
+	private static final int SAPLING_INSPECTION_COOLDOWN_TICKS = 20 * 8;
 	private static final int MAX_TREE_LOGS = 96;
 	private static final int LEAF_SEARCH_RADIUS = 2;
 	private static final int MAX_TREE_LEAVES = 160;
@@ -59,10 +58,9 @@ public class SettlerLumberjackGoal extends Goal
 	private final LumberjackEntity lumberjack;
 	private final double speed;
 	private final Map<BlockPos, Integer> skippedTreeBases = new HashMap<>();
+	private final Map<BlockPos, Integer> inspectedSaplings = new HashMap<>();
 	private final List<BlockPos> skippedDepositContainers = new ArrayList<>();
 	private final Set<BlockPos> skippedLeafTargets = new HashSet<>();
-	private List<ChunkPos> treeSearchChunks = List.of();
-	private final Set<BlockPos> treeSearchConsideredBases = new HashSet<>();
 
 	private TreeTarget treeTarget;
 	private TreeTarget pendingReplantTree;
@@ -75,12 +73,12 @@ public class SettlerLumberjackGoal extends Goal
 	private int leavesClearedForTree;
 	private int nextWorkAge;
 	private int nextSearchAge;
+	private int nextSaplingInspectionAge;
 	private int repathCooldown;
 	private BlockPos trackedTargetPos;
 	private int trackedTargetStartAge;
 	private int trackedTargetLastProgressAge;
 	private double trackedTargetBestDistanceSquared;
-	private int treeSearchChunkIndex;
 
 	public SettlerLumberjackGoal(LumberjackEntity lumberjack, double speed)
 	{
@@ -135,17 +133,11 @@ public class SettlerLumberjackGoal extends Goal
 			clearSaplingTarget();
 		}
 
-		if (!hasActiveTreeSearch() && lumberjack.age < nextSearchAge)
+		if (lumberjack.age < nextSearchAge)
 			return false;
 
-		TargetSearchResult treeSearchResult = refreshTreeTarget(world);
-		if (treeSearchResult == TargetSearchResult.FOUND)
+		if (refreshTreeTarget(world))
 			return true;
-		if (treeSearchResult == TargetSearchResult.SEARCHING)
-		{
-			lumberjack.setSearchingTreesState();
-			return false;
-		}
 
 		if (refreshSaplingTarget(world))
 			return true;
@@ -153,6 +145,7 @@ public class SettlerLumberjackGoal extends Goal
 		if (lumberjack.hasInventoryLogs())
 			return startDepositing(world);
 
+		nextSearchAge = lumberjack.age + TREE_SEARCH_INTERVAL_TICKS;
 		lumberjack.setSearchingTreesState();
 		return false;
 	}
@@ -205,15 +198,13 @@ public class SettlerLumberjackGoal extends Goal
 				return true;
 
 			clearSaplingTarget();
-			TargetSearchResult treeSearchResult = refreshTreeTarget(world);
-			return treeSearchResult == TargetSearchResult.FOUND || treeSearchResult == TargetSearchResult.SEARCHING || refreshSaplingTarget(world);
+			return refreshTreeTarget(world) || refreshSaplingTarget(world);
 		}
 
 		if (hasUsableTreeTarget(world))
 			return true;
 
-		TargetSearchResult treeSearchResult = refreshTreeTarget(world);
-		return treeSearchResult == TargetSearchResult.FOUND || treeSearchResult == TargetSearchResult.SEARCHING || refreshSaplingTarget(world);
+		return refreshTreeTarget(world) || refreshSaplingTarget(world);
 	}
 
 	@Override
@@ -322,6 +313,8 @@ public class SettlerLumberjackGoal extends Goal
 			return;
 
 		SettlerEntity.StorageFetchResult depositResult = lumberjack.tickDepositLogsToStorage(world, depositContainerPos, speed);
+		if (depositResult == SettlerEntity.StorageFetchResult.PARTIAL_TRANSFER)
+			return;
 		if (depositResult == SettlerEntity.StorageFetchResult.TRANSFERRED)
 		{
 			skippedDepositContainers.clear();
@@ -346,21 +339,13 @@ public class SettlerLumberjackGoal extends Goal
 		depositAfterTree = false;
 		depositContainerPos = null;
 		skippedDepositContainers.clear();
-		resetTreeSearch();
 	}
 
 	private void tickCutting(ServerWorld world)
 	{
 		if (treeTarget == null)
 		{
-			TargetSearchResult treeSearchResult = refreshTreeTarget(world);
-			if (treeSearchResult == TargetSearchResult.SEARCHING)
-			{
-				lumberjack.setSearchingTreesState();
-				return;
-			}
-
-			if (treeSearchResult == TargetSearchResult.NOT_FOUND && refreshSaplingTarget(world))
+			if (!refreshTreeTarget(world) && refreshSaplingTarget(world))
 			{
 				tickSaplingInspection(world);
 				return;
@@ -397,7 +382,7 @@ public class SettlerLumberjackGoal extends Goal
 				if (refreshLeafTarget(world, targetLogPos))
 					tickLeafClearing(world);
 				else
-					skipTreeTarget();
+					skipTreeTarget(world);
 				return;
 			}
 
@@ -406,7 +391,7 @@ public class SettlerLumberjackGoal extends Goal
 				if (refreshLeafTarget(world, targetLogPos))
 					tickLeafClearing(world);
 				else
-					skipTreeTarget();
+					skipTreeTarget(world);
 			}
 			return;
 		}
@@ -424,13 +409,17 @@ public class SettlerLumberjackGoal extends Goal
 				finishCurrentTreeAndContinue(world);
 		}
 		else
-			skipTreeTarget();
+			skipTreeTarget(world);
 	}
 
 	private boolean finishCurrentTreeAndContinue(ServerWorld world)
 	{
 		TreeTarget completedTree = treeTarget;
 		clearWorkTargets();
+		SettlementTreeIndex treeIndex = getTreeIndex();
+		if (treeIndex != null && completedTree != null)
+			treeIndex.removeTree(completedTree.base);
+
 		if (beginPendingReplant(world, completedTree))
 			return true;
 
@@ -474,9 +463,7 @@ public class SettlerLumberjackGoal extends Goal
 		}
 
 		depositAfterTree = false;
-		TargetSearchResult treeSearchResult = refreshTreeTarget(world);
-		return treeSearchResult == TargetSearchResult.FOUND
-			|| treeSearchResult == TargetSearchResult.SEARCHING;
+		return refreshTreeTarget(world);
 	}
 
 	private boolean canPlantReplacementSapling(ServerWorld world, TreeTarget completedTree)
@@ -528,6 +515,9 @@ public class SettlerLumberjackGoal extends Goal
 		playPlaceSound(world, plantPos, saplingState);
 		lumberjack.syncInventory();
 		lumberjack.markDirty();
+		SettlementTreeIndex treeIndex = getTreeIndex();
+		if (treeIndex != null)
+			treeIndex.addOrValidateSapling(world, plantPos);
 	}
 
 	private int findInventorySlot(Item item)
@@ -575,8 +565,7 @@ public class SettlerLumberjackGoal extends Goal
 		if (!hasUsableSaplingTarget(world))
 		{
 			clearSaplingTarget();
-			TargetSearchResult treeSearchResult = refreshTreeTarget(world);
-			if (treeSearchResult == TargetSearchResult.FOUND || treeSearchResult == TargetSearchResult.SEARCHING)
+			if (refreshTreeTarget(world))
 				return;
 
 			if (!refreshSaplingTarget(world))
@@ -596,6 +585,19 @@ public class SettlerLumberjackGoal extends Goal
 		}
 
 		lumberjack.getNavigation().stop();
+		if (lumberjack.age >= nextSaplingInspectionAge)
+		{
+			markSaplingInspected(world, saplingTargetPos);
+			if (refreshTreeTarget(world))
+			{
+				tickCutting(world);
+				return;
+			}
+
+			refreshSaplingTarget(world);
+			return;
+		}
+
 		if (!lumberjack.canUseBoneMeal() || !lumberjack.hasBoneMeal())
 		{
 			if (lumberjack.age < nextWorkAge)
@@ -643,10 +645,19 @@ public class SettlerLumberjackGoal extends Goal
 		nextSearchAge = lumberjack.age + TREE_SEARCH_INTERVAL_TICKS;
 		TreeTarget grownTree = findTreeTargetNearSapling(world, saplingTargetPos);
 		if (grownTree == null)
-			return false;
+			return refreshTreeTarget(world);
+
+		SettlementTreeIndex treeIndex = getTreeIndex();
+		if (treeIndex != null)
+		{
+			treeIndex.removeSapling(saplingTargetPos);
+			treeIndex.addOrValidateTree(world, grownTree.base);
+		}
 
 		clearWorkTargets();
 		clearSaplingTarget();
+		if (treeIndex != null)
+			treeIndex.claimTree(grownTree.base, lumberjack.getUuid());
 		return activateTreeTarget(world, grownTree);
 	}
 
@@ -688,74 +699,17 @@ public class SettlerLumberjackGoal extends Goal
 	private boolean refreshSaplingTarget(ServerWorld world)
 	{
 		clearSaplingTarget();
-		saplingTargetPos = findSaplingTarget(world);
+		SettlementTreeIndex treeIndex = getTreeIndex();
+		if (treeIndex == null)
+			return false;
+
+		saplingTargetPos = treeIndex.findNearestSapling(world, lumberjack.getBlockPos(), getActiveInspectedSaplings());
+		if (saplingTargetPos == null)
+			saplingTargetPos = treeIndex.findNearestSapling(world, lumberjack.getBlockPos());
+		if (saplingTargetPos != null)
+			nextSaplingInspectionAge = lumberjack.age + SAPLING_INSPECTION_MIN_TICKS + world.getRandom().nextInt(SAPLING_INSPECTION_RANDOM_TICKS);
+
 		return saplingTargetPos != null;
-	}
-
-	private BlockPos findSaplingTarget(ServerWorld world)
-	{
-		List<ChunkPos> chunks = lumberjack.getSettlementTerritoryChunks();
-		if (chunks.isEmpty())
-			return null;
-
-		BlockPos lumberjackPos = lumberjack.getBlockPos();
-		chunks.sort(Comparator.comparingDouble(chunk -> chunk.getCenterAtY(lumberjackPos.getY()).getSquaredDistance(lumberjackPos)));
-
-		BlockPos bestSapling = null;
-		double bestDistance = Double.MAX_VALUE;
-		int checkedChunks = 0;
-		for (ChunkPos chunk : chunks)
-		{
-			if (checkedChunks++ >= TREE_SEARCH_CHUNK_LIMIT)
-				break;
-			if (!world.isChunkLoaded(chunk.x, chunk.z))
-				continue;
-
-			BlockPos sapling = findSaplingTargetInChunk(world, chunk, lumberjackPos);
-			if (sapling == null)
-				continue;
-
-			double distance = sapling.getSquaredDistance(lumberjackPos);
-			if (distance < bestDistance)
-			{
-				bestDistance = distance;
-				bestSapling = sapling;
-			}
-		}
-
-		return bestSapling;
-	}
-
-	private BlockPos findSaplingTargetInChunk(ServerWorld world, ChunkPos chunk, BlockPos lumberjackPos)
-	{
-		BlockPos bestSapling = null;
-		double bestDistance = Double.MAX_VALUE;
-		int startX = chunk.x << 4;
-		int startZ = chunk.z << 4;
-
-		for (int x = startX; x < startX + 16; x++)
-		{
-			for (int z = startZ; z < startZ + 16; z++)
-			{
-				int topY = world.getTopY(Heightmap.Type.WORLD_SURFACE, x, z);
-				int bottomY = Math.max(world.getBottomY(), topY - TREE_COLUMN_SCAN_DEPTH);
-				for (int y = topY; y >= bottomY; y--)
-				{
-					BlockPos pos = new BlockPos(x, y, z);
-					if (!isSapling(world, pos) || lumberjack.isInsideSettlementStructureBounds(world, pos))
-						continue;
-
-					double distance = pos.getSquaredDistance(lumberjackPos);
-					if (distance < bestDistance)
-					{
-						bestDistance = distance;
-						bestSapling = pos;
-					}
-				}
-			}
-		}
-
-		return bestSapling;
 	}
 
 	private void tickLeafClearing(ServerWorld world)
@@ -832,11 +786,32 @@ public class SettlerLumberjackGoal extends Goal
 		return false;
 	}
 
-	private TargetSearchResult refreshTreeTarget(ServerWorld world)
+	private boolean refreshTreeTarget(ServerWorld world)
 	{
 		clearWorkTargets();
 		clearSaplingTarget();
-		return stepTreeSearch(world);
+		SettlementTreeIndex treeIndex = getTreeIndex();
+		if (treeIndex == null)
+			return false;
+
+		BlockPos base = treeIndex.findNearestTree(world, lumberjack.getBlockPos(), lumberjack.getUuid(), getActiveSkippedTreeBases());
+		if (base == null)
+			return false;
+
+		TreeTarget target = buildTreeTarget(world, base);
+		if (target == null)
+		{
+			treeIndex.removeTree(base);
+			treeIndex.releaseClaim(lumberjack.getUuid());
+			return false;
+		}
+
+		return activateTreeTarget(world, target);
+	}
+
+	private SettlementTreeIndex getTreeIndex()
+	{
+		return lumberjack.getSettlement() != null ? lumberjack.getSettlement().getTreeIndex() : null;
 	}
 
 	private boolean activateTreeTarget(ServerWorld world, TreeTarget target)
@@ -855,96 +830,6 @@ public class SettlerLumberjackGoal extends Goal
 		}
 
 		return true;
-	}
-
-	private TargetSearchResult stepTreeSearch(ServerWorld world)
-	{
-		if (!hasActiveTreeSearch() && !startTreeSearch())
-			return TargetSearchResult.NOT_FOUND;
-
-		int checkedChunks = 0;
-		while (treeSearchChunkIndex < treeSearchChunks.size()
-			&& treeSearchChunkIndex < TREE_SEARCH_CHUNK_LIMIT
-			&& checkedChunks < TREE_SEARCH_CHUNKS_PER_TICK)
-		{
-			ChunkPos chunk = treeSearchChunks.get(treeSearchChunkIndex++);
-			checkedChunks++;
-			if (!world.isChunkLoaded(chunk.x, chunk.z))
-				continue;
-
-			TreeTarget target = findTreeTargetInChunk(world, chunk, treeSearchConsideredBases);
-			if (target != null)
-			{
-				resetTreeSearch();
-				return activateTreeTarget(world, target) ? TargetSearchResult.FOUND : TargetSearchResult.NOT_FOUND;
-			}
-		}
-
-		if (treeSearchChunkIndex >= treeSearchChunks.size() || treeSearchChunkIndex >= TREE_SEARCH_CHUNK_LIMIT)
-		{
-			resetTreeSearch();
-			nextSearchAge = lumberjack.age + TREE_SEARCH_INTERVAL_TICKS;
-			return TargetSearchResult.NOT_FOUND;
-		}
-
-		return TargetSearchResult.SEARCHING;
-	}
-
-	private boolean startTreeSearch()
-	{
-		List<ChunkPos> chunks = lumberjack.getSettlementTerritoryChunks();
-		if (chunks.isEmpty())
-			return false;
-
-		BlockPos lumberjackPos = lumberjack.getBlockPos();
-		chunks.sort(Comparator.comparingDouble(chunk -> chunk.getCenterAtY(lumberjackPos.getY()).getSquaredDistance(lumberjackPos)));
-		treeSearchChunks = chunks;
-		treeSearchChunkIndex = 0;
-		treeSearchConsideredBases.clear();
-		return true;
-	}
-
-	private boolean hasActiveTreeSearch()
-	{
-		return !treeSearchChunks.isEmpty();
-	}
-
-	private void resetTreeSearch()
-	{
-		treeSearchChunks = List.of();
-		treeSearchChunkIndex = 0;
-		treeSearchConsideredBases.clear();
-	}
-
-	private TreeTarget findTreeTargetInChunk(ServerWorld world, ChunkPos chunk, Set<BlockPos> consideredBases)
-	{
-		int startX = chunk.x << 4;
-		int startZ = chunk.z << 4;
-
-		for (int x = startX; x < startX + 16; x++)
-		{
-			for (int z = startZ; z < startZ + 16; z++)
-			{
-				int topY = world.getTopY(Heightmap.Type.WORLD_SURFACE, x, z);
-				int bottomY = Math.max(world.getBottomY(), topY - TREE_COLUMN_SCAN_DEPTH);
-				for (int y = topY; y >= bottomY; y--)
-				{
-					BlockPos pos = new BlockPos(x, y, z);
-					if (!isLog(world, pos))
-						continue;
-
-					BlockPos base = findBaseLog(world, pos);
-					if (!consideredBases.add(base))
-						continue;
-
-					TreeTarget target = buildTreeTarget(world, base);
-					if (target != null)
-						return target;
-				}
-			}
-		}
-
-		return null;
 	}
 
 	private TreeTarget buildTreeTarget(ServerWorld world, BlockPos base)
@@ -1249,18 +1134,54 @@ public class SettlerLumberjackGoal extends Goal
 		return true;
 	}
 
-	private void skipTreeTarget()
+	private Set<BlockPos> getActiveSkippedTreeBases()
+	{
+		skippedTreeBases.entrySet().removeIf(entry -> lumberjack.age >= entry.getValue());
+		return skippedTreeBases.keySet();
+	}
+
+	private Set<BlockPos> getActiveInspectedSaplings()
+	{
+		inspectedSaplings.entrySet().removeIf(entry -> lumberjack.age >= entry.getValue());
+		return inspectedSaplings.keySet();
+	}
+
+	private void markSaplingInspected(ServerWorld world, BlockPos saplingPos)
+	{
+		if (saplingPos == null)
+			return;
+
+		inspectedSaplings.put(saplingPos.toImmutable(), lumberjack.age + SAPLING_INSPECTION_COOLDOWN_TICKS);
+		nextWorkAge = lumberjack.age + WORK_COOLDOWN_TICKS;
+
+		SettlementTreeIndex treeIndex = getTreeIndex();
+		if (treeIndex != null)
+			treeIndex.addOrValidateSapling(world, saplingPos);
+	}
+
+	private void skipTreeTarget(ServerWorld world)
 	{
 		if (treeTarget != null)
+		{
 			skippedTreeBases.put(treeTarget.base, lumberjack.age + TREE_RETRY_COOLDOWN_TICKS);
+			if (findNextLogTarget(world) == null)
+			{
+				SettlementTreeIndex treeIndex = getTreeIndex();
+				if (treeIndex != null)
+					treeIndex.removeTree(treeTarget.base);
+			}
+		}
 
-		resetTreeSearch();
 		lumberjack.getNavigation().stop();
 		clearWorkTargets();
 	}
 
 	private void clearWorkTargets()
 	{
+		SettlementTreeIndex treeIndex = getTreeIndex();
+		if (treeIndex != null)
+			treeIndex.releaseClaim(lumberjack.getUuid());
+
 		treeTarget = null;
 		targetLogPos = null;
 		targetLeafPos = null;
@@ -1277,6 +1198,7 @@ public class SettlerLumberjackGoal extends Goal
 	private void clearSaplingTarget()
 	{
 		saplingTargetPos = null;
+		nextSaplingInspectionAge = 0;
 	}
 
 	private void playBreakSound(ServerWorld world, BlockPos pos, BlockState state)
@@ -1289,13 +1211,6 @@ public class SettlerLumberjackGoal extends Goal
 	{
 		BlockSoundGroup soundGroup = state.getSoundGroup();
 		world.playSound(null, pos, soundGroup.getPlaceSound(), SoundCategory.BLOCKS, (soundGroup.getVolume() + 1.0F) / 2.0F, soundGroup.getPitch() * 0.8F);
-	}
-
-	private enum TargetSearchResult
-	{
-		FOUND,
-		SEARCHING,
-		NOT_FOUND
 	}
 
 	private static class TreeTarget
