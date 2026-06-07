@@ -61,7 +61,7 @@ public class SettlementManager
 {
     private static Map<String, Settlement> settlements = new HashMap<>();
     private static BlockPos settlementOriginPos = null;
-	private static final int TREE_INDEX_COLUMNS_PER_TICK = 64;
+	private static final int TREE_INDEX_COLUMNS_PER_TICK = 32;
     //world.getBlockState(blockHitResult.getBlockPos()).getBlock() == Blocks.BELL
     
     public static void registerCallback()

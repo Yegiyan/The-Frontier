@@ -34,6 +34,7 @@ public class SettlementTreeIndex
 	private final Map<ChunkPos, Set<BlockPos>> saplingsByChunk = new HashMap<>();
 	private final Map<BlockPos, UUID> claimedTreeBases = new HashMap<>();
 	private final Set<BlockPos> rebuildConsideredTreeBases = new HashSet<>();
+	private final Set<BlockPos> repairConsideredTreeBases = new HashSet<>();
 
 	private List<ChunkPos> rebuildChunks = List.of();
 	private List<ChunkPos> repairChunks = List.of();
@@ -60,6 +61,7 @@ public class SettlementTreeIndex
 		repairChunkIndex = 0;
 		repairColumnIndex = 0;
 		rebuildConsideredTreeBases.clear();
+		repairConsideredTreeBases.clear();
 	}
 
 	public boolean tickRebuild(ServerWorld world, int maxColumns)
@@ -150,7 +152,8 @@ public class SettlementTreeIndex
 
 			int x = (chunk.x << 4) + (localColumn & 15);
 			int z = (chunk.z << 4) + (localColumn >> 4);
-			scanColumn(world, x, z, new HashSet<>());
+			repairConsideredTreeBases.clear();
+			scanColumn(world, x, z, repairConsideredTreeBases);
 		}
 
 		if (repairChunkIndex >= repairChunks.size())

@@ -920,8 +920,7 @@ public class SettlerLumberjackGoal extends Goal
 	private boolean hasUsableSaplingTarget(ServerWorld world)
 	{
 		return saplingTargetPos != null
-			&& isSapling(world, saplingTargetPos)
-			&& !lumberjack.isInsideSettlementStructureBounds(world, saplingTargetPos);
+			&& isSapling(world, saplingTargetPos);
 	}
 
 	private boolean breakLog(ServerWorld world, BlockPos logPos)
