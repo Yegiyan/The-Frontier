@@ -31,13 +31,12 @@ import net.minecraft.sound.BlockSoundGroup;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
 
 public class SettlerLumberjackGoal extends Goal
 {
 	private static final double WORK_HORIZONTAL_DISTANCE_SQUARED = 9.0D;
 	private static final int WORK_VERTICAL_REACH = 12;
-	private static final int WORK_COOLDOWN_TICKS = 5;
+	private static final int WORK_COOLDOWN_TICKS = 10;
 	private static final int REPATH_COOLDOWN_TICKS = 20;
 	private static final int TARGET_STUCK_TIMEOUT_TICKS = 120;
 	private static final int TREE_RETRY_COOLDOWN_TICKS = 20 * 20;
@@ -46,7 +45,11 @@ public class SettlerLumberjackGoal extends Goal
 	private static final int SAPLING_INSPECTION_RANDOM_TICKS = 40;
 	private static final int SAPLING_INSPECTION_COOLDOWN_TICKS = 20 * 8;
 	private static final int MAX_TREE_LOGS = 96;
+	private static final int BREAK_UPDATE_DEPTH = 1;
 	private static final int LEAF_SEARCH_RADIUS = 2;
+	private static final int BLOCKING_LEAF_SEARCH_RADIUS = 2;
+	private static final double BLOCKING_LEAF_HORIZONTAL_CLEARANCE = 0.35D;
+	private static final double BLOCKING_LEAF_VERTICAL_CLEARANCE = 0.15D;
 	private static final int MAX_TREE_LEAVES = 160;
 	private static final int NATURAL_LEAF_RADIUS = 5;
 	private static final int AXE_EQUIP_LINGER_TICKS = 100;
@@ -426,6 +429,12 @@ public class SettlerLumberjackGoal extends Goal
 		lumberjack.getNavigation().stop();
 		if (lumberjack.age < nextWorkAge)
 			return;
+
+		if (refreshBlockingLeafTarget(world, targetLogPos))
+		{
+			tickLeafClearing(world);
+			return;
+		}
 
 		if (breakLog(world, targetLogPos))
 		{
@@ -835,7 +844,7 @@ public class SettlerLumberjackGoal extends Goal
 		if (!toolStack.isEmpty())
 			lumberjack.equipLumberjackTool(toolStack, AXE_EQUIP_LINGER_TICKS);
 
-		if (world.breakBlock(targetLeafPos, false, lumberjack, World.MAX_UPDATE_DEPTH))
+		if (world.breakBlock(targetLeafPos, false, lumberjack, BREAK_UPDATE_DEPTH))
 		{
 			collectDrops(world, targetLeafPos, drops);
 			if (useShears)
@@ -982,9 +991,17 @@ public class SettlerLumberjackGoal extends Goal
 		if (treeTarget == null)
 			return null;
 
-		for (BlockPos logPos : treeTarget.logs)
+		if (targetLogPos != null && isLog(world, targetLogPos))
+			return targetLogPos;
+
+		while (treeTarget.nextLogIndex < treeTarget.logs.size())
+		{
+			BlockPos logPos = treeTarget.logs.get(treeTarget.nextLogIndex);
 			if (isLog(world, logPos))
 				return logPos;
+
+			treeTarget.nextLogIndex++;
+		}
 
 		return null;
 	}
@@ -1013,10 +1030,9 @@ public class SettlerLumberjackGoal extends Goal
 			return false;
 
 		BlockState logState = world.getBlockState(logPos);
-		BlockEntity blockEntity = world.getBlockEntity(logPos);
-		List<ItemStack> drops = Block.getDroppedStacks(logState, world, logPos, blockEntity, lumberjack, axeStack);
+		List<ItemStack> drops = getLogDrops(logState);
 		lumberjack.equipLumberjackAxe(axeStack, AXE_EQUIP_LINGER_TICKS);
-		if (!world.breakBlock(logPos, false, lumberjack, World.MAX_UPDATE_DEPTH))
+		if (!world.breakBlock(logPos, false, lumberjack, BREAK_UPDATE_DEPTH))
 			return false;
 
 		collectDrops(world, logPos, drops);
@@ -1031,6 +1047,12 @@ public class SettlerLumberjackGoal extends Goal
 		lumberjack.syncInventory();
 		lumberjack.markDirty();
 		return true;
+	}
+
+	private List<ItemStack> getLogDrops(BlockState logState)
+	{
+		ItemStack logStack = logState.getBlock().asItem().getDefaultStack();
+		return logStack.isEmpty() ? List.of() : List.of(logStack);
 	}
 
 	private void collectDrops(ServerWorld world, BlockPos pos, List<ItemStack> drops)
@@ -1079,17 +1101,31 @@ public class SettlerLumberjackGoal extends Goal
 		return targetLeafPos != null;
 	}
 
+	private boolean refreshBlockingLeafTarget(ServerWorld world, BlockPos logPos)
+	{
+		targetLeafPos = findLeafNear(world, logPos, BLOCKING_LEAF_SEARCH_RADIUS, true);
+		return targetLeafPos != null;
+	}
+
 	private BlockPos findReachableLeafNear(ServerWorld world, BlockPos logPos)
+	{
+		return findLeafNear(world, logPos, LEAF_SEARCH_RADIUS, false);
+	}
+
+	private BlockPos findLeafNear(ServerWorld world, BlockPos logPos, int searchRadius, boolean onlyBlockingWorkLine)
 	{
 		if (leavesClearedForTree >= MAX_TREE_LEAVES)
 			return null;
 
 		BlockPos bestLeaf = null;
 		double bestDistance = Double.MAX_VALUE;
-		for (BlockPos pos : BlockPos.iterate(logPos.add(-LEAF_SEARCH_RADIUS, -LEAF_SEARCH_RADIUS, -LEAF_SEARCH_RADIUS), logPos.add(LEAF_SEARCH_RADIUS, LEAF_SEARCH_RADIUS, LEAF_SEARCH_RADIUS)))
+		for (BlockPos pos : BlockPos.iterate(logPos.add(-searchRadius, -searchRadius, -searchRadius), logPos.add(searchRadius, searchRadius, searchRadius)))
 		{
 			BlockPos leafPos = pos.toImmutable();
-			if (skippedLeafTargets.contains(leafPos) || !isLeaf(world, leafPos) || lumberjack.isInsideSettlementStructureBounds(world, leafPos))
+			if (skippedLeafTargets.contains(leafPos)
+				|| !isLeaf(world, leafPos)
+				|| lumberjack.isInsideSettlementStructureBounds(world, leafPos)
+				|| onlyBlockingWorkLine && !isLeafBlockingWorkLine(leafPos, logPos))
 				continue;
 
 			double distance = leafPos.getSquaredDistance(lumberjack.getBlockPos());
@@ -1101,6 +1137,58 @@ public class SettlerLumberjackGoal extends Goal
 		}
 
 		return bestLeaf;
+	}
+
+	private boolean isLeafBlockingWorkLine(BlockPos leafPos, BlockPos logPos)
+	{
+		Vec3d workerPos = lumberjack.getPos().add(0.0D, lumberjack.getStandingEyeHeight() * 0.5D, 0.0D);
+		Vec3d logCenter = Vec3d.ofCenter(logPos);
+		Vec3d workLine = logCenter.subtract(workerPos);
+		if (workLine.lengthSquared() <= 0.0001D)
+			return false;
+
+		double minX = leafPos.getX() - BLOCKING_LEAF_HORIZONTAL_CLEARANCE;
+		double minY = leafPos.getY() - BLOCKING_LEAF_VERTICAL_CLEARANCE;
+		double minZ = leafPos.getZ() - BLOCKING_LEAF_HORIZONTAL_CLEARANCE;
+		double maxX = leafPos.getX() + 1.0D + BLOCKING_LEAF_HORIZONTAL_CLEARANCE;
+		double maxY = leafPos.getY() + 1.0D + BLOCKING_LEAF_VERTICAL_CLEARANCE;
+		double maxZ = leafPos.getZ() + 1.0D + BLOCKING_LEAF_HORIZONTAL_CLEARANCE;
+
+		double tMin = 0.0D;
+		double tMax = 1.0D;
+		double[] start = { workerPos.x, workerPos.y, workerPos.z };
+		double[] delta = { workLine.x, workLine.y, workLine.z };
+		double[] min = { minX, minY, minZ };
+		double[] max = { maxX, maxY, maxZ };
+		for (int axis = 0; axis < 3; axis++)
+		{
+			if (Math.abs(delta[axis]) < 0.0001D)
+			{
+				if (start[axis] < min[axis] || start[axis] > max[axis])
+					return false;
+				continue;
+			}
+
+			double invDelta = 1.0D / delta[axis];
+			double entry = (min[axis] - start[axis]) * invDelta;
+			double exit = (max[axis] - start[axis]) * invDelta;
+			if (entry > exit)
+			{
+				double swap = entry;
+				entry = exit;
+				exit = swap;
+			}
+
+			tMin = Math.max(tMin, entry);
+			tMax = Math.min(tMax, exit);
+			if (tMin > tMax)
+				return false;
+		}
+
+		if (tMax <= 0.0D || tMin >= 1.0D)
+			return false;
+
+		return true;
 	}
 
 	private boolean hasNearbyLeaves(ServerWorld world, BlockPos base)
@@ -1297,12 +1385,14 @@ public class SettlerLumberjackGoal extends Goal
 		private final BlockPos base;
 		private final BlockState baseLogState;
 		private final List<BlockPos> logs;
+		private int nextLogIndex;
 
 		private TreeTarget(BlockPos base, BlockState baseLogState, List<BlockPos> logs)
 		{
 			this.base = base;
 			this.baseLogState = baseLogState;
 			this.logs = logs;
+			this.nextLogIndex = 0;
 		}
 	}
 }
