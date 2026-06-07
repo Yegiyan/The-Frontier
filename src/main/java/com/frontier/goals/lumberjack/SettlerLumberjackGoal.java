@@ -1124,8 +1124,10 @@ public class SettlerLumberjackGoal extends Goal
 			BlockPos leafPos = pos.toImmutable();
 			if (skippedLeafTargets.contains(leafPos)
 				|| !isLeaf(world, leafPos)
-				|| lumberjack.isInsideSettlementStructureBounds(world, leafPos)
 				|| onlyBlockingWorkLine && !isLeafBlockingWorkLine(leafPos, logPos))
+				continue;
+
+			if (lumberjack.isInsideSettlementStructureBounds(world, leafPos))
 				continue;
 
 			double distance = leafPos.getSquaredDistance(lumberjack.getBlockPos());
