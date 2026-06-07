@@ -219,66 +219,67 @@ public class ForcefieldRenderer
 
 	private static void drawFace(BufferBuilder buffer, MatrixStack matrixStack, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, Direction direction, float textureOffset, Camera camera)
 	{
-	    float x1, y1, z1; // first  vertex
-	    float x2, y2, z2; // second vertex
-	    float x3, y3, z3; // third  vertex
-	    float x4, y4, z4; // fourth vertex
-
-	    switch (direction)
-	    {
-	        case DOWN: // bottom face
-	            x1 = minX; y1 = minY; z1 = minZ;
-	            x2 = maxX; y2 = minY; z2 = minZ;
-	            x3 = maxX; y3 = minY; z3 = maxZ;
-	            x4 = minX; y4 = minY; z4 = maxZ;
-	            break;
-	        case UP: // top face
-	            x1 = minX; y1 = maxY; z1 = minZ;
-	            x2 = minX; y2 = maxY; z2 = maxZ;
-	            x3 = maxX; y3 = maxY; z3 = maxZ;
-	            x4 = maxX; y4 = maxY; z4 = minZ;
-	            break;
-	        case NORTH: // front face
-	            x1 = minX; y1 = minY; z1 = minZ;
-	            x2 = minX; y2 = maxY; z2 = minZ;
-	            x3 = maxX; y3 = maxY; z3 = minZ;
-	            x4 = maxX; y4 = minY; z4 = minZ;
-	            break;
-	        case SOUTH: // back face
-	            x1 = maxX; y1 = minY; z1 = maxZ;
-	            x2 = maxX; y2 = maxY; z2 = maxZ;
-	            x3 = minX; y3 = maxY; z3 = maxZ;
-	            x4 = minX; y4 = minY; z4 = maxZ;
-	            break;
-	        case WEST: // left face
-	            x1 = minX; y1 = minY; z1 = maxZ;
-	            x2 = minX; y2 = maxY; z2 = maxZ;
-	            x3 = minX; y3 = maxY; z3 = minZ;
-	            x4 = minX; y4 = minY; z4 = minZ;
-	            break;
-	        case EAST: // right face
-	            x1 = maxX; y1 = minY; z1 = minZ;
-	            x2 = maxX; y2 = maxY; z2 = minZ;
-	            x3 = maxX; y3 = maxY; z3 = maxZ;
-	            x4 = maxX; y4 = minY; z4 = maxZ;
-	            break;
-	        default:
-	            return;
-	    }
-
 	    Vec3d cameraPos = camera.getPos();
 
 	    matrixStack.push();
 	    matrixStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
 	    Matrix4f matrix = matrixStack.peek().getPositionMatrix();
 
-	    // add vertices to buffer
-	    buffer.vertex(matrix, x1, y1, z1).texture(0.0f, 0.0f);
-	    buffer.vertex(matrix, x2, y2, z2).texture(0.0f, 1.0f);
-	    buffer.vertex(matrix, x3, y3, z3).texture(1.0f, 1.0f);
-	    buffer.vertex(matrix, x4, y4, z4).texture(1.0f, 0.0f);
+	    addTiledFaceVertices(buffer, matrix, minX, minY, minZ, maxX, maxY, maxZ, direction, textureOffset);
 
 	    matrixStack.pop();
+	}
+
+	private static void addTiledFaceVertices(BufferBuilder buffer, Matrix4f matrix, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, Direction direction, float textureOffset)
+	{
+		switch (direction)
+		{
+			case DOWN ->
+			{
+				float y = minY - BORDER_FACE_OFFSET;
+				for (int x = minX; x < maxX; x++)
+					for (int z = minZ; z < maxZ; z++)
+						addQuadVertices(buffer, matrix, x, y, z + 1, x + 1, y, z + 1, x + 1, y, z, x, y, z, textureOffset, 0.0f, 0.0f, false);
+			}
+			case UP ->
+			{
+				float y = maxY + BORDER_FACE_OFFSET;
+				for (int x = minX; x < maxX; x++)
+					for (int z = minZ; z < maxZ; z++)
+						addQuadVertices(buffer, matrix, x, y, z, x, y, z + 1, x + 1, y, z + 1, x + 1, y, z, textureOffset, 0.0f, 0.0f, false);
+			}
+			case NORTH ->
+			{
+				float z = minZ - BORDER_FACE_OFFSET;
+				for (int x = minX; x < maxX; x++)
+					for (int y = minY; y < maxY; y++)
+						addQuadVertices(buffer, matrix, x, y, z, x, y + 1, z, x + 1, y + 1, z, x + 1, y, z, -textureOffset, 0.0f, 0.0f, true);
+			}
+			case SOUTH ->
+			{
+				float z = maxZ + BORDER_FACE_OFFSET;
+				for (int x = minX; x < maxX; x++)
+					for (int y = minY; y < maxY; y++)
+						addQuadVertices(buffer, matrix, x + 1, y, z, x + 1, y + 1, z, x, y + 1, z, x, y, z, textureOffset, 0.0f, 0.0f, false);
+			}
+			case WEST ->
+			{
+				float x = minX - BORDER_FACE_OFFSET;
+				for (int z = minZ; z < maxZ; z++)
+					for (int y = minY; y < maxY; y++)
+						addQuadVertices(buffer, matrix, x, y, z + 1, x, y + 1, z + 1, x, y + 1, z, x, y, z, textureOffset, 0.0f, 0.0f, false);
+			}
+			case EAST ->
+			{
+				float x = maxX + BORDER_FACE_OFFSET;
+				for (int z = minZ; z < maxZ; z++)
+					for (int y = minY; y < maxY; y++)
+						addQuadVertices(buffer, matrix, x, y, z, x, y + 1, z, x, y + 1, z + 1, x, y, z + 1, -textureOffset, 0.0f, 0.0f, true);
+			}
+			default ->
+			{
+			}
+		}
 	}
 
 	@SuppressWarnings("unused")
