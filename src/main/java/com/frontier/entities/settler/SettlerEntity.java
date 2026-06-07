@@ -952,6 +952,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		return transferred;
 	}
 
+	@SuppressWarnings("unused")
 	private int transferInventoryItemsToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> shouldDepositItem, int maxSourceSlots, int maxItems)
 	{
 		Function<ItemStack, Integer> getDepositCount = stack -> shouldDepositItem != null && shouldDepositItem.test(stack.getItem()) ? stack.getCount() : 0;

@@ -13,7 +13,6 @@ import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BufferRenderer;
 import net.minecraft.client.render.BuiltBuffer;
 import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.Frustum;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexFormat;
@@ -22,7 +21,6 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
@@ -198,17 +196,13 @@ public class ForcefieldRenderer
 	    long gameTime = client.world.getTime();
 	    float textureOffset = (gameTime % 1000) / TEXTURE_SCROLL_SPEED;
 
-	    // create frustum for culling
-	    Frustum frustum = new Frustum(matrixStack.peek().getPositionMatrix(), RenderSystem.getProjectionMatrix());
-	    frustum.setPosition(camera.getPos().x, camera.getPos().y, camera.getPos().z);
-
 	    // draw six faces of box
-	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.WEST, textureOffset, camera, frustum);
-	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.EAST, textureOffset, camera, frustum);
-	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.DOWN, textureOffset, camera, frustum);
-	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.UP, textureOffset, camera, frustum);
-	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.NORTH, textureOffset, camera, frustum);
-	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.SOUTH, textureOffset, camera, frustum);
+	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.WEST, textureOffset, camera);
+	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.EAST, textureOffset, camera);
+	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.DOWN, textureOffset, camera);
+	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.UP, textureOffset, camera);
+	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.NORTH, textureOffset, camera);
+	    drawFace(buffer, matrixStack, minX, minY, minZ, maxX, maxY, maxZ, Direction.SOUTH, textureOffset, camera);
 
 	    BuiltBuffer builtBuffer = buffer.endNullable();
 	    if (builtBuffer != null)
@@ -223,7 +217,7 @@ public class ForcefieldRenderer
 	}
 
 
-	private static void drawFace(BufferBuilder buffer, MatrixStack matrixStack, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, Direction direction, float textureOffset, Camera camera, Frustum frustum)
+	private static void drawFace(BufferBuilder buffer, MatrixStack matrixStack, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, Direction direction, float textureOffset, Camera camera)
 	{
 	    float x1, y1, z1; // first  vertex
 	    float x2, y2, z2; // second vertex
@@ -271,16 +265,6 @@ public class ForcefieldRenderer
 	        default:
 	            return;
 	    }
-
-	    // create bounding box for frustum culling
-	    Box faceBox = new Box
-	    (
-	    		Math.min(x1, x3), Math.min(y1, y3), Math.min(z1, z3),
-	            Math.max(x1, x3), Math.max(y1, y3), Math.max(z1, z3)
-	    );
-
-	    if (!frustum.isVisible(faceBox))
-	    	return;
 
 	    Vec3d cameraPos = camera.getPos();
 
