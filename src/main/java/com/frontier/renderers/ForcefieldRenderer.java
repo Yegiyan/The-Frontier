@@ -144,6 +144,7 @@ public class ForcefieldRenderer
 		matrixStack.pop();
 	}
 
+	@SuppressWarnings("unused")
 	private static void addCornerVertex(BufferBuilder buffer, MatrixStack matrixStack, MinecraftClient client, BlockPos pos, boolean isMinX, boolean isMinZ, float textureOffset, float textureOffsetX, float textureOffsetY, Camera camera)
 	{
         Direction direction = (isMinX ? (isMinZ ? Direction.NORTH : Direction.SOUTH) : (isMinZ ? Direction.NORTH : Direction.SOUTH));
@@ -296,6 +297,7 @@ public class ForcefieldRenderer
 	    matrixStack.pop();
 	}
 
+	@SuppressWarnings("unused")
 	private static Direction getDirection(int minX, int maxX, int minZ, int maxZ, int x, int z)
 	{
 		if (x == minX)

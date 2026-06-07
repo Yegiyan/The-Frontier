@@ -32,7 +32,6 @@ import net.minecraft.world.World;
 public class NomadEntity extends SettlerEntity
 {
 	private static final TrackedData<BlockPos> BELL_POSITION = DataTracker.registerData(NomadEntity.class, TrackedDataHandlerRegistry.BLOCK_POS);
-	private BlockPos bellPos;
 	
 	public static final Identifier[] NOMAD_TEXTURES_MALE = new Identifier[]
 	{

@@ -10,9 +10,7 @@ import com.frontier.renderers.SettlerEntityRenderer;
 
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
-import net.fabricmc.fabric.api.object.builder.v1.entity.FabricEntityTypeBuilder;
 import net.minecraft.client.render.entity.EntityRendererFactory;
-import net.minecraft.entity.EntityDimensions;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnGroup;
 import net.minecraft.entity.attribute.EntityAttributes;
@@ -23,16 +21,16 @@ import net.minecraft.util.Identifier;
 public class FrontierEntities
 {
 	public static final EntityType<NomadEntity> NOMAD_ENTITY = Registry.register(Registries.ENTITY_TYPE, Identifier.of("settlers", "nomad"),
-            FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, NomadEntity::new).dimensions(EntityDimensions.fixed(0.6F, 1.95F)).trackRangeBlocks(128).build());
+            EntityType.Builder.create(NomadEntity::new, SpawnGroup.CREATURE).dimensions(0.6F, 1.95F).maxTrackingRange(128).build());
 	
 	public static final EntityType<ArchitectEntity> ARCHITECT_ENTITY = Registry.register(Registries.ENTITY_TYPE, Identifier.of("settlers", "architect"),
-            FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, ArchitectEntity::new).dimensions(EntityDimensions.fixed(0.6F, 1.95F)).trackRangeBlocks(128).build());
+            EntityType.Builder.create(ArchitectEntity::new, SpawnGroup.CREATURE).dimensions(0.6F, 1.95F).maxTrackingRange(128).build());
 	
 	public static final EntityType<FarmerEntity> FARMER_ENTITY = Registry.register(Registries.ENTITY_TYPE, Identifier.of("settlers", "farmer"),
-            FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, FarmerEntity::new).dimensions(EntityDimensions.fixed(0.6F, 1.95F)).trackRangeBlocks(128).build());
+            EntityType.Builder.create(FarmerEntity::new, SpawnGroup.CREATURE).dimensions(0.6F, 1.95F).maxTrackingRange(128).build());
 
 	public static final EntityType<LumberjackEntity> LUMBERJACK_ENTITY = Registry.register(Registries.ENTITY_TYPE, Identifier.of("settlers", "lumberjack"),
-            FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, LumberjackEntity::new).dimensions(EntityDimensions.fixed(0.6F, 1.95F)).trackRangeBlocks(128).build());
+            EntityType.Builder.create(LumberjackEntity::new, SpawnGroup.CREATURE).dimensions(0.6F, 1.95F).maxTrackingRange(128).build());
 	
 	public static void register()
 	{

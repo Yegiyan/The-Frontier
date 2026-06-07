@@ -946,11 +946,6 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		return transferred;
 	}
 
-	private int transferInventoryItemsToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> shouldDepositItem)
-	{
-		return transferInventoryItemsToContainer(world, containerPos, shouldDepositItem, Integer.MAX_VALUE, Integer.MAX_VALUE);
-	}
-
 	private int transferInventoryItemsToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> shouldDepositItem, int maxSourceSlots, int maxItems)
 	{
 		if (world == null || containerPos == null || shouldDepositItem == null)
