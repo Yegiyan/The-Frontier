@@ -65,6 +65,7 @@ public class SettlerLumberjackGoal extends Goal
 	private TreeTarget treeTarget;
 	private TreeTarget pendingReplantTree;
 	private BlockPos saplingTargetPos;
+	private SettlerEntity.StorageItemsTarget saplingStorageTarget;
 	private BlockPos targetLogPos;
 	private BlockPos targetLeafPos;
 	private BlockPos depositContainerPos;
@@ -139,6 +140,9 @@ public class SettlerLumberjackGoal extends Goal
 		if (refreshTreeTarget(world))
 			return true;
 
+		if (refreshSaplingStorageTarget(world))
+			return true;
+
 		if (refreshSaplingTarget(world))
 			return true;
 
@@ -158,7 +162,7 @@ public class SettlerLumberjackGoal extends Goal
 		repathCooldown = 0;
 		if (depositingLogs)
 			lumberjack.setDepositingLogsState();
-		else if (saplingTargetPos != null)
+		else if (saplingStorageTarget != null || saplingTargetPos != null)
 			lumberjack.setTendingSaplingsState();
 		else
 			lumberjack.setCuttingState();
@@ -183,6 +187,17 @@ public class SettlerLumberjackGoal extends Goal
 		if (lumberjack.shouldTryAcquireBoneMeal() && shouldYieldForBoneMealWork(world))
 			return false;
 
+		if (saplingStorageTarget != null)
+		{
+			if (lumberjack.isLingeringAfterStorageInteraction() || hasUsableSaplingStorageTarget(world))
+				return true;
+
+			saplingStorageTarget = null;
+			return refreshTreeTarget(world)
+				|| refreshSaplingStorageTarget(world)
+				|| refreshSaplingTarget(world);
+		}
+
 		if (treeTarget != null && findNextLogTarget(world) == null)
 			return finishCurrentTreeAndContinue(world);
 
@@ -198,13 +213,13 @@ public class SettlerLumberjackGoal extends Goal
 				return true;
 
 			clearSaplingTarget();
-			return refreshTreeTarget(world) || refreshSaplingTarget(world);
+			return refreshTreeTarget(world) || refreshSaplingStorageTarget(world) || refreshSaplingTarget(world);
 		}
 
 		if (hasUsableTreeTarget(world))
 			return true;
 
-		return refreshTreeTarget(world) || refreshSaplingTarget(world);
+		return refreshTreeTarget(world) || refreshSaplingStorageTarget(world) || refreshSaplingTarget(world);
 	}
 
 	@Override
@@ -221,6 +236,8 @@ public class SettlerLumberjackGoal extends Goal
 
 		if (depositingLogs)
 			tickDepositing(world);
+		else if (saplingStorageTarget != null)
+			tickSaplingGathering(world);
 		else if (pendingReplantTree != null)
 			tickPendingReplant(world);
 		else if (saplingTargetPos != null && treeTarget == null)
@@ -247,6 +264,7 @@ public class SettlerLumberjackGoal extends Goal
 		clearWorkTargets();
 		depositContainerPos = null;
 		depositingLogs = false;
+		saplingStorageTarget = null;
 		clearPendingReplant();
 		clearSaplingTarget();
 		repathCooldown = 0;
@@ -345,10 +363,19 @@ public class SettlerLumberjackGoal extends Goal
 	{
 		if (treeTarget == null)
 		{
-			if (!refreshTreeTarget(world) && refreshSaplingTarget(world))
+			if (!refreshTreeTarget(world))
 			{
-				tickSaplingInspection(world);
-				return;
+				if (refreshSaplingStorageTarget(world))
+				{
+					tickSaplingGathering(world);
+					return;
+				}
+
+				if (refreshSaplingTarget(world))
+				{
+					tickSaplingInspection(world);
+					return;
+				}
 			}
 
 			if (treeTarget == null)
@@ -556,6 +583,12 @@ public class SettlerLumberjackGoal extends Goal
 
 	private void tickSaplingInspection(ServerWorld world)
 	{
+		if (refreshSaplingStorageTarget(world))
+		{
+			tickSaplingGathering(world);
+			return;
+		}
+
 		if (trySwitchSaplingWorkToTree(world))
 		{
 			tickCutting(world);
@@ -632,6 +665,53 @@ public class SettlerLumberjackGoal extends Goal
 			clearSaplingTarget();
 
 		nextWorkAge = lumberjack.age + WORK_COOLDOWN_TICKS;
+	}
+
+	private boolean refreshSaplingStorageTarget(ServerWorld world)
+	{
+		if (!lumberjack.shouldWorkAsLumberjack())
+			return false;
+
+		saplingStorageTarget = lumberjack.findSaplingStorageTarget(world);
+		if (saplingStorageTarget != null)
+		{
+			lumberjack.resetStorageInteractionPathing();
+			lumberjack.setTendingSaplingsState();
+		}
+
+		return saplingStorageTarget != null;
+	}
+
+	private boolean hasUsableSaplingStorageTarget(ServerWorld world)
+	{
+		return saplingStorageTarget != null
+			&& lumberjack.containerHasAnyRequestedItem(world, saplingStorageTarget.containerPos, saplingStorageTarget.items);
+	}
+
+	private void tickSaplingGathering(ServerWorld world)
+	{
+		if (lumberjack.isLingeringAfterStorageInteraction())
+		{
+			lumberjack.getNavigation().stop();
+			return;
+		}
+
+		if (!hasUsableSaplingStorageTarget(world) && !refreshSaplingStorageTarget(world))
+		{
+			saplingStorageTarget = null;
+			return;
+		}
+
+		lumberjack.setTendingSaplingsState();
+		SettlerEntity.StorageFetchResult fetchResult = lumberjack.tickStorageItemsFetch(world, saplingStorageTarget, speed);
+		if (fetchResult == SettlerEntity.StorageFetchResult.TRANSFERRED)
+		{
+			saplingStorageTarget = null;
+			return;
+		}
+
+		if (fetchResult == SettlerEntity.StorageFetchResult.TARGET_MISSING || fetchResult == SettlerEntity.StorageFetchResult.TRANSFER_FAILED)
+			refreshSaplingStorageTarget(world);
 	}
 
 	private boolean trySwitchSaplingWorkToTree(ServerWorld world)

@@ -837,13 +837,19 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	protected StorageFetchResult tickInventoryItemsDepositToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> shouldDepositItem, double speed, int maxSourceSlots, int maxItems, boolean lingerOnlyWhenComplete)
 	{
+		Function<ItemStack, Integer> getDepositCount = stack -> shouldDepositItem != null && shouldDepositItem.test(stack.getItem()) ? stack.getCount() : 0;
+		return tickInventoryItemsDepositToContainer(world, containerPos, getDepositCount, speed, maxSourceSlots, maxItems, lingerOnlyWhenComplete);
+	}
+
+	protected StorageFetchResult tickInventoryItemsDepositToContainer(ServerWorld world, BlockPos containerPos, Function<ItemStack, Integer> getDepositCount, double speed, int maxSourceSlots, int maxItems, boolean lingerOnlyWhenComplete)
+	{
 		if (isLingeringAfterStorageInteraction())
 		{
 			getNavigation().stop();
 			return StorageFetchResult.LINGERING;
 		}
 
-		if (containerPos == null || shouldDepositItem == null)
+		if (containerPos == null || getDepositCount == null)
 			return StorageFetchResult.NO_TARGET;
 
 		if (getContainerInventory(world, containerPos) == null)
@@ -851,11 +857,11 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 		if (isWithinStorageInteractionDistance(containerPos))
 		{
-			if (transferInventoryItemsToContainer(world, containerPos, shouldDepositItem, maxSourceSlots, maxItems) > 0)
+			if (transferInventoryItemsToContainer(world, containerPos, getDepositCount, maxSourceSlots, maxItems) > 0)
 			{
 				syncInventory();
 				markDirty();
-				boolean hasRemainingItems = hasInventoryItem(shouldDepositItem);
+				boolean hasRemainingItems = hasInventoryDepositItems(getDepositCount);
 				if (!lingerOnlyWhenComplete || !hasRemainingItems)
 					startStorageInteractionLinger();
 				return lingerOnlyWhenComplete && hasRemainingItems ? StorageFetchResult.PARTIAL_TRANSFER : StorageFetchResult.TRANSFERRED;
@@ -948,7 +954,13 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	private int transferInventoryItemsToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> shouldDepositItem, int maxSourceSlots, int maxItems)
 	{
-		if (world == null || containerPos == null || shouldDepositItem == null)
+		Function<ItemStack, Integer> getDepositCount = stack -> shouldDepositItem != null && shouldDepositItem.test(stack.getItem()) ? stack.getCount() : 0;
+		return transferInventoryItemsToContainer(world, containerPos, getDepositCount, maxSourceSlots, maxItems);
+	}
+
+	private int transferInventoryItemsToContainer(ServerWorld world, BlockPos containerPos, Function<ItemStack, Integer> getDepositCount, int maxSourceSlots, int maxItems)
+	{
+		if (world == null || containerPos == null || getDepositCount == null)
 			return 0;
 		if (maxSourceSlots <= 0 || maxItems <= 0)
 			return 0;
@@ -966,11 +978,15 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 				break;
 
 			ItemStack sourceStack = getInventory().getStack(slot);
-			if (sourceStack.isEmpty() || !shouldDepositItem.test(sourceStack.getItem()))
+			if (sourceStack.isEmpty())
+				continue;
+
+			int depositCount = MathHelper.clamp(getDepositCount.apply(sourceStack), 0, sourceStack.getCount());
+			if (depositCount <= 0)
 				continue;
 
 			ItemStack remainingStack = sourceStack.copy();
-			remainingStack.setCount(Math.min(remainingStack.getCount(), maxItems - transferred));
+			remainingStack.setCount(Math.min(depositCount, maxItems - transferred));
 			int attemptedMove = remainingStack.getCount();
 			insertStackIntoInventory(containerInventory, remainingStack);
 			int moved = attemptedMove - remainingStack.getCount();
@@ -994,6 +1010,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		return transferred;
 	}
 
+	@SuppressWarnings("unused")
 	private boolean hasInventoryItem(Predicate<Item> itemPredicate)
 	{
 		if (itemPredicate == null)
@@ -1003,6 +1020,21 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		{
 			ItemStack stack = getInventory().getStack(slot);
 			if (!stack.isEmpty() && itemPredicate.test(stack.getItem()))
+				return true;
+		}
+
+		return false;
+	}
+
+	private boolean hasInventoryDepositItems(Function<ItemStack, Integer> getDepositCount)
+	{
+		if (getDepositCount == null)
+			return false;
+
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (!stack.isEmpty() && getDepositCount.apply(stack) > 0)
 				return true;
 		}
 

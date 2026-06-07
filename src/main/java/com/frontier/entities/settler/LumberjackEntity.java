@@ -64,6 +64,7 @@ public class LumberjackEntity extends SettlerEntity
 	private static final double LUMBERJACK_WORK_SPEED = 0.45D;
 	private static final int LOG_DEPOSIT_SOURCE_SLOTS_PER_TICK = 1;
 	private static final int LOG_DEPOSIT_ITEMS_PER_TICK = 64;
+	private static final int FORESTRY_DROP_KEEP_COUNT = 16;
 
 	private static final int WOOD_AXE_SKILL = 0;
 	private static final int STONE_AXE_SKILL = 20;
@@ -549,7 +550,7 @@ public class LumberjackEntity extends SettlerEntity
 
 	public boolean hasInventoryLogs()
 	{
-		return hasInventoryForestryDrops();
+		return hasDepositableForestryDrops();
 	}
 
 	public boolean hasInventoryForestryDrops()
@@ -560,6 +561,15 @@ public class LumberjackEntity extends SettlerEntity
 			if (!stack.isEmpty() && isForestryDropItem(stack.getItem()))
 				return true;
 		}
+
+		return false;
+	}
+
+	public boolean hasDepositableForestryDrops()
+	{
+		for (int slot = 0; slot < getInventory().size(); slot++)
+			if (getForestryDropDepositCount(getInventory().getStack(slot)) > 0)
+				return true;
 
 		return false;
 	}
@@ -580,7 +590,49 @@ public class LumberjackEntity extends SettlerEntity
 
 	public StorageFetchResult tickDepositLogsToStorage(ServerWorld world, BlockPos containerPos, double speed)
 	{
-		return tickInventoryItemsDepositToContainer(world, containerPos, LumberjackEntity::isForestryDropItem, speed, LOG_DEPOSIT_SOURCE_SLOTS_PER_TICK, LOG_DEPOSIT_ITEMS_PER_TICK, true);
+		return tickInventoryItemsDepositToContainer(world, containerPos, this::getForestryDropDepositCount, speed, LOG_DEPOSIT_SOURCE_SLOTS_PER_TICK, LOG_DEPOSIT_ITEMS_PER_TICK, true);
+	}
+
+	public StorageItemsTarget findSaplingStorageTarget(ServerWorld world)
+	{
+		return findStorageItemsTarget(world, getConstructedOwnedWarehouseTownHallStorageStructures(), this::getSaplingFetchRequestCount);
+	}
+
+	private int getSaplingFetchRequestCount(ItemStack stack)
+	{
+		if (stack == null || stack.isEmpty() || !isSaplingItem(stack.getItem()))
+			return 0;
+
+		return Math.max(0, FORESTRY_DROP_KEEP_COUNT - getInventoryItemCount(stack.getItem()));
+	}
+
+	private int getForestryDropDepositCount(ItemStack stack)
+	{
+		if (stack == null || stack.isEmpty() || !isForestryDropItem(stack.getItem()))
+			return 0;
+
+		if (!shouldKeepForestryDrop(stack.getItem()))
+			return stack.getCount();
+
+		return Math.max(0, getInventoryItemCount(stack.getItem()) - FORESTRY_DROP_KEEP_COUNT);
+	}
+
+	private int getInventoryItemCount(Item item)
+	{
+		int count = 0;
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack inventoryStack = getInventory().getStack(slot);
+			if (!inventoryStack.isEmpty() && inventoryStack.getItem() == item)
+				count += inventoryStack.getCount();
+		}
+
+		return count;
+	}
+
+	private static boolean shouldKeepForestryDrop(Item item)
+	{
+		return item == Items.APPLE || isSaplingItem(item);
 	}
 
 	public List<ChunkPos> getSettlementTerritoryChunks()
@@ -897,7 +949,18 @@ public class LumberjackEntity extends SettlerEntity
 		if (item == Items.STICK || item == Items.APPLE)
 			return true;
 
-		if (item == Items.OAK_SAPLING
+		if (isSaplingItem(item))
+			return true;
+
+		if (!(item instanceof BlockItem blockItem))
+			return false;
+
+		return blockItem.getBlock().getDefaultState().isIn(BlockTags.LEAVES);
+	}
+
+	private static boolean isSaplingItem(Item item)
+	{
+		return item == Items.OAK_SAPLING
 			|| item == Items.SPRUCE_SAPLING
 			|| item == Items.BIRCH_SAPLING
 			|| item == Items.JUNGLE_SAPLING
@@ -906,13 +969,7 @@ public class LumberjackEntity extends SettlerEntity
 			|| item == Items.CHERRY_SAPLING
 			|| item == Items.MANGROVE_PROPAGULE
 			|| item == Items.AZALEA
-			|| item == Items.FLOWERING_AZALEA)
-			return true;
-
-		if (!(item instanceof BlockItem blockItem))
-			return false;
-
-		return blockItem.getBlock().getDefaultState().isIn(BlockTags.LEAVES);
+			|| item == Items.FLOWERING_AZALEA;
 	}
 
 	public boolean canCollectLeafBlocks()
