@@ -832,6 +832,11 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	public StorageFetchResult tickInventoryItemsDepositToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> shouldDepositItem, double speed)
 	{
+		return tickInventoryItemsDepositToContainer(world, containerPos, shouldDepositItem, speed, Integer.MAX_VALUE, Integer.MAX_VALUE, false);
+	}
+
+	protected StorageFetchResult tickInventoryItemsDepositToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> shouldDepositItem, double speed, int maxSourceSlots, int maxItems, boolean lingerOnlyWhenComplete)
+	{
 		if (isLingeringAfterStorageInteraction())
 		{
 			getNavigation().stop();
@@ -846,12 +851,14 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 		if (isWithinStorageInteractionDistance(containerPos))
 		{
-			if (transferInventoryItemsToContainer(world, containerPos, shouldDepositItem) > 0)
+			if (transferInventoryItemsToContainer(world, containerPos, shouldDepositItem, maxSourceSlots, maxItems) > 0)
 			{
 				syncInventory();
 				markDirty();
-				startStorageInteractionLinger();
-				return StorageFetchResult.TRANSFERRED;
+				boolean hasRemainingItems = hasInventoryItem(shouldDepositItem);
+				if (!lingerOnlyWhenComplete || !hasRemainingItems)
+					startStorageInteractionLinger();
+				return lingerOnlyWhenComplete && hasRemainingItems ? StorageFetchResult.PARTIAL_TRANSFER : StorageFetchResult.TRANSFERRED;
 			}
 
 			return StorageFetchResult.TRANSFER_FAILED;
@@ -941,7 +948,14 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	private int transferInventoryItemsToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> shouldDepositItem)
 	{
+		return transferInventoryItemsToContainer(world, containerPos, shouldDepositItem, Integer.MAX_VALUE, Integer.MAX_VALUE);
+	}
+
+	private int transferInventoryItemsToContainer(ServerWorld world, BlockPos containerPos, Predicate<Item> shouldDepositItem, int maxSourceSlots, int maxItems)
+	{
 		if (world == null || containerPos == null || shouldDepositItem == null)
+			return 0;
+		if (maxSourceSlots <= 0 || maxItems <= 0)
 			return 0;
 
 		BlockEntity blockEntity = world.getBlockEntity(containerPos);
@@ -950,26 +964,29 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			return 0;
 
 		int transferred = 0;
+		int transferredSourceSlots = 0;
 		for (int slot = 0; slot < getInventory().size(); slot++)
 		{
+			if (transferredSourceSlots >= maxSourceSlots || transferred >= maxItems)
+				break;
+
 			ItemStack sourceStack = getInventory().getStack(slot);
 			if (sourceStack.isEmpty() || !shouldDepositItem.test(sourceStack.getItem()))
 				continue;
 
 			ItemStack remainingStack = sourceStack.copy();
-			if (!insertStackIntoInventory(containerInventory, remainingStack))
-			{
-				int moved = sourceStack.getCount() - remainingStack.getCount();
-				if (moved > 0)
-				{
-					sourceStack.setCount(remainingStack.getCount());
-					transferred += moved;
-				}
+			remainingStack.setCount(Math.min(remainingStack.getCount(), maxItems - transferred));
+			int attemptedMove = remainingStack.getCount();
+			insertStackIntoInventory(containerInventory, remainingStack);
+			int moved = attemptedMove - remainingStack.getCount();
+			if (moved <= 0)
 				continue;
-			}
 
-			transferred += sourceStack.getCount();
-			getInventory().setStack(slot, ItemStack.EMPTY);
+			transferred += moved;
+			transferredSourceSlots++;
+			sourceStack.decrement(moved);
+			if (sourceStack.isEmpty())
+				getInventory().setStack(slot, ItemStack.EMPTY);
 		}
 
 		if (transferred > 0)
@@ -980,6 +997,21 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		}
 
 		return transferred;
+	}
+
+	private boolean hasInventoryItem(Predicate<Item> itemPredicate)
+	{
+		if (itemPredicate == null)
+			return false;
+
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (!stack.isEmpty() && itemPredicate.test(stack.getItem()))
+				return true;
+		}
+
+		return false;
 	}
 
 	private int getBestInventoryItemSlot(Predicate<Item> canUseItem, BiPredicate<Item, Item> isBetterItem)
@@ -1355,6 +1387,12 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	private void openContainerChest(ServerWorld world, BlockPos chestPos)
 	{
+		if (chestPos.equals(openedContainerChestPos))
+		{
+			openedContainerChestCloseAge = this.age + CONTAINER_CLOSE_DELAY_TICKS;
+			return;
+		}
+
 		BlockState state = world.getBlockState(chestPos);
 		if (!(state.getBlock() instanceof ChestBlock chestBlock))
 			return;
@@ -1368,6 +1406,12 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 	private void openContainerBarrel(ServerWorld world, BlockPos barrelPos)
 	{
+		if (barrelPos.equals(openedContainerBarrelPos))
+		{
+			openedContainerBarrelCloseAge = this.age + CONTAINER_CLOSE_DELAY_TICKS;
+			return;
+		}
+
 		BlockState state = world.getBlockState(barrelPos);
 		if (!(state.getBlock() instanceof BarrelBlock))
 			return;
@@ -2486,6 +2530,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		LINGERING,
 		TARGET_MISSING,
 		TRANSFERRED,
+		PARTIAL_TRANSFER,
 		TRANSFER_FAILED
 	}
 
