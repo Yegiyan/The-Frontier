@@ -93,7 +93,7 @@ public class StructureConstructionManager
 			structure.onConstruction(world);
 		}
 		
-		SettlementManager.saveSettlements(world.getServer());
+		SettlementManager.requestDeferredSave(world.getServer(), 100);
 	}
 
 	private BlockPos adjustToGround(ServerWorld world, BlockPos originalPosition)
@@ -244,7 +244,7 @@ public class StructureConstructionManager
 					this.isConstructing = false;
 					structure.setConstructed(true);
 					structure.onConstruction(world);
-					SettlementManager.saveSettlements(world.getServer());
+					SettlementManager.requestDeferredSave(world.getServer(), 100);
 				}
 			}
 		}

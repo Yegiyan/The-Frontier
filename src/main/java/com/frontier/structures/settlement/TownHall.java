@@ -36,7 +36,7 @@ public class TownHall extends Structure
 		if ("TOWNHALL".equals(this.getName()))
 			this.setName("Town Hall");
 		setActive(true);
-		SettlementManager.saveSettlements(world.getServer());
+		SettlementManager.requestDeferredSave(world.getServer(), 100);
 		Frontier.LOGGER.info("Constructed " + this.getName() + " at (" + position + ")");
 	}
 

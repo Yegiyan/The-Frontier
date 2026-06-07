@@ -57,7 +57,7 @@ public class House extends Structure
     		return;
 
     	if (refreshBedClaims(world))
-    		SettlementManager.saveSettlements(world.getServer());
+    		SettlementManager.requestDeferredSave(world.getServer());
 	}
 
     @Override
@@ -67,7 +67,7 @@ public class House extends Structure
     		this.setName(getDisplayName());
     	setActive(true);
     	refreshBedClaims(world);
-    	SettlementManager.saveSettlements(world.getServer());
+    	SettlementManager.requestDeferredSave(world.getServer(), 100);
     	Frontier.LOGGER.info("Constructed " + this.getName() + " at (" + position + ")");
     }
 
@@ -263,7 +263,7 @@ public class House extends Structure
     	clearClaimForSettler(settlerUuid);
     	bedClaims.put(normalizedBedPos, settlerUuid);
     	applyBedClaimColor(world, normalizedBedPos, true);
-    	SettlementManager.saveSettlements(world.getServer());
+    	SettlementManager.requestDeferredSave(world.getServer());
     	return true;
     }
 

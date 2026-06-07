@@ -55,13 +55,13 @@ public class StructureManager
 		{
 			Frontier.LOGGER.info("Structure " + structure.getName() + " is damaged, flagging for repair");
 			structure.getRepairManager().setRepair(true);
-			SettlementManager.saveSettlements(server);
+			SettlementManager.requestDeferredSave(server);
 		}
 		else if (!isDamaged && structure.requiresRepair())
 		{
 			Frontier.LOGGER.info("Structure " + structure.getName() + " has been repaired, clearing repair flag");
 			structure.getRepairManager().clearRepair();
-			SettlementManager.saveSettlements(server);
+			SettlementManager.requestDeferredSave(server);
 		}
 	}
 }

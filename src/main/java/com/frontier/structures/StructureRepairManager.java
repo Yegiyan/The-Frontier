@@ -671,7 +671,7 @@ public class StructureRepairManager
 				{
 					requiresRepair = false;
 					//Frontier.LOGGER.info(structure.getName() + " repair complete!");
-					SettlementManager.saveSettlements(world.getServer());
+					SettlementManager.requestDeferredSave(world.getServer(), 100);
 				}
 			}
 		}

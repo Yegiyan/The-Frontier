@@ -30,7 +30,7 @@ public class Warehouse extends Structure
     	if ("WAREHOUSE".equals(this.getName()))
     		this.setName("Warehouse");
     	setActive(true);
-    	SettlementManager.saveSettlements(world.getServer());
+    	SettlementManager.requestDeferredSave(world.getServer(), 100);
     	Frontier.LOGGER.info("Constructed " + this.getName() + " at (" + position + ")");
     }
 

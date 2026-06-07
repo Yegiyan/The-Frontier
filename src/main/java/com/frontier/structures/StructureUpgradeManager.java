@@ -218,7 +218,7 @@ public class StructureUpgradeManager
             structure.setTier(structure.getTier() + 1);
 
         structure.onUpgrade();
-        SettlementManager.saveSettlements(world.getServer());
+        SettlementManager.requestDeferredSave(world.getServer(), 100);
     }
 
     public boolean upgradeAvailable()

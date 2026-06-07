@@ -1324,10 +1324,6 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 
 		for (BlockPos pos : standingPositions)
 		{
-			Path path = getNavigation().findPathTo(pos, 0);
-			if (!isCompletePath(path))
-				continue;
-
 			double score = getStructureTargetScore(origin, pos);
 			if (score < bestScore)
 			{

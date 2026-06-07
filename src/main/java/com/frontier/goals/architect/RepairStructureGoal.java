@@ -85,13 +85,6 @@ public class RepairStructureGoal extends Goal
 			return;
 		}
 
-		if (!architect.hasRequiredMaterials(world, structure))
-		{
-			architect.clearDisplayedWorkBlock();
-			architect.updateAssignedWorkStateFromResources(world, structure);
-			return;
-		}
-
 		BlockPos nextRepairPos = structure.getRepairManager().getNextRepairPos();
 		if (nextRepairPos == null)
 		{
@@ -136,11 +129,11 @@ public class RepairStructureGoal extends Goal
 
 		if (!structure.requiresRepair())
 		{
-			SettlementManager.saveSettlements(world.getServer());
+			SettlementManager.requestDeferredSave(world.getServer(), 100);
 			finishRepair();
 		}
 		else if (repairedBlockThisTick)
-			SettlementManager.saveSettlements(world.getServer());
+			SettlementManager.requestDeferredSave(world.getServer());
 	}
 
 	@Override

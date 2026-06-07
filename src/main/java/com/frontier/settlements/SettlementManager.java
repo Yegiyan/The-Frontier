@@ -26,6 +26,8 @@ import com.frontier.register.FrontierEntities;
 import com.frontier.structures.Structure;
 import com.frontier.structures.StructureFactory;
 
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -62,10 +64,16 @@ public class SettlementManager
     private static Map<String, Settlement> settlements = new HashMap<>();
     private static BlockPos settlementOriginPos = null;
 	private static final int TREE_INDEX_COLUMNS_PER_TICK = 32;
+	private static final int DEFERRED_SAVE_INTERVAL_TICKS = 100;
+	private static boolean deferredSavePending = false;
+	private static int deferredSaveTicks = 0;
     //world.getBlockState(blockHitResult.getBlockPos()).getBlock() == Blocks.BELL
     
     public static void registerCallback()
 	{
+		ServerTickEvents.END_SERVER_TICK.register(SettlementManager::tickDeferredSave);
+		ServerLifecycleEvents.SERVER_STOPPING.register(SettlementManager::flushDeferredSave);
+
 	    UseBlockCallback.EVENT.register((player, world, hand, blockHitResult) ->
 	    {
 	    	PlayerData playerData = PlayerData.players.get(player.getUuid());
@@ -222,6 +230,43 @@ public class SettlementManager
 			return settlement.repairStructure(structureName, server.getOverworld());
 		return false;
 	}
+
+	public static void requestDeferredSave(MinecraftServer server)
+	{
+		requestDeferredSave(server, 0);
+	}
+
+	public static void requestDeferredSave(MinecraftServer server, int minimumDelayTicks)
+	{
+		if (server == null)
+			return;
+
+		deferredSavePending = true;
+		if (deferredSaveTicks <= 0)
+			deferredSaveTicks = DEFERRED_SAVE_INTERVAL_TICKS;
+		if (minimumDelayTicks > 0 && deferredSaveTicks < minimumDelayTicks)
+			deferredSaveTicks = minimumDelayTicks;
+	}
+
+	private static void tickDeferredSave(MinecraftServer server)
+	{
+		if (!deferredSavePending)
+			return;
+
+		if (deferredSaveTicks > 0)
+		{
+			deferredSaveTicks--;
+			return;
+		}
+
+		saveSettlements(server);
+	}
+
+	private static void flushDeferredSave(MinecraftServer server)
+	{
+		if (deferredSavePending)
+			saveSettlements(server);
+	}
     
 	private static void electNewLeader(UUID leader, String faction, MinecraftServer server)
 	{
@@ -283,22 +328,18 @@ public class SettlementManager
 	
 	public static void saveSettlements(MinecraftServer server)
 	{
+		if (server == null)
+			return;
+
+		deferredSavePending = false;
+		deferredSaveTicks = 0;
+
 	    Path saveDir = server.getSavePath(WorldSavePath.ROOT);
 	    Path frontierDir = saveDir.resolve("thefrontier");
 	    Path nbtFile = frontierDir.resolve("SettlementData.nbt");
-	    NbtCompound rootNbt;
-
-	    if (Files.exists(nbtFile))
-	    {
-	        try { rootNbt = NbtIo.readCompressed(nbtFile, NbtSizeTracker.ofUnlimitedBytes()); }
-	        catch (IOException e) { e.printStackTrace(); return; }
-	    }
-	    else
-	    {
-	        rootNbt = new NbtCompound();
-	        try { Files.createDirectories(frontierDir); }
-	        catch (IOException e) { e.printStackTrace(); }
-	    }
+	    NbtCompound rootNbt = new NbtCompound();
+	    try { Files.createDirectories(frontierDir); }
+	    catch (IOException e) { e.printStackTrace(); }
 
 	    NbtCompound settlementsNbt = new NbtCompound();
 	    for (Map.Entry<String, Settlement> entry : settlements.entrySet())

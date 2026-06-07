@@ -87,13 +87,6 @@ public class UpgradeStructureGoal extends Goal
 			return;
 		}
 
-		if (!architect.hasRequiredMaterials(world, structure))
-		{
-			architect.clearDisplayedWorkBlock();
-			architect.updateAssignedWorkStateFromResources(world, structure);
-			return;
-		}
-
 		BlockPos nextUpgradePos = structure.getUpgradeManager().getNextUpgradePos();
 		if (nextUpgradePos == null)
 		{
@@ -142,11 +135,11 @@ public class UpgradeStructureGoal extends Goal
 
 		if (!structure.isUpgrading())
 		{
-			SettlementManager.saveSettlements(world.getServer());
+			SettlementManager.requestDeferredSave(world.getServer(), 100);
 			finishUpgrade();
 		}
 		else if (upgradeBlockThisTick)
-			SettlementManager.saveSettlements(world.getServer());
+			SettlementManager.requestDeferredSave(world.getServer());
 	}
 
 	@Override

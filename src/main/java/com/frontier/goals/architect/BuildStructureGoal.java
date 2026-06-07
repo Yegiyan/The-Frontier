@@ -165,10 +165,13 @@ public class BuildStructureGoal extends Goal
 		structure.getConstructionManager().processTick(world);
 
 		if (consumedMaterialThisTick)
-			SettlementManager.saveSettlements(world.getServer());
+			SettlementManager.requestDeferredSave(world.getServer());
 
 		if (structure.isConstructed())
+		{
+			SettlementManager.requestDeferredSave(world.getServer(), 100);
 			finishAssignedBuild();
+		}
 	}
 
 	@Override
