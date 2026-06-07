@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 public class SettlerNavigation extends MobNavigation
 {
-	private static final int PATH_RECALCULATION_TICKS = 60;
+	private static final int PATH_RECALCULATION_TICKS = 200;
 
 	private final SettlerEntity settler;
 	private final SettlerPathfinder pathfinder;
