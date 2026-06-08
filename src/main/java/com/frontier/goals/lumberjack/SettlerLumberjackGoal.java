@@ -19,6 +19,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.item.BoneMealItem;
 import net.minecraft.item.BlockItem;
@@ -29,6 +30,7 @@ import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.BlockSoundGroup;
 import net.minecraft.sound.SoundCategory;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
@@ -54,6 +56,12 @@ public class SettlerLumberjackGoal extends Goal
 	private static final int NATURAL_LEAF_RADIUS = 5;
 	private static final int AXE_EQUIP_LINGER_TICKS = 100;
 	private static final int REPLANT_DELAY_TICKS = 20;
+	private static final int POST_TREE_DROP_GATHER_TICKS = 20 * 8;
+	private static final double POST_TREE_DROP_SEARCH_RADIUS = 7.0D;
+	private static final double POST_TREE_DROP_SEARCH_HEIGHT = 8.0D;
+	private static final double POST_TREE_DROP_PICKUP_DISTANCE_SQUARED = 6.25D;
+	private static final double SAPLING_DROP_SEARCH_RADIUS = 5.0D;
+	private static final double SAPLING_DROP_SEARCH_HEIGHT = 3.0D;
 	private static final double SAPLING_INSPECTION_DISTANCE_SQUARED = 16.0D;
 	private static final int SAPLING_GROWN_TREE_SEARCH_RADIUS = 2;
 	private static final int SAPLING_GROWN_TREE_SEARCH_HEIGHT = 12;
@@ -72,9 +80,12 @@ public class SettlerLumberjackGoal extends Goal
 	private BlockPos targetLogPos;
 	private BlockPos targetLeafPos;
 	private BlockPos depositContainerPos;
+	private BlockPos postTreeDropGatherCenter;
+	private Item postTreeDropSaplingItem;
 	private boolean depositingLogs;
 	private boolean depositAfterTree;
 	private int leavesClearedForTree;
+	private int postTreeDropGatherUntilAge;
 	private int nextWorkAge;
 	private int nextSearchAge;
 	private int nextSaplingInspectionAge;
@@ -109,6 +120,9 @@ public class SettlerLumberjackGoal extends Goal
 
 		if (!lumberjack.shouldWorkAsLumberjack())
 			return false;
+
+		if (hasPostTreeDropGathering())
+			return isGatheringPostTreeDrops() || finishPostTreeDropGathering(world);
 
 		if (pendingReplantTree != null)
 			return true;
@@ -190,6 +204,9 @@ public class SettlerLumberjackGoal extends Goal
 		if (lumberjack.shouldTryAcquireBoneMeal() && shouldYieldForBoneMealWork(world))
 			return false;
 
+		if (hasPostTreeDropGathering())
+			return isGatheringPostTreeDrops() || finishPostTreeDropGathering(world);
+
 		if (saplingStorageTarget != null)
 		{
 			if (lumberjack.isLingeringAfterStorageInteraction() || hasUsableSaplingStorageTarget(world))
@@ -243,6 +260,8 @@ public class SettlerLumberjackGoal extends Goal
 			tickSaplingGathering(world);
 		else if (pendingReplantTree != null)
 			tickPendingReplant(world);
+		else if (isGatheringPostTreeDrops())
+			tickPostTreeDropGathering(world);
 		else if (saplingTargetPos != null && treeTarget == null)
 			tickSaplingInspection(world);
 		else
@@ -269,6 +288,7 @@ public class SettlerLumberjackGoal extends Goal
 		depositingLogs = false;
 		saplingStorageTarget = null;
 		clearPendingReplant();
+		clearPostTreeDropGathering();
 		clearSaplingTarget();
 		repathCooldown = 0;
 		trackedTargetPos = null;
@@ -459,7 +479,8 @@ public class SettlerLumberjackGoal extends Goal
 		if (beginPendingReplant(world, completedTree))
 			return true;
 
-		return continueAfterFinishedTree(world);
+		beginPostTreeDropGathering(world, completedTree);
+		return true;
 	}
 
 	private boolean beginPendingReplant(ServerWorld world, TreeTarget completedTree)
@@ -487,7 +508,156 @@ public class SettlerLumberjackGoal extends Goal
 
 		clearPendingReplant();
 		tryPlantReplacementSapling(world, completedTree);
-		continueAfterFinishedTree(world);
+		beginPostTreeDropGathering(world, completedTree);
+	}
+
+	private void beginPostTreeDropGathering(ServerWorld world, TreeTarget completedTree)
+	{
+		if (completedTree == null)
+		{
+			continueAfterFinishedTree(world);
+			return;
+		}
+
+		postTreeDropGatherCenter = completedTree.base;
+		postTreeDropSaplingItem = getMatchingSaplingItem(completedTree.baseLogState);
+		postTreeDropGatherUntilAge = lumberjack.age + POST_TREE_DROP_GATHER_TICKS;
+		lumberjack.getNavigation().stop();
+		lumberjack.getLookControl().lookAt(completedTree.base.getX() + 0.5D, completedTree.base.getY() + 0.5D, completedTree.base.getZ() + 0.5D);
+	}
+
+	private boolean hasPostTreeDropGathering()
+	{
+		return postTreeDropGatherCenter != null;
+	}
+
+	private boolean isGatheringPostTreeDrops()
+	{
+		return postTreeDropGatherCenter != null && lumberjack.age < postTreeDropGatherUntilAge;
+	}
+
+	private void tickPostTreeDropGathering(ServerWorld world)
+	{
+		if (!isGatheringPostTreeDrops())
+		{
+			finishPostTreeDropGathering(world);
+			return;
+		}
+
+		ItemEntity drop = findNearestPostTreeDrop(world);
+		if (drop == null)
+		{
+			lumberjack.getNavigation().stop();
+			lumberjack.getLookControl().lookAt(postTreeDropGatherCenter.getX() + 0.5D, postTreeDropGatherCenter.getY() + 0.5D, postTreeDropGatherCenter.getZ() + 0.5D);
+			return;
+		}
+
+		double distanceSquared = lumberjack.squaredDistanceTo(drop);
+		lumberjack.getLookControl().lookAt(drop, 30.0F, 30.0F);
+		if (distanceSquared <= POST_TREE_DROP_PICKUP_DISTANCE_SQUARED)
+		{
+			lumberjack.getNavigation().stop();
+			collectPostTreeDrop(drop);
+			return;
+		}
+
+		lumberjack.getNavigation().startMovingTo(drop, speed);
+	}
+
+	private ItemEntity findNearestPostTreeDrop(ServerWorld world)
+	{
+		if (postTreeDropGatherCenter == null)
+			return null;
+
+		Box searchBox = Box.of(Vec3d.ofCenter(postTreeDropGatherCenter), POST_TREE_DROP_SEARCH_RADIUS * 2.0D, POST_TREE_DROP_SEARCH_HEIGHT * 2.0D, POST_TREE_DROP_SEARCH_RADIUS * 2.0D);
+		List<ItemEntity> drops = world.getEntitiesByClass(ItemEntity.class, searchBox, itemEntity -> !itemEntity.cannotPickup() && isPostTreeDrop(itemEntity.getStack()));
+		return drops.stream()
+			.min(Comparator.comparingDouble(drop -> drop.squaredDistanceTo(lumberjack)))
+			.orElse(null);
+	}
+
+	private boolean isPostTreeDrop(ItemStack stack)
+	{
+		if (stack.isEmpty())
+			return false;
+
+		Item item = stack.getItem();
+		return item == Items.STICK
+			|| item == Items.APPLE
+			|| item == postTreeDropSaplingItem;
+	}
+
+	private boolean tryGatherSaplingTendingDrop(ServerWorld world)
+	{
+		ItemEntity drop = findNearestSaplingTendingDrop(world);
+		if (drop == null)
+			return false;
+
+		double distanceSquared = lumberjack.squaredDistanceTo(drop);
+		lumberjack.getLookControl().lookAt(drop, 30.0F, 30.0F);
+		if (distanceSquared <= POST_TREE_DROP_PICKUP_DISTANCE_SQUARED)
+		{
+			collectPostTreeDrop(drop);
+			return true;
+		}
+
+		lumberjack.getNavigation().startMovingTo(drop, speed);
+		return true;
+	}
+
+	private ItemEntity findNearestSaplingTendingDrop(ServerWorld world)
+	{
+		if (saplingTargetPos == null)
+			return null;
+
+		Box searchBox = Box.of(Vec3d.ofCenter(saplingTargetPos), SAPLING_DROP_SEARCH_RADIUS * 2.0D, SAPLING_DROP_SEARCH_HEIGHT * 2.0D, SAPLING_DROP_SEARCH_RADIUS * 2.0D);
+		List<ItemEntity> drops = world.getEntitiesByClass(ItemEntity.class, searchBox, itemEntity -> !itemEntity.cannotPickup() && isSaplingTendingDrop(itemEntity.getStack()));
+		return drops.stream()
+			.min(Comparator.comparingDouble(drop -> drop.squaredDistanceTo(lumberjack)))
+			.orElse(null);
+	}
+
+	private boolean isSaplingTendingDrop(ItemStack stack)
+	{
+		if (stack.isEmpty())
+			return false;
+
+		Item item = stack.getItem();
+		return item == Items.STICK
+			|| item == Items.APPLE
+			|| isSaplingDropItem(item);
+	}
+
+	private boolean isSaplingDropItem(Item item)
+	{
+		return item == Items.OAK_SAPLING
+			|| item == Items.SPRUCE_SAPLING
+			|| item == Items.BIRCH_SAPLING
+			|| item == Items.JUNGLE_SAPLING
+			|| item == Items.ACACIA_SAPLING
+			|| item == Items.DARK_OAK_SAPLING
+			|| item == Items.CHERRY_SAPLING
+			|| item == Items.MANGROVE_PROPAGULE
+			|| item == Items.AZALEA
+			|| item == Items.FLOWERING_AZALEA;
+	}
+
+	private void collectPostTreeDrop(ItemEntity drop)
+	{
+		ItemStack remainder = lumberjack.getInventory().addStack(drop.getStack());
+		if (remainder.isEmpty())
+			drop.discard();
+		else
+			drop.setStack(remainder);
+
+		lumberjack.syncInventory();
+		lumberjack.markDirty();
+	}
+
+	private boolean finishPostTreeDropGathering(ServerWorld world)
+	{
+		clearPostTreeDropGathering();
+		return continueAfterFinishedTree(world);
 	}
 
 	private boolean continueAfterFinishedTree(ServerWorld world)
@@ -627,6 +797,9 @@ public class SettlerLumberjackGoal extends Goal
 		}
 
 		lumberjack.getNavigation().stop();
+		if (tryGatherSaplingTendingDrop(world))
+			return;
+
 		if (lumberjack.age >= nextSaplingInspectionAge)
 		{
 			markSaplingInspected(world, saplingTargetPos);
@@ -1362,6 +1535,13 @@ public class SettlerLumberjackGoal extends Goal
 	private void clearPendingReplant()
 	{
 		pendingReplantTree = null;
+	}
+
+	private void clearPostTreeDropGathering()
+	{
+		postTreeDropGatherCenter = null;
+		postTreeDropSaplingItem = null;
+		postTreeDropGatherUntilAge = 0;
 	}
 
 	private void clearSaplingTarget()
