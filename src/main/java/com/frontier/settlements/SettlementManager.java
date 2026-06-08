@@ -426,6 +426,7 @@ public class SettlementManager
 
 	        // save farm plots
 			NbtList farmPlotsNbt = serializeFarmPlots(settlement.getFarmPlots());
+			NbtCompound treeIndexNbt = settlement.getTreeIndex().writeToNbt();
 
 	        // save statistics
 	        NbtCompound statisticsNbt = new NbtCompound();
@@ -446,6 +447,7 @@ public class SettlementManager
 	        settlementNbt.put("Graves", gravesNbt);
 	        settlementNbt.put("Structures", structuresNbt);
 	        settlementNbt.put("FarmPlots", farmPlotsNbt);
+	        settlementNbt.put("TreeIndex", treeIndexNbt);
 	        settlementNbt.put("Statistics", statisticsNbt);
 
 	        settlementsNbt.put(factionName, settlementNbt);
@@ -596,7 +598,10 @@ public class SettlementManager
 						settlement.setFarmPlots(deserializeFarmPlots(farmPlotsNbt));
 						settlement.restoreFarmerPlotAssignments(server.getOverworld());
 					}
-					settlement.getTreeIndex().requestRebuild();
+					if (settlementNbt.contains("TreeIndex", 10))
+						settlement.getTreeIndex().readFromNbt(settlementNbt.getCompound("TreeIndex"));
+					else
+						settlement.getTreeIndex().requestRebuild();
 	                
 	                // load statistics
 	                NbtCompound statisticsNbt = settlementNbt.getCompound("Statistics");

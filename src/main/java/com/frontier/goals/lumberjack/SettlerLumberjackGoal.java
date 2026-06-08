@@ -167,7 +167,7 @@ public class SettlerLumberjackGoal extends Goal
 			return startDepositing(world);
 
 		nextSearchAge = lumberjack.age + TREE_SEARCH_INTERVAL_TICKS;
-		lumberjack.setSearchingTreesState();
+		setSearchingTreesStateWhenIndexReady();
 		return false;
 	}
 
@@ -403,7 +403,7 @@ public class SettlerLumberjackGoal extends Goal
 
 			if (treeTarget == null)
 			{
-				lumberjack.setSearchingTreesState();
+				setSearchingTreesStateWhenIndexReady();
 				return;
 			}
 		}
@@ -782,7 +782,7 @@ public class SettlerLumberjackGoal extends Goal
 
 			if (!refreshSaplingTarget(world))
 			{
-				lumberjack.setSearchingTreesState();
+				setSearchingTreesStateWhenIndexReady();
 				return;
 			}
 		}
@@ -1074,6 +1074,13 @@ public class SettlerLumberjackGoal extends Goal
 	private SettlementTreeIndex getTreeIndex()
 	{
 		return lumberjack.getSettlement() != null ? lumberjack.getSettlement().getTreeIndex() : null;
+	}
+
+	private void setSearchingTreesStateWhenIndexReady()
+	{
+		SettlementTreeIndex treeIndex = getTreeIndex();
+		if (treeIndex == null || !treeIndex.isRebuilding())
+			lumberjack.setSearchingTreesState();
 	}
 
 	private boolean activateTreeTarget(ServerWorld world, TreeTarget target)

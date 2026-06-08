@@ -16,6 +16,9 @@ import com.frontier.structures.Structure;
 
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.NbtLong;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
@@ -62,6 +65,45 @@ public class SettlementTreeIndex
 		repairColumnIndex = 0;
 		rebuildConsideredTreeBases.clear();
 		repairConsideredTreeBases.clear();
+	}
+
+	public boolean isRebuilding()
+	{
+		return dirty || rebuildInProgress;
+	}
+
+	public NbtCompound writeToNbt()
+	{
+		NbtCompound nbt = new NbtCompound();
+		nbt.put("TreeBases", writePositions(treeBasesByChunk));
+		nbt.put("Saplings", writePositions(saplingsByChunk));
+		return nbt;
+	}
+
+	public void readFromNbt(NbtCompound nbt)
+	{
+		treeBasesByChunk.clear();
+		saplingsByChunk.clear();
+		claimedTreeBases.clear();
+		rebuildConsideredTreeBases.clear();
+		repairConsideredTreeBases.clear();
+
+		if (nbt == null)
+		{
+			requestRebuild();
+			return;
+		}
+
+		readPositions(nbt.getList("TreeBases", 4), treeBasesByChunk);
+		readPositions(nbt.getList("Saplings", 4), saplingsByChunk);
+		dirty = false;
+		rebuildInProgress = false;
+		rebuildChunks = List.of();
+		rebuildChunkIndex = 0;
+		rebuildColumnIndex = 0;
+		repairChunks = List.of();
+		repairChunkIndex = 0;
+		repairColumnIndex = 0;
 	}
 
 	public boolean tickRebuild(ServerWorld world, int maxColumns)
@@ -486,6 +528,32 @@ public class SettlementTreeIndex
 	private static void addToBucket(Map<ChunkPos, Set<BlockPos>> buckets, BlockPos pos)
 	{
 		buckets.computeIfAbsent(chunkOf(pos), chunk -> new HashSet<>()).add(pos.toImmutable());
+	}
+
+	private static NbtList writePositions(Map<ChunkPos, Set<BlockPos>> buckets)
+	{
+		NbtList positions = new NbtList();
+		Set<BlockPos> written = new HashSet<>();
+		for (Set<BlockPos> bucket : buckets.values())
+		{
+			for (BlockPos pos : bucket)
+			{
+				if (written.add(pos))
+					positions.add(NbtLong.of(pos.asLong()));
+			}
+		}
+
+		return positions;
+	}
+
+	private void readPositions(NbtList positions, Map<ChunkPos, Set<BlockPos>> buckets)
+	{
+		for (int i = 0; i < positions.size(); i++)
+		{
+			BlockPos pos = BlockPos.fromLong(((NbtLong) positions.get(i)).longValue());
+			if (settlement.isWithinTerritory(pos) && !isInsideConstructedStructureBounds(pos))
+				addToBucket(buckets, pos);
+		}
 	}
 
 	private static void removeFromBucket(Map<ChunkPos, Set<BlockPos>> buckets, BlockPos pos)
