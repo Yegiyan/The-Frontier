@@ -4,6 +4,7 @@
 	"compatibilityLevel": "JAVA_17",
 	"mixins": [
 		"MapRendererMixin",
+		"ItemFrameEntityRendererMixin",
 		"MobEntityAccessor",
 		"ZombieEntityMixin",
 		"SkeletonEntityMixin",

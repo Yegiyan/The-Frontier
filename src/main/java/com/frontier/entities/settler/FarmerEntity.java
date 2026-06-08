@@ -43,6 +43,8 @@ public class FarmerEntity extends SettlerEntity
 {
 	private static final TrackedData<Integer> HOE_STATUS = DataTracker.registerData(FarmerEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Integer> FARMER_STATE = DataTracker.registerData(FarmerEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	private static final TrackedData<Boolean> FARM_NORMAL_PLOTS = DataTracker.registerData(FarmerEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+	private static final TrackedData<Boolean> FARM_CUSTOM_PLOTS = DataTracker.registerData(FarmerEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
 	
 	public static final Identifier[] FARMER_TEXTURES_MALE = new Identifier[] {
 			Identifier.of("frontier", "textures/entity/farmer/farmer_male_0.png"),
@@ -166,6 +168,8 @@ public class FarmerEntity extends SettlerEntity
 		super.initDataTracker(builder);
 		builder.add(HOE_STATUS, HOE_STATUS_MISSING);
 		builder.add(FARMER_STATE, FarmerState.IDLE.ordinal());
+		builder.add(FARM_NORMAL_PLOTS, true);
+		builder.add(FARM_CUSTOM_PLOTS, true);
 	}
 
 	@Override
@@ -240,6 +244,11 @@ public class FarmerEntity extends SettlerEntity
 	    if (!isPersistableFarmingActivity(this.currentFarmingActivity))
 	    	this.currentFarmingActivity = FarmerState.PLANT_CROPS;
 
+	    if (nbt.contains("FarmNormalPlots"))
+	    	this.dataTracker.set(FARM_NORMAL_PLOTS, nbt.getBoolean("FarmNormalPlots"));
+	    if (nbt.contains("FarmCustomPlots"))
+	    	this.dataTracker.set(FARM_CUSTOM_PLOTS, nbt.getBoolean("FarmCustomPlots"));
+
 	    waitingForFarmPlotAssignmentRestore = isPersistableFarmingActivity(this.currentFarmingActivity);
 	    this.dataTracker.set(FARMER_STATE, this.currentState.ordinal());
 	    refreshHoeStatus();
@@ -253,6 +262,8 @@ public class FarmerEntity extends SettlerEntity
 	    super.writeCustomDataToNbt(nbt);
 	    nbt.putString("FarmerState", this.currentState.name());
 	    nbt.putString("FarmerActivity", this.currentFarmingActivity.name());
+	    nbt.putBoolean("FarmNormalPlots", shouldFarmNormalPlots());
+	    nbt.putBoolean("FarmCustomPlots", shouldFarmCustomPlots());
 	}
 
 	public FarmerState getState()
@@ -507,9 +518,14 @@ public class FarmerEntity extends SettlerEntity
 		return !assignedFarmPlots.isEmpty();
 	}
 
+	public boolean hasUsableFarmPlotAssignment()
+	{
+		return !assignedFarmlandBlocks.isEmpty();
+	}
+
 	public boolean shouldWorkAtFarmPlot()
 	{
-		if (isMovementPausedForInteraction() || needsUsableHoe() || !hasFarmPlotAssignment())
+		if (isMovementPausedForInteraction() || needsUsableHoe() || !hasUsableFarmPlotAssignment())
 			return false;
 
 		return getWorld() instanceof ServerWorld world && world.isDay();
@@ -530,15 +546,54 @@ public class FarmerEntity extends SettlerEntity
 		Set<BlockPos> farmlandBlockSet = new HashSet<>();
 
 		for (FarmPlot plot : assignedFarmPlots)
+		{
+			if (!canFarmPlot(plot))
+				continue;
+
 			for (BlockPos farmlandBlock : plot.getFarmlandBlocks())
 			{
 				BlockPos immutablePos = farmlandBlock.toImmutable();
 				farmlandBlocks.add(immutablePos);
 				farmlandBlockSet.add(immutablePos);
 			}
+		}
 
 		this.assignedFarmlandBlocks = farmlandBlocks;
 		this.assignedFarmlandBlockSet = farmlandBlockSet;
+	}
+
+	public boolean canFarmPlot(FarmPlot plot)
+	{
+		if (plot == null)
+			return false;
+
+		return plot.isCustom() ? shouldFarmCustomPlots() : shouldFarmNormalPlots();
+	}
+
+	public boolean shouldFarmNormalPlots()
+	{
+		return this.dataTracker.get(FARM_NORMAL_PLOTS);
+	}
+
+	public void setFarmNormalPlots(boolean farmNormalPlots)
+	{
+		this.dataTracker.set(FARM_NORMAL_PLOTS, farmNormalPlots);
+		rebuildAssignedFarmlandCache();
+		if (!getWorld().isClient)
+			refreshPassiveState();
+	}
+
+	public boolean shouldFarmCustomPlots()
+	{
+		return this.dataTracker.get(FARM_CUSTOM_PLOTS);
+	}
+
+	public void setFarmCustomPlots(boolean farmCustomPlots)
+	{
+		this.dataTracker.set(FARM_CUSTOM_PLOTS, farmCustomPlots);
+		rebuildAssignedFarmlandCache();
+		if (!getWorld().isClient)
+			refreshPassiveState();
 	}
 
 	private void refreshHoeStatus()

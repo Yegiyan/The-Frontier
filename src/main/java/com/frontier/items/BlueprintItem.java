@@ -46,6 +46,7 @@ public class BlueprintItem extends Item
 		blueprintNameMap.put("Blueprint: House Small", "HOUSE_SMALL");
 		blueprintNameMap.put("Blueprint: House Medium", "HOUSE_MEDIUM");
 		blueprintNameMap.put("Blueprint: House Large", "HOUSE_LARGE");
+		blueprintNameMap.put("Blueprint: Farm", "FARM");
 	}
 
 	public static void register()
@@ -153,12 +154,20 @@ public class BlueprintItem extends Item
 				Item blueprintItem = itemStackInHand.getItem();
 				String blueprintName = itemStackInHand.getName().getString();
 				boolean isTownHall = "Blueprint: Town Hall".equals(blueprintName);
+				boolean isFarm = "Blueprint: Farm".equals(blueprintName);
 				
 				if (!isTownHall && !hasTownHall(playerData.getFaction()))
 				{
 					if (!context.getWorld().isClient && player instanceof ServerPlayerEntity serverPlayer)
 						Frontier.sendMessage(serverPlayer, "A Town Hall must be constructed before using other blueprints!", Formatting.RED);
 					return ActionResult.FAIL;
+				}
+
+				if (isFarm)
+				{
+					if (!context.getWorld().isClient && player instanceof ServerPlayerEntity serverPlayer)
+						Frontier.sendMessage(serverPlayer, "Place the farm blueprint in an item frame touching a farm plot to designate it.", Formatting.YELLOW);
+					return ActionResult.SUCCESS;
 				}
 
 				// check if the player is trying to place a different blueprint before confirming the previous one

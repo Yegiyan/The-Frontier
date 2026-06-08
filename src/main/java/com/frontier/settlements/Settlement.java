@@ -301,8 +301,12 @@ public class Settlement
             return;
 
         List<FarmPlot> sortedPlots = farmPlots.stream()
+            .filter(plot -> hasEligibleFarmer(farmers, plot))
             .sorted(Comparator.comparing(FarmPlot::getCenter, Settlement::compareBlockPos))
             .toList();
+        if (sortedPlots.isEmpty())
+            return;
+
         int farmersPerPlot = Math.max(1, (farmers.size() + sortedPlots.size() - 1) / sortedPlots.size());
         Map<FarmerEntity, List<FarmPlot>> assignments = new HashMap<>();
 
@@ -418,6 +422,8 @@ public class Settlement
 
         for (UUID farmerUuid : matchingPlot.getAssignedFarmerUuids())
             plot.assignFarmer(farmerUuid);
+
+        plot.setCustom(matchingPlot.isCustom());
     }
 
     private FarmPlot findMatchingPlot(FarmPlot plot, List<FarmPlot> previousPlots)
@@ -482,6 +488,8 @@ public class Settlement
             List<FarmPlot> farmerAssignments = assignments.get(farmer);
             if (farmerAssignments == null || farmerAssignments.contains(plot))
                 continue;
+            if (!farmer.canFarmPlot(plot))
+                continue;
 
             int assignmentCount = farmerAssignments.size();
             if (assignmentCount < fewestAssignments || (assignmentCount == fewestAssignments && isUuidBefore(farmer, leastAssignedFarmer)))
@@ -492,6 +500,15 @@ public class Settlement
         }
 
         return leastAssignedFarmer;
+    }
+
+    private boolean hasEligibleFarmer(List<FarmerEntity> farmers, FarmPlot plot)
+    {
+        for (FarmerEntity farmer : farmers)
+            if (farmer.canFarmPlot(plot))
+                return true;
+
+        return false;
     }
 
     private boolean isUuidBefore(FarmerEntity farmer, FarmerEntity otherFarmer)

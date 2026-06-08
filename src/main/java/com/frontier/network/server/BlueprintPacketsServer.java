@@ -64,6 +64,10 @@ final class BlueprintPacketsServer
 							item = new ItemStack(FrontierItems.BLUEPRINT_HOUSE_LARGE);
 							FrontierUtil.addItemToPlayerInventory(player.getInventory(), item);
 							break;
+						case FARM:
+							item = new ItemStack(FrontierItems.BLUEPRINT_FARM);
+							FrontierUtil.addItemToPlayerInventory(player.getInventory(), item);
+							break;
 						default:
 							item = null;
 							Frontier.LOGGER.error("FrontierPacketsServer() - No blueprint found!");

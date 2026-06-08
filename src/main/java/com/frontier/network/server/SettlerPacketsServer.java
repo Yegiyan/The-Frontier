@@ -2,6 +2,7 @@ package com.frontier.network.server;
 
 import java.util.UUID;
 
+import com.frontier.PlayerData;
 import com.frontier.Frontier;
 import com.frontier.entities.settler.ArchitectEntity;
 import com.frontier.entities.settler.FarmerEntity;
@@ -11,12 +12,15 @@ import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.HireSettler;
 import com.frontier.network.FrontierPayloads;
 import com.frontier.register.FrontierEntities;
+import com.frontier.settlements.Settlement;
+import com.frontier.settlements.SettlementManager;
 import com.frontier.util.FrontierUtil;
 
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.Entity.RemovalReason;
 import net.minecraft.item.ItemStack;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
@@ -119,6 +123,47 @@ final class SettlerPacketsServer
 				}
 				else
 					Frontier.LOGGER.error("FrontierPacketsServer() - Nomad entity not found!");
+			});
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.ToggleFarmerFarmPlotTypes.ID, (payload, context) ->
+		{
+			UUID farmerUuid = payload.farmerUuid();
+			String farmerFaction = payload.farmerFaction();
+			boolean farmNormalPlots = payload.farmNormalPlots();
+			boolean farmCustomPlots = payload.farmCustomPlots();
+
+			var server = context.server();
+			server.execute(() ->
+			{
+				var player = context.player();
+				PlayerData playerData = PlayerData.players.get(player.getUuid());
+				if (playerData == null || !playerData.isLeader())
+					return;
+
+				Settlement settlement = SettlementManager.getSettlement(playerData.getFaction());
+				if (settlement == null || !settlement.getName().equals(farmerFaction))
+					return;
+
+				var settler = settlement.getSettlerByUUID(farmerUuid);
+				if (!(settler instanceof FarmerEntity farmer))
+					return;
+
+				farmer.setFarmNormalPlots(farmNormalPlots);
+				farmer.setFarmCustomPlots(farmCustomPlots);
+
+				ServerWorld world = server.getOverworld();
+				if (world.getEntity(farmerUuid) instanceof FarmerEntity liveFarmer)
+				{
+					liveFarmer.setFarmNormalPlots(farmNormalPlots);
+					liveFarmer.setFarmCustomPlots(farmCustomPlots);
+					farmer = liveFarmer;
+				}
+
+				settlement.assignFarmersToFarmPlots(world);
+				Frontier.LOGGER.info("Set farm plot types for " + farmer.getSettlerName() + ": normal=" + farmer.shouldFarmNormalPlots() + ", custom=" + farmer.shouldFarmCustomPlots());
+				FarmerEntity.saveEntityData(farmer, world);
+				SettlementManager.saveSettlements(server);
 			});
 		});
 	}

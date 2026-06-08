@@ -51,8 +51,8 @@ public class SettlerCardScreen extends FrontierScreen
     private static final Identifier HUNGER_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/white_progress");
     private static final Identifier MORALE_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_background");
     private static final Identifier MORALE_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_progress");
-    private static final Identifier SKILL_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/purple_background");
-    private static final Identifier SKILL_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/purple_progress");
+    private static final Identifier SKILL_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/pink_background");
+    private static final Identifier SKILL_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/pink_progress");
 
     private static final int MAX_VISIBLE_NOTIFICATIONS = 9;
     private static final int NOTIFICATION_GRID_COLUMNS = 3;
@@ -80,6 +80,8 @@ public class SettlerCardScreen extends FrontierScreen
     private ButtonWidget taskButton;
     private ButtonWidget architectButton;
     private CheckboxElement autoRepairCheckbox;
+    private CheckboxElement farmNormalPlotsCheckbox;
+    private CheckboxElement farmCustomPlotsCheckbox;
     private boolean toggleMenu = false;
     private int notificationScrollOffset = 0;
 
@@ -154,6 +156,11 @@ public class SettlerCardScreen extends FrontierScreen
         	addDrawableChild(architectButton);
         	this.autoRepairCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 38, "Auto Repair", 0.50f);
         }
+        else if (settler.getSettlerProfession().equals("Farmer"))
+        {
+        	this.farmNormalPlotsCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 38, "Farm on Normal Plots", 0.50f);
+        	this.farmCustomPlotsCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 56, "Farm on Custom Plots", 0.50f);
+        }
 
         addDrawableChild(cardButton);
         addDrawableChild(taskButton);
@@ -177,6 +184,20 @@ public class SettlerCardScreen extends FrontierScreen
 
             	//TextUtil.drawText(context, textRenderer, Text.literal("TASKS").formatted(), backgroundPosX + 14, backgroundPosY + 16, new Color(255, 255, 255).getRGB(), true, true, 140, TextAlign.LEFT);
             	autoRepairCheckbox.render(context, textRenderer);
+            }
+            else if (settler instanceof FarmerEntity farmer)
+            {
+            	if (farmNormalPlotsCheckbox != null)
+            	{
+            		farmNormalPlotsCheckbox.setChecked(farmer.shouldFarmNormalPlots());
+            		farmNormalPlotsCheckbox.render(context, textRenderer);
+            	}
+
+            	if (farmCustomPlotsCheckbox != null)
+            	{
+            		farmCustomPlotsCheckbox.setChecked(farmer.shouldFarmCustomPlots());
+            		farmCustomPlotsCheckbox.render(context, textRenderer);
+            	}
             }
         }
 
@@ -331,6 +352,27 @@ public class SettlerCardScreen extends FrontierScreen
 
 			ClientPlayNetworking.send(new FrontierPayloads.ToggleArchitectAutoRepair(architect.getUuid(), architect.getSettlerFaction(), autoRepairEnabled));
     		return true;
+    	}
+
+    	if (toggleMenu && settler instanceof FarmerEntity farmer)
+    	{
+    		if (farmNormalPlotsCheckbox != null && farmNormalPlotsCheckbox.isMouseOver((int) mouseX, (int) mouseY))
+    		{
+    			boolean farmNormalPlots = !farmer.shouldFarmNormalPlots();
+    			farmNormalPlotsCheckbox.setChecked(farmNormalPlots);
+    			farmer.setFarmNormalPlots(farmNormalPlots);
+    			ClientPlayNetworking.send(new FrontierPayloads.ToggleFarmerFarmPlotTypes(farmer.getUuid(), farmer.getSettlerFaction(), farmNormalPlots, farmer.shouldFarmCustomPlots()));
+    			return true;
+    		}
+
+    		if (farmCustomPlotsCheckbox != null && farmCustomPlotsCheckbox.isMouseOver((int) mouseX, (int) mouseY))
+    		{
+    			boolean farmCustomPlots = !farmer.shouldFarmCustomPlots();
+    			farmCustomPlotsCheckbox.setChecked(farmCustomPlots);
+    			farmer.setFarmCustomPlots(farmCustomPlots);
+    			ClientPlayNetworking.send(new FrontierPayloads.ToggleFarmerFarmPlotTypes(farmer.getUuid(), farmer.getSettlerFaction(), farmer.shouldFarmNormalPlots(), farmCustomPlots));
+    			return true;
+    		}
     	}
 
     	return super.mouseClicked(mouseX, mouseY, button);

@@ -42,6 +42,7 @@ public final class FrontierPayloads
 		PayloadTypeRegistry.playC2S().register(UpgradeStructure.ID, UpgradeStructure.CODEC);
 		PayloadTypeRegistry.playC2S().register(RepairStructure.ID, RepairStructure.CODEC);
 		PayloadTypeRegistry.playC2S().register(ToggleArchitectAutoRepair.ID, ToggleArchitectAutoRepair.CODEC);
+		PayloadTypeRegistry.playC2S().register(ToggleFarmerFarmPlotTypes.ID, ToggleFarmerFarmPlotTypes.CODEC);
 		PayloadTypeRegistry.playC2S().register(BuyBlueprint.ID, BuyBlueprint.CODEC);
 		PayloadTypeRegistry.playC2S().register(BlueprintPlacement.ID, BlueprintPlacement.CODEC);
 
@@ -426,6 +427,31 @@ public final class FrontierPayloads
 			buf.writeUuid(architectUuid);
 			buf.writeString(architectFaction);
 			buf.writeBoolean(autoRepairEnabled);
+		}
+
+		@Override
+		public CustomPayload.Id<? extends CustomPayload> getId()
+		{
+			return ID;
+		}
+	}
+
+	public record ToggleFarmerFarmPlotTypes(UUID farmerUuid, String farmerFaction, boolean farmNormalPlots, boolean farmCustomPlots) implements CustomPayload
+	{
+		public static final CustomPayload.Id<ToggleFarmerFarmPlotTypes> ID = new CustomPayload.Id<>(id("toggle_farmer_farm_plot_types"));
+		public static final PacketCodec<RegistryByteBuf, ToggleFarmerFarmPlotTypes> CODEC = CustomPayload.codecOf(ToggleFarmerFarmPlotTypes::write, ToggleFarmerFarmPlotTypes::new);
+
+		private ToggleFarmerFarmPlotTypes(RegistryByteBuf buf)
+		{
+			this(buf.readUuid(), buf.readString(32767), buf.readBoolean(), buf.readBoolean());
+		}
+
+		private void write(RegistryByteBuf buf)
+		{
+			buf.writeUuid(farmerUuid);
+			buf.writeString(farmerFaction);
+			buf.writeBoolean(farmNormalPlots);
+			buf.writeBoolean(farmCustomPlots);
 		}
 
 		@Override

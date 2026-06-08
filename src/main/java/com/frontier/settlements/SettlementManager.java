@@ -645,6 +645,7 @@ public class SettlementManager
 				farmersNbt.add(NbtString.of(farmerUuid.toString()));
 
 			plotNbt.put("Blocks", blocksNbt);
+			plotNbt.putBoolean("IsCustom", plot.isCustom());
 			plotNbt.put("AssignedFarmers", farmersNbt);
 			plotsNbt.add(plotNbt);
 		}
@@ -666,7 +667,7 @@ public class SettlementManager
 			if (farmlandBlocks.isEmpty())
 				continue;
 
-			FarmPlot plot = new FarmPlot(farmlandBlocks);
+			FarmPlot plot = new FarmPlot(farmlandBlocks, plotNbt.getBoolean("IsCustom"));
 			NbtList farmersNbt = plotNbt.getList("AssignedFarmers", 8);
 			for (int farmerIndex = 0; farmerIndex < farmersNbt.size(); farmerIndex++)
 			{

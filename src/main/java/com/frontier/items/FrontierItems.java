@@ -15,6 +15,7 @@ public class FrontierItems
 	public static final Item BLUEPRINT_HOUSE_SMALL = register(new BlueprintItem(new Item.Settings().maxCount(1)), "blueprint_house_small");
 	public static final Item BLUEPRINT_HOUSE_MEDIUM = register(new BlueprintItem(new Item.Settings().maxCount(1)), "blueprint_house_medium");
 	public static final Item BLUEPRINT_HOUSE_LARGE = register(new BlueprintItem(new Item.Settings().maxCount(1)), "blueprint_house_large");
+	public static final Item BLUEPRINT_FARM = register(new BlueprintItem(new Item.Settings().maxCount(1)), "blueprint_farm");
 	
 	public static void initialize() {}
 	

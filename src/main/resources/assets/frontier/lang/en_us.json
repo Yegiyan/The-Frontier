@@ -5,5 +5,6 @@
 	"item.frontier.blueprint_warehouse": "Blueprint: Warehouse",
 	"item.frontier.blueprint_house_small": "Blueprint: House Small",
 	"item.frontier.blueprint_house_medium": "Blueprint: House Medium",
-	"item.frontier.blueprint_house_large": "Blueprint: House Large"
+	"item.frontier.blueprint_house_large": "Blueprint: House Large",
+	"item.frontier.blueprint_farm": "Blueprint: Farm"
 }

@@ -13,6 +13,7 @@ import com.frontier.Frontier;
 import com.frontier.PlayerData;
 import com.frontier.items.BlueprintItem;
 import com.frontier.items.FrontierItems;
+import com.frontier.settlements.FarmPlot;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
 import com.frontier.structures.settlement.House;
@@ -49,6 +50,7 @@ public class CustomStructureDesignator
 	private static final int MIN_CEILING_BLOCKS = 8;
 	private static final int MAX_CEILING_HEIGHT = 32;
 	private static final int MAX_FLOOD_FILL_CELLS = 512;
+	private static final int FARM_PLOT_MIN_BLOCKS = 8;
 	private static final int VALIDATION_DELAY_TICKS = 1;
 	private static final int FRAME_MONITOR_INTERVAL_TICKS = 20;
 
@@ -145,6 +147,12 @@ public class CustomStructureDesignator
 			return;
 		}
 
+		if (type == StructureType.FARM)
+		{
+			designateFarmPlot(world, player, itemFrame, settlement);
+			return;
+		}
+
 		BlockPos itemFramePos = itemFrame.getAttachedBlockPos();
 		Entrance entrance = findEntrance(world, itemFramePos, itemFrame.getBlockPos(), itemFrame.getHorizontalFacing());
 		if (entrance == null)
@@ -208,6 +216,144 @@ public class CustomStructureDesignator
 
 		SettlementManager.saveSettlements(world.getServer());
 		Frontier.sendMessage(player, "Designated custom " + structure.getName() + " with " + validation.ceilingPositions.size() + " valid blocks.", Formatting.GREEN);
+	}
+
+	private static void designateFarmPlot(ServerWorld world, ServerPlayerEntity player, ItemFrameEntity itemFrame, Settlement settlement)
+	{
+		FarmPlot plot = findTouchedFarmPlot(world, settlement, itemFrame);
+		if (plot == null)
+		{
+			Frontier.sendMessage(player, "Place the farm blueprint in an item frame touching a scanned farm plot.", Formatting.RED);
+			return;
+		}
+
+		if (!settlement.isWithinTerritory(plot.getCenter()))
+		{
+			Frontier.sendMessage(player, "That farm plot is outside your settlement territory.", Formatting.RED);
+			return;
+		}
+
+		if (plot.isCustom())
+		{
+			Frontier.sendMessage(player, "That farm plot is already designated as custom.", Formatting.YELLOW);
+			return;
+		}
+
+		plot.setCustom(true);
+		SettlementManager.saveSettlements(world.getServer());
+		Frontier.sendMessage(player, "Designated custom farm plot with " + plot.size() + " farmland blocks.", Formatting.GREEN);
+	}
+
+	private static FarmPlot findTouchedFarmPlot(ServerWorld world, Settlement settlement, ItemFrameEntity itemFrame)
+	{
+		Set<BlockPos> touchPositions = getFarmPlotTouchPositions(itemFrame);
+		FarmPlot closestPlot = null;
+		double closestDistance = Double.MAX_VALUE;
+
+		for (FarmPlot plot : settlement.getFarmPlots())
+		{
+			if (!plotTouchesPositions(plot, touchPositions))
+				continue;
+
+			double distance = itemFrame.getPos().squaredDistanceTo(plot.getCenter().getX() + 0.5D, plot.getCenter().getY() + 0.5D, plot.getCenter().getZ() + 0.5D);
+			if (distance < closestDistance)
+			{
+				closestPlot = plot;
+				closestDistance = distance;
+			}
+		}
+
+		if (closestPlot != null)
+			return closestPlot;
+
+		FarmPlot discoveredPlot = discoverTouchedFarmPlot(world, settlement, touchPositions);
+		if (discoveredPlot != null)
+			settlement.getFarmPlots().add(discoveredPlot);
+
+		return discoveredPlot;
+	}
+
+	private static FarmPlot discoverTouchedFarmPlot(ServerWorld world, Settlement settlement, Set<BlockPos> touchPositions)
+	{
+		for (BlockPos touchPos : touchPositions)
+		{
+			if (!settlement.isWithinTerritory(touchPos) || !world.getBlockState(touchPos).isOf(Blocks.FARMLAND))
+				continue;
+
+			List<BlockPos> farmlandBlocks = findConnectedFarmlandBlocks(world, settlement, touchPos);
+			if (farmlandBlocks.size() >= FARM_PLOT_MIN_BLOCKS)
+				return new FarmPlot(farmlandBlocks);
+		}
+
+		return null;
+	}
+
+	private static List<BlockPos> findConnectedFarmlandBlocks(ServerWorld world, Settlement settlement, BlockPos startPos)
+	{
+		List<BlockPos> farmlandBlocks = new ArrayList<>();
+		Set<BlockPos> visited = new HashSet<>();
+		Queue<BlockPos> queue = new ArrayDeque<>();
+
+		visited.add(startPos);
+		queue.add(startPos);
+
+		while (!queue.isEmpty())
+		{
+			BlockPos currentPos = queue.poll();
+			farmlandBlocks.add(currentPos);
+
+			for (Direction direction : Direction.Type.HORIZONTAL)
+			{
+				BlockPos neighbor = currentPos.offset(direction);
+				if (!settlement.isWithinTerritory(neighbor) || visited.contains(neighbor) || !world.getBlockState(neighbor).isOf(Blocks.FARMLAND))
+					continue;
+
+				visited.add(neighbor);
+				queue.add(neighbor);
+			}
+		}
+
+		return farmlandBlocks;
+	}
+
+	private static boolean plotTouchesPositions(FarmPlot plot, Set<BlockPos> touchPositions)
+	{
+		for (BlockPos farmlandBlock : plot.getFarmlandBlocks())
+			if (touchPositions.contains(farmlandBlock))
+				return true;
+
+		return false;
+	}
+
+	private static Set<BlockPos> getFarmPlotTouchPositions(ItemFrameEntity itemFrame)
+	{
+		Set<BlockPos> positions = new HashSet<>();
+		addFarmPlotTouchPositions(positions, itemFrame.getAttachedBlockPos());
+		addFarmPlotTouchPositions(positions, itemFrame.getBlockPos());
+
+		Direction facing = itemFrame.getHorizontalFacing();
+		addFarmPlotTouchPositions(positions, itemFrame.getAttachedBlockPos().offset(facing));
+		addFarmPlotTouchPositions(positions, itemFrame.getAttachedBlockPos().offset(facing.getOpposite()));
+		addFarmPlotTouchPositions(positions, itemFrame.getBlockPos().offset(facing));
+		addFarmPlotTouchPositions(positions, itemFrame.getBlockPos().offset(facing.getOpposite()));
+		return positions;
+	}
+
+	private static void addFarmPlotTouchPositions(Set<BlockPos> positions, BlockPos basePos)
+	{
+		if (basePos == null)
+			return;
+
+		positions.add(basePos);
+		positions.add(basePos.down());
+		positions.add(basePos.up());
+		for (Direction direction : Direction.Type.HORIZONTAL)
+		{
+			BlockPos horizontalPos = basePos.offset(direction);
+			positions.add(horizontalPos);
+			positions.add(horizontalPos.down());
+			positions.add(horizontalPos.up());
+		}
 	}
 
 	private static void monitorCustomStructureFrames(MinecraftServer server)
@@ -782,6 +928,8 @@ public class CustomStructureDesignator
 			return StructureType.HOUSE_MEDIUM;
 		if (item == FrontierItems.BLUEPRINT_HOUSE_LARGE)
 			return StructureType.HOUSE_LARGE;
+		if (item == FrontierItems.BLUEPRINT_FARM)
+			return StructureType.FARM;
 
 		return StructureType.NULL;
 	}
@@ -795,6 +943,7 @@ public class CustomStructureDesignator
 			case HOUSE, HOUSE_TINY, HOUSE_SMALL -> "House Small";
 			case HOUSE_MEDIUM -> "House Medium";
 			case HOUSE_LARGE -> "House Large";
+			case FARM -> "Farm";
 			default -> type.toString();
 		};
 	}

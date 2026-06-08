@@ -29,6 +29,7 @@ public class FrontierItemGroup
 			itemGroup.add(FrontierItems.BLUEPRINT_HOUSE_SMALL);
 			itemGroup.add(FrontierItems.BLUEPRINT_HOUSE_MEDIUM);
 			itemGroup.add(FrontierItems.BLUEPRINT_HOUSE_LARGE);
+			itemGroup.add(FrontierItems.BLUEPRINT_FARM);
 		});
 	}
 }

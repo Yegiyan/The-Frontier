@@ -2,7 +2,6 @@ package com.frontier.client;
 
 import com.frontier.items.BlueprintItem;
 import com.frontier.network.client.FrontierPacketsClient;
-import com.frontier.renderers.BlueprintItemFrameLabelRenderer;
 import com.frontier.renderers.TerritoryRenderer;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -17,7 +16,6 @@ public class FrontierClient implements ClientModInitializer
 	{
 		FrontierPacketsClient.registerClientPacketHandlers();
 		TerritoryRenderer.register();
-		BlueprintItemFrameLabelRenderer.register();
 		BlueprintItem.register();
 	}
 }

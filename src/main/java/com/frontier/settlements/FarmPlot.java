@@ -13,14 +13,19 @@ public class FarmPlot
 {
 	private final List<BlockPos> farmlandBlocks;
 	private final BlockPos center;
-	private final boolean isCustom;
+	private boolean isCustom;
 	private final Set<UUID> assignedFarmerUuids;
 
 	public FarmPlot(List<BlockPos> farmlandBlocks)
 	{
+		this(farmlandBlocks, false);
+	}
+
+	public FarmPlot(List<BlockPos> farmlandBlocks, boolean isCustom)
+	{
 		this.farmlandBlocks = Collections.unmodifiableList(new ArrayList<>(farmlandBlocks));
 		this.center = calculateCenter(this.farmlandBlocks);
-		this.isCustom = false;
+		this.isCustom = isCustom;
 		this.assignedFarmerUuids = new HashSet<>();
 	}
 
@@ -42,6 +47,11 @@ public class FarmPlot
 	public boolean isCustom()
 	{
 		return isCustom;
+	}
+
+	public void setCustom(boolean isCustom)
+	{
+		this.isCustom = isCustom;
 	}
 
 	public Set<UUID> getAssignedFarmerUuids()

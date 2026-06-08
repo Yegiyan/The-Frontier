@@ -25,13 +25,16 @@ public class Frontier implements ModInitializer
 	public static String MOD_ID = "frontier";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
  
-    // Implement dialogue system
+    // Adjust settler GUI icons for morale and skill
+    // Make task list page look better, with important job checks at the top and shared utility checks below
 
-    //  - Use farm blueprint to designate a plot?
-    //  - Farmer can toggle working at only designated plots!
+    // Implement farmer profession tab
+    //  - Implement skill checks
+    //  - Showcase skill unlocks
 
-    // Test more of the mod features for bugs
-    // Adjust some UI elements
+    // Implement lumberjack profession tab
+    // - Implement skill checks
+    // - Showcase skill unlocks
 
     @Override
     public void onInitialize()
