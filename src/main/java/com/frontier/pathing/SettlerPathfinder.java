@@ -422,6 +422,14 @@ class SettlerPathfinder
 		return context.isStandable(pos);
 	}
 
+	boolean isStandable(World world, BlockPos pos)
+	{
+		if (world == null || pos == null)
+			return false;
+
+		return isStandable(new SearchContext(world), pos);
+	}
+
 	private boolean isClearancePassable(World world, BlockPos pos, BlockState state)
 	{
 		if (isBarrier(state))

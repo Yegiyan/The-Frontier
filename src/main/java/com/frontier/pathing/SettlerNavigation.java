@@ -16,7 +16,9 @@ import org.jetbrains.annotations.Nullable;
 
 public class SettlerNavigation extends MobNavigation
 {
-	private static final int PATH_RECALCULATION_TICKS = 200;
+	private static final int PATH_RECALCULATION_TICKS = 60;
+	private static final int PATH_OBSTRUCTION_CHECK_TICKS = 10;
+	private static final int PATH_OBSTRUCTION_LOOKAHEAD_NODES = 5;
 
 	private final SettlerEntity settler;
 	private final SettlerPathfinder pathfinder;
@@ -24,6 +26,7 @@ public class SettlerNavigation extends MobNavigation
 	private BlockPos targetPos;
 	private BlockPos requestedMoveTargetPos;
 	private int targetDistance;
+	private int pathObstructionCheckCooldown;
 
 	public SettlerNavigation(SettlerEntity settler, World world)
 	{
@@ -122,6 +125,7 @@ public class SettlerNavigation extends MobNavigation
 	@Override
 	public void tick()
 	{
+		refreshPathIfObstructed();
 		BlockPos barrierTarget = requestedMoveTargetPos != null ? requestedMoveTargetPos : targetPos;
 		if (barrierTarget != null)
 			doorHandler.tick(barrierTarget, speed);
@@ -167,6 +171,38 @@ public class SettlerNavigation extends MobNavigation
 		}
 
 		return path;
+	}
+
+	private void refreshPathIfObstructed()
+	{
+		if (targetPos == null || currentPath == null || currentPath.isFinished())
+			return;
+
+		if (pathObstructionCheckCooldown > 0)
+		{
+			pathObstructionCheckCooldown--;
+			return;
+		}
+
+		pathObstructionCheckCooldown = PATH_OBSTRUCTION_CHECK_TICKS;
+		if (!isPathAheadStandable(currentPath))
+		{
+			Path refreshedPath = findCustomPath(targetPos, targetDistance, false);
+			currentPath = refreshedPath;
+			lastRecalculateTime = world.getTime();
+			inRecalculationCooldown = false;
+		}
+	}
+
+	private boolean isPathAheadStandable(Path path)
+	{
+		int startIndex = path.getCurrentNodeIndex();
+		int endIndex = Math.min(path.getLength(), startIndex + PATH_OBSTRUCTION_LOOKAHEAD_NODES);
+		for (int index = startIndex; index < endIndex; index++)
+			if (!pathfinder.isStandable(world, path.getNodePos(index)))
+				return false;
+
+		return true;
 	}
 
 	private boolean isBetterPath(Path candidate, Path currentBest)
