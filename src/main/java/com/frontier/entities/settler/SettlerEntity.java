@@ -135,6 +135,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private static final int ITEM_PICKUP_SCAN_INTERVAL_TICKS = 5;
 	private static final int BED_CLAIM_CHECK_INTERVAL_TICKS = 20 * 10;
 	private static final int MAX_SETTLER_STAT = 100;
+	private static final int MAX_SETTLER_SKILL_XP = 12000;
 	private static final int HUNGER_DRAIN_INTERVAL_TICKS = 480;
 	private static final float STARVING_MORALE_LOSS_CHANCE = 0.01F;
 	private static final int MAX_STRUCTURE_CEILING_SCAN_HEIGHT = 32;
@@ -151,6 +152,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		}
 	};
 	private double moveSpeed = 0.5D;
+	private int settlerSkillXp;
 
 	// TODO: settlers without beds should leave the settlement if not housed in time
 	
@@ -1587,6 +1589,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    nbt.putString("Expertise", this.getDataTracker().get(SETTLER_EXPERTISE));
 	    nbt.putInt("Morale", this.getDataTracker().get(SETTLER_MORALE));
 	    nbt.putInt("Skill", this.getDataTracker().get(SETTLER_SKILL));
+	    nbt.putInt("SkillXp", settlerSkillXp);
 	    nbt.putInt("Hunger", this.getDataTracker().get(SETTLER_HUNGER));
 	    nbt.putString("Gender", getSettlerGender());
 	    nbt.putInt("Texture", this.getDataTracker().get(SETTLER_TEXTURE));
@@ -1635,8 +1638,13 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    	this.getDataTracker().set(SETTLER_EXPERTISE, nbt.getString("Expertise"));
 	    if (nbt.contains("Morale"))
 	        this.getDataTracker().set(SETTLER_MORALE, nbt.getInt("Morale"));
-	    if (nbt.contains("Skill"))
-	        this.getDataTracker().set(SETTLER_SKILL, nbt.getInt("Skill"));
+	    if (nbt.contains("SkillXp"))
+	    {
+	    	settlerSkillXp = MathHelper.clamp(nbt.getInt("SkillXp"), 0, MAX_SETTLER_SKILL_XP);
+	    	this.getDataTracker().set(SETTLER_SKILL, getSkillFromXp(settlerSkillXp));
+	    }
+	    else if (nbt.contains("Skill"))
+	    	setSettlerSkill(nbt.getInt("Skill"));
 	    if (nbt.contains("Hunger"))
 	        this.getDataTracker().set(SETTLER_HUNGER, nbt.getInt("Hunger"));
 	    if (nbt.contains("Gender"))
@@ -1695,6 +1703,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    settlerNbt.putString("Expertise", settler.getSettlerExpertise());
 	    settlerNbt.putInt("Morale", settler.getSettlerMorale());
 	    settlerNbt.putInt("Skill", settler.getSettlerSkill());
+	    settlerNbt.putInt("SkillXp", settler.getSettlerSkillXp());
 	    settlerNbt.putInt("Hunger", settler.getSettlerHunger());
 	    settlerNbt.putString("Gender", settler.getSettlerGender());
 	    settlerNbt.putInt("Texture", settler.getSettlerTexture());
@@ -2362,7 +2371,30 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	}
 
 	public void setSettlerSkill(int skill) {
-	    this.dataTracker.set(SETTLER_SKILL, skill);
+		int clampedSkill = MathHelper.clamp(skill, 0, MAX_SETTLER_STAT);
+		this.dataTracker.set(SETTLER_SKILL, clampedSkill);
+		this.settlerSkillXp = getXpFromSkill(clampedSkill);
+	}
+
+	public int getSettlerSkillXp() {
+		return settlerSkillXp;
+	}
+
+	public void addSettlerSkillXp(int amount) {
+		if (amount <= 0 || getSettlerSkill() >= MAX_SETTLER_STAT)
+			return;
+
+		settlerSkillXp = MathHelper.clamp(settlerSkillXp + amount, 0, MAX_SETTLER_SKILL_XP);
+		this.dataTracker.set(SETTLER_SKILL, getSkillFromXp(settlerSkillXp));
+		markDirty();
+	}
+
+	private static int getSkillFromXp(int xp) {
+		return MathHelper.clamp((int) Math.floor(xp * (double) MAX_SETTLER_STAT / MAX_SETTLER_SKILL_XP), 0, MAX_SETTLER_STAT);
+	}
+
+	private static int getXpFromSkill(int skill) {
+		return MathHelper.clamp((int) Math.round(skill * (double) MAX_SETTLER_SKILL_XP / MAX_SETTLER_STAT), 0, MAX_SETTLER_SKILL_XP);
 	}
 	
 	public int getSettlerHunger() {

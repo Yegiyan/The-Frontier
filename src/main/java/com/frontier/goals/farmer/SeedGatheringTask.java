@@ -31,6 +31,7 @@ class SeedGatheringTask
 		FarmerEntity.StorageFetchResult fetchResult = goal.farmer.tickStorageItemsFetch(world, goal.seedStorageTarget, goal.speed);
 		if (fetchResult == FarmerEntity.StorageFetchResult.TRANSFERRED)
 		{
+			goal.farmer.addSettlerSkillXp(SettlerFarmingGoal.SEED_FETCH_SKILL_XP);
 			goal.seedStorageTarget = null;
 			return;
 		}

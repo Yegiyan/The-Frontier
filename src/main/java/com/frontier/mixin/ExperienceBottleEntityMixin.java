@@ -10,12 +10,11 @@ import com.frontier.entities.settler.SettlerEntity;
 import net.minecraft.entity.projectile.thrown.ExperienceBottleEntity;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.MathHelper;
 
 @Mixin(ExperienceBottleEntity.class)
 public class ExperienceBottleEntityMixin
 {
-	private static final int MAX_SETTLER_SKILL = 100;
+	private static final int SKILL_XP_PER_DISPLAY_POINT = 120;
 
 	@Inject(method = "onCollision", at = @At("HEAD"))
 	private void increaseSettlerSkillOnHit(HitResult hitResult, CallbackInfo ci)
@@ -25,8 +24,7 @@ public class ExperienceBottleEntityMixin
 
 		if (entityHitResult.getEntity() instanceof SettlerEntity settler)
 		{
-			settler.setSettlerSkill(MathHelper.clamp(settler.getSettlerSkill() + 1, 0, MAX_SETTLER_SKILL));
-			settler.markDirty();
+			settler.addSettlerSkillXp(SKILL_XP_PER_DISPLAY_POINT);
 		}
 	}
 }

@@ -14,6 +14,7 @@ import com.frontier.goals.farmer.FarmerState;
 import com.frontier.goals.farmer.SettlerFarmingGoal;
 import com.frontier.settlements.FarmPlot;
 import com.frontier.settlements.Settlement;
+import com.frontier.structures.Structure;
 
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityData;
@@ -55,6 +56,7 @@ public class FarmerEntity extends SettlerEntity
 	};
 
 	private boolean searchingForBetterHoe;
+	private boolean searchingForBoneMeal;
 	private boolean readingCustomData;
 	private boolean waitingForFarmPlotAssignmentRestore;
 	private FarmerState currentState = FarmerState.IDLE;
@@ -66,6 +68,8 @@ public class FarmerEntity extends SettlerEntity
 	private ItemStack displayedFarmingHoeStack = ItemStack.EMPTY;
 	private boolean farmingHoeDisplayActive;
 	private int farmingHoeEquippedUntilAge;
+	private int farmWorkInteractionStartAge = -1;
+	private int pendingFarmWorkPauseTicks;
 
 	private static final int HOE_STATUS_READY = 0;
 	private static final int HOE_STATUS_MISSING = 1;
@@ -84,6 +88,9 @@ public class FarmerEntity extends SettlerEntity
 	private static final int DIAMOND_HOE_SKILL = 60;
 	private static final int NETHERITE_HOE_SKILL = 80;
 	private static final int MAX_HOE_SKILL = 100;
+	private static final int BONE_MEAL_SKILL = 50;
+	private static final int BONE_MEAL_TARGET_COUNT_LOW = 16;
+	private static final int BONE_MEAL_TARGET_COUNT_HIGH = 32;
 
 	private static final Item[] HOES_BEST_TO_WORST = new Item[]
 	{
@@ -155,7 +162,55 @@ public class FarmerEntity extends SettlerEntity
 					farmer.setSearchingForBetterHoe(false);
 			}
 		}
-	};	
+	};
+
+	private static final SettlerCraftingRequest BONE_MEAL_CRAFTING_REQUEST = new SettlerCraftingRequest()
+	{
+		@Override
+		public Item[] getOutputCandidatesBestToWorst()
+		{
+			return new Item[] { Items.BONE_MEAL };
+		}
+
+		@Override
+		public boolean canUseOutput(SettlerEntity settler, Item item)
+		{
+			return item == Items.BONE_MEAL
+				&& settler instanceof FarmerEntity farmer
+				&& farmer.canUseBoneMeal();
+		}
+
+		@Override
+		public net.minecraft.block.Block getWorkstationBlock()
+		{
+			return Blocks.CRAFTING_TABLE;
+		}
+
+		@Override
+		public List<Structure> getStorageStructures(SettlerEntity settler)
+		{
+			return settler.getConstructedOwnedWarehouseTownHallStorageStructures();
+		}
+
+		@Override
+		public boolean isSatisfied(SettlerEntity settler)
+		{
+			if (settler.shouldRestInHome())
+				return true;
+
+			if (!(settler instanceof FarmerEntity farmer))
+				return true;
+
+			return !farmer.shouldTryAcquireBoneMeal();
+		}
+
+		@Override
+		public void afterInventoryChanged(SettlerEntity settler)
+		{
+			if (settler instanceof FarmerEntity farmer && farmer.getBoneMealCount() >= farmer.getBoneMealTargetCount())
+				farmer.setSearchingForBoneMeal(false);
+		}
+	};
 
 	public FarmerEntity(EntityType<? extends PathAwareEntity> entityType, World world)
 	{
@@ -183,7 +238,8 @@ public class FarmerEntity extends SettlerEntity
 			if (settler instanceof FarmerEntity farmer)
 				farmer.refreshHoeStatus();
 		}));
-		this.goalSelector.add(4, new SettlerFarmingGoal(this, FARM_PLOT_TRAVEL_SPEED));
+		this.goalSelector.add(4, new SettlerCraftingGoal(this, BONE_MEAL_CRAFTING_REQUEST, HOE_FETCH_SPEED));
+		this.goalSelector.add(5, new SettlerFarmingGoal(this, FARM_PLOT_TRAVEL_SPEED));
 	}
 	
 	@Override
@@ -340,6 +396,26 @@ public class FarmerEntity extends SettlerEntity
 				refreshPassiveState();
 			tickFarmingHoeEquipment();
 		}
+	}
+
+	@Override
+	public void setGuiViewer(java.util.UUID playerUuid)
+	{
+		if (!isMovementPausedForInteraction())
+			farmWorkInteractionStartAge = this.age;
+
+		super.setGuiViewer(playerUuid);
+	}
+
+	@Override
+	public void clearGuiViewer()
+	{
+		boolean wasPausedForInteraction = isMovementPausedForInteraction();
+		super.clearGuiViewer();
+		if (wasPausedForInteraction && !getWorld().isClient && farmWorkInteractionStartAge >= 0)
+			pendingFarmWorkPauseTicks += Math.max(0, this.age - farmWorkInteractionStartAge);
+
+		farmWorkInteractionStartAge = -1;
 	}
 
 	private boolean shouldRunIntervalCheck(int intervalTicks)
@@ -508,6 +584,15 @@ public class FarmerEntity extends SettlerEntity
 		return Collections.unmodifiableList(assignedFarmlandBlocks);
 	}
 
+	public List<BlockPos> getEffectiveAssignedFarmlandBlocks()
+	{
+		int capacity = getEffectiveFarmlandCapacity();
+		if (assignedFarmlandBlocks.size() <= capacity)
+			return Collections.unmodifiableList(assignedFarmlandBlocks);
+
+		return Collections.unmodifiableList(assignedFarmlandBlocks.subList(0, capacity));
+	}
+
 	public boolean hasAssignedFarmland(BlockPos farmlandPos)
 	{
 		return assignedFarmlandBlockSet.contains(farmlandPos);
@@ -529,6 +614,13 @@ public class FarmerEntity extends SettlerEntity
 			return false;
 
 		return getWorld() instanceof ServerWorld world && world.isDay();
+	}
+
+	public int consumeFarmWorkPauseTicks()
+	{
+		int pauseTicks = pendingFarmWorkPauseTicks;
+		pendingFarmWorkPauseTicks = 0;
+		return pauseTicks;
 	}
 
 	public boolean isWithinAssignedFarmPlotRange()
@@ -622,6 +714,12 @@ public class FarmerEntity extends SettlerEntity
 			return;
 
 		if ((needsUsableHoe() || isSearchingForBetterHoe()) && getWorld() instanceof ServerWorld world && SettlerCraftingGoal.hasAvailableWork(this, HOE_CRAFTING_REQUEST, world))
+		{
+			setState(FarmerState.GATHER_TOOLS);
+			return;
+		}
+
+		if (shouldTryAcquireBoneMeal() && getWorld() instanceof ServerWorld world && SettlerCraftingGoal.hasAvailableWork(this, BONE_MEAL_CRAFTING_REQUEST, world))
 		{
 			setState(FarmerState.GATHER_TOOLS);
 			return;
@@ -833,6 +931,143 @@ public class FarmerEntity extends SettlerEntity
 	{
 		int requiredSkill = getHoeRequiredSkill(item);
 		return requiredSkill >= 0 && requiredSkill <= getSettlerSkill();
+	}
+
+	public int getWorkCooldownTicks()
+	{
+		return MathHelper.clamp(200 - (int) Math.round(getSettlerSkill() * 1.9D), 10, 200);
+	}
+
+	public boolean rollFarmWorkSuccess()
+	{
+		return getRandom().nextFloat() < getFarmWorkSuccessChance();
+	}
+
+	public float getFarmWorkSuccessChance()
+	{
+		return MathHelper.clamp(0.4F + getSettlerSkill() * 0.006F, 0.0F, 1.0F);
+	}
+
+	public int getSeedFetchTargetCount()
+	{
+		if (getSettlerSkill() >= 80)
+			return 32;
+		if (getSettlerSkill() <= 20)
+			return MathHelper.clamp(8 + (int) Math.round(getSettlerSkill() * 0.4D), 8, 16);
+
+		return MathHelper.clamp(16 + (int) Math.round((getSettlerSkill() - 20) * 16.0D / 60.0D), 16, 32);
+	}
+
+	public int getEffectiveFarmlandCapacity()
+	{
+		int skill = getSettlerSkill();
+		if (skill <= 20)
+			return interpolateBySkill(skill, 0, 20, 32, 48);
+		if (skill <= 40)
+			return interpolateBySkill(skill, 20, 40, 48, 64);
+		if (skill <= 60)
+			return interpolateBySkill(skill, 40, 60, 64, 96);
+
+		return interpolateBySkill(skill, 60, 100, 96, 128);
+	}
+
+	public boolean shouldSaveSuccessfulHoeDurability()
+	{
+		return getRandom().nextFloat() < getSuccessfulHoeDurabilitySaveChance();
+	}
+
+	public float getSuccessfulHoeDurabilitySaveChance()
+	{
+		int skill = getSettlerSkill();
+		if (skill < 40)
+			return 0.0F;
+		if (skill >= 80)
+			return 0.35F;
+
+		return 0.15F + (skill - 40) * 0.20F / 40.0F;
+	}
+
+	public boolean shouldGrantHarvestBonus()
+	{
+		return getRandom().nextFloat() < getHarvestBonusChance();
+	}
+
+	public float getHarvestBonusChance()
+	{
+		int skill = getSettlerSkill();
+		if (skill < 60)
+			return 0.0F;
+
+		return MathHelper.clamp((skill - 60) * 0.20F / 40.0F, 0.0F, 0.20F);
+	}
+
+	public boolean canUseBoneMeal()
+	{
+		return getSettlerSkill() >= BONE_MEAL_SKILL;
+	}
+
+	public int getBoneMealTargetCount()
+	{
+		return getSettlerSkill() >= 80 ? BONE_MEAL_TARGET_COUNT_HIGH : BONE_MEAL_TARGET_COUNT_LOW;
+	}
+
+	public boolean hasBoneMeal()
+	{
+		return !getBoneMealStack().isEmpty();
+	}
+
+	public int getBoneMealCount()
+	{
+		int count = 0;
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (!stack.isEmpty() && stack.getItem() == Items.BONE_MEAL)
+				count += stack.getCount();
+		}
+
+		return count;
+	}
+
+	public ItemStack getBoneMealStack()
+	{
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack stack = getInventory().getStack(slot);
+			if (!stack.isEmpty() && stack.getItem() == Items.BONE_MEAL)
+				return stack;
+		}
+
+		return ItemStack.EMPTY;
+	}
+
+	public boolean shouldTryAcquireBoneMeal()
+	{
+		return searchingForBoneMeal && canUseBoneMeal() && shouldWorkAtFarmPlot() && getBoneMealCount() < getBoneMealTargetCount();
+	}
+
+	public void setSearchingForBoneMeal(boolean searchingForBoneMeal)
+	{
+		this.searchingForBoneMeal = searchingForBoneMeal;
+	}
+
+	public boolean requestBoneMealIfAvailable(ServerWorld world)
+	{
+		searchingForBoneMeal = true;
+		if (world != null && SettlerCraftingGoal.hasAvailableWork(this, BONE_MEAL_CRAFTING_REQUEST, world))
+			return true;
+
+		searchingForBoneMeal = false;
+		return false;
+	}
+
+	private static int interpolateBySkill(int skill, int lowerSkill, int upperSkill, int lowerValue, int upperValue)
+	{
+		if (upperSkill <= lowerSkill)
+			return upperValue;
+
+		double progress = (skill - lowerSkill) / (double) (upperSkill - lowerSkill);
+		return MathHelper.clamp((int) Math.round(lowerValue + progress * (upperValue - lowerValue)), lowerValue, upperValue);
 	}
 
 	public static int getHoeRequiredSkill(Item item)

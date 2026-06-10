@@ -5,7 +5,6 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
-import static com.frontier.goals.farmer.SettlerFarmingGoal.WORK_COOLDOWN_TICKS;
 import static com.frontier.goals.farmer.SettlerFarmingGoal.WORK_DISTANCE_SQUARED;
 
 class PlantingTask
@@ -38,7 +37,7 @@ class PlantingTask
 			return;
 
 		if (goal.plantSeed(world))
-			goal.nextWorkAge = goal.farmer.age + WORK_COOLDOWN_TICKS;
+			goal.nextWorkAge = goal.farmer.age + goal.farmer.getWorkCooldownTicks();
 		else
 			refreshTarget();
 	}

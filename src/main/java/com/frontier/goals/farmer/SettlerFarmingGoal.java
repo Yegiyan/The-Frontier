@@ -23,6 +23,7 @@ import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.ai.goal.Goal;
 import net.minecraft.item.BlockItem;
+import net.minecraft.item.BoneMealItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -44,7 +45,6 @@ public class SettlerFarmingGoal extends Goal
 {
 	static final double WORK_DISTANCE_SQUARED = 4.0D;
 	static final int REPATH_COOLDOWN_TICKS = 20;
-	static final int WORK_COOLDOWN_TICKS = 20;
 	static final int HOE_EQUIP_LINGER_TICKS = 100;
 	static final int TARGET_STUCK_TIMEOUT_TICKS = 100;
 	static final int SKIPPED_TARGET_COOLDOWN_TICKS = 200;
@@ -52,9 +52,17 @@ public class SettlerFarmingGoal extends Goal
 	static final int CROP_INSPECTION_RANDOM_TICKS = 80;
 	static final int CROP_INSPECTION_HARVEST_CHECK_TICKS = 100;
 	static final int CROP_INSPECTION_SUPPORT_CHECK_TICKS = 200;
-	static final int SEED_FETCH_TARGET_COUNT = 16;
 	static final int FARMLAND_WATER_RADIUS = 4;
 	static final int FARM_BLOCK_SCAN_CACHE_TICKS = 20;
+	static final int TILL_ATTEMPT_SKILL_XP = 3;
+	static final int TILL_SUCCESS_SKILL_XP = 2;
+	static final int PLANT_ATTEMPT_SKILL_XP = 3;
+	static final int PLANT_SUCCESS_SKILL_XP = 2;
+	static final int HARVEST_ATTEMPT_SKILL_XP = 4;
+	static final int HARVEST_SUCCESS_SKILL_XP = 3;
+	static final int SEED_FETCH_SKILL_XP = 3;
+	static final int CROP_INSPECTION_SKILL_XP = 1;
+	static final int BONE_MEAL_SKILL_XP = 2;
 
 	static final Direction[] CARDINAL_DIRECTIONS = new Direction[]
 	{
@@ -126,7 +134,10 @@ public class SettlerFarmingGoal extends Goal
 	{
 		setFarmerStateForMode();
 		repathCooldown = 0;
-		nextWorkAge = farmer.age;
+		int pauseTicks = farmer.consumeFarmWorkPauseTicks();
+		if (pauseTicks > 0 && nextWorkAge > 0)
+			nextWorkAge += pauseTicks;
+		nextWorkAge = Math.max(nextWorkAge, farmer.age);
 		scheduleCropInspectionPriorityChecks();
 	}
 
@@ -448,10 +459,48 @@ public class SettlerFarmingGoal extends Goal
 		return cropInspectionTask.hasUsableTarget();
 	}
 
+	void inspectCrop(ServerWorld world)
+	{
+		if (targetCropPos == null || !isPlantedCrop(world, targetCropPos) || isHarvestableTarget(world, targetCropPos))
+			return;
+
+		farmer.addSettlerSkillXp(CROP_INSPECTION_SKILL_XP);
+		if (!farmer.canUseBoneMeal())
+			return;
+
+		ItemStack boneMealStack = farmer.getBoneMealStack();
+		if (boneMealStack.isEmpty())
+		{
+			farmer.requestBoneMealIfAvailable(world);
+			return;
+		}
+
+		if (BoneMealItem.useOnFertilizable(boneMealStack, world, targetCropPos))
+		{
+			world.syncWorldEvent(1505, targetCropPos, 0);
+			farmer.equipFarmingHoe(boneMealStack, HOE_EQUIP_LINGER_TICKS);
+			farmer.triggerWorkSwing();
+			farmer.addSettlerSkillXp(BONE_MEAL_SKILL_XP);
+			farmer.syncInventory();
+			farmer.markDirty();
+			invalidateFarmBlockScanCaches();
+		}
+	}
+
 	boolean harvestCrop(ServerWorld world)
 	{
 		if (targetCropPos == null || !isHarvestableTarget(world, targetCropPos))
 			return false;
+
+		farmer.addSettlerSkillXp(HARVEST_ATTEMPT_SKILL_XP);
+		if (!farmer.rollFarmWorkSuccess())
+		{
+			damageHoeForFailedWork();
+			farmer.triggerWorkSwing();
+			farmer.syncInventory();
+			farmer.markDirty();
+			return true;
+		}
 
 		BlockState cropState = world.getBlockState(targetCropPos);
 		if (harvestPersistentBlock(world, targetCropPos, cropState))
@@ -459,6 +508,7 @@ public class SettlerFarmingGoal extends Goal
 
 		BlockEntity blockEntity = world.getBlockEntity(targetCropPos);
 		List<ItemStack> drops = Block.getDroppedStacks(cropState, world, targetCropPos, blockEntity, farmer, farmer.getBestUsableHoeStack());
+		addHarvestBonus(cropState, drops);
 		if (!world.breakBlock(targetCropPos, false, farmer, World.MAX_UPDATE_DEPTH))
 			return false;
 
@@ -466,6 +516,7 @@ public class SettlerFarmingGoal extends Goal
 
 		farmer.triggerWorkSwing();
 		playBreakSound(world, targetCropPos, cropState);
+		farmer.addSettlerSkillXp(HARVEST_SUCCESS_SKILL_XP);
 		farmer.syncInventory();
 		farmer.markDirty();
 		invalidateFarmBlockScanCaches();
@@ -479,6 +530,8 @@ public class SettlerFarmingGoal extends Goal
 		{
 			int age = state.get(SweetBerryBushBlock.AGE);
 			int berryCount = 1 + world.getRandom().nextInt(2) + (age == SweetBerryBushBlock.MAX_AGE ? 1 : 0);
+			if (farmer.shouldGrantHarvestBonus())
+				berryCount++;
 			collectDrop(world, pos, new ItemStack(Items.SWEET_BERRIES, berryCount));
 			BlockState harvestedState = state.with(SweetBerryBushBlock.AGE, 1);
 			world.setBlockState(pos, harvestedState, Block.NOTIFY_LISTENERS);
@@ -490,7 +543,7 @@ public class SettlerFarmingGoal extends Goal
 
 		if (CaveVines.hasBerries(state))
 		{
-			collectDrop(world, pos, new ItemStack(Items.GLOW_BERRIES));
+			collectDrop(world, pos, new ItemStack(Items.GLOW_BERRIES, farmer.shouldGrantHarvestBonus() ? 2 : 1));
 			BlockState harvestedState = state.with(CaveVines.BERRIES, false);
 			world.setBlockState(pos, harvestedState, Block.NOTIFY_LISTENERS);
 			world.emitGameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Emitter.of(farmer, harvestedState));
@@ -506,6 +559,7 @@ public class SettlerFarmingGoal extends Goal
 			if (harvestDrops.isEmpty())
 				return false;
 
+			addHarvestBonus(state, harvestDrops);
 			collectDrops(world, pos, harvestDrops);
 			BlockState harvestedState = state.with(ageProperty, getMinAge(ageProperty));
 			world.setBlockState(pos, harvestedState, Block.NOTIFY_LISTENERS);
@@ -521,6 +575,7 @@ public class SettlerFarmingGoal extends Goal
 	void finishPersistentHarvest()
 	{
 		farmer.triggerWorkSwing();
+		farmer.addSettlerSkillXp(HARVEST_SUCCESS_SKILL_XP);
 		farmer.syncInventory();
 		farmer.markDirty();
 		invalidateFarmBlockScanCaches();
@@ -543,6 +598,52 @@ public class SettlerFarmingGoal extends Goal
 			Block.dropStack(world, pos, remainder);
 	}
 
+	void addHarvestBonus(BlockState cropState, List<ItemStack> drops)
+	{
+		if (!farmer.shouldGrantHarvestBonus() || drops.isEmpty())
+			return;
+
+		for (ItemStack drop : drops)
+		{
+			if (!drop.isEmpty() && !isPlantingItemForBlock(drop, cropState.getBlock()))
+			{
+				drop.increment(1);
+				return;
+			}
+		}
+
+		for (ItemStack drop : drops)
+		{
+			if (!drop.isEmpty())
+			{
+				drop.increment(1);
+				return;
+			}
+		}
+	}
+
+	void damageHoeForFailedWork()
+	{
+		ItemStack hoeStack = farmer.getBestUsableHoeStack();
+		if (!hoeStack.isEmpty() && hoeStack.isDamageable())
+		{
+			farmer.equipFarmingHoe(hoeStack, HOE_EQUIP_LINGER_TICKS);
+			damageHoeStack(hoeStack);
+		}
+	}
+
+	void damageHoeStack(ItemStack hoeStack)
+	{
+		if (hoeStack == null || hoeStack.isEmpty() || !hoeStack.isDamageable())
+			return;
+
+		hoeStack.damage(1, farmer, EquipmentSlot.MAINHAND);
+		if (!hoeStack.isEmpty())
+			farmer.updateDisplayedFarmingHoe(hoeStack);
+		else
+			farmer.clearMissingFarmingHoeEquipment();
+	}
+
 	boolean plantSeed(ServerWorld world)
 	{
 		if (seedSlot < 0 || targetCropPos == null)
@@ -551,6 +652,23 @@ public class SettlerFarmingGoal extends Goal
 		ItemStack stack = farmer.getInventory().getStack(seedSlot);
 		if (!isPlantableSeed(stack, world, targetCropPos))
 			return false;
+
+		farmer.addSettlerSkillXp(PLANT_ATTEMPT_SKILL_XP);
+		if (!farmer.rollFarmWorkSuccess())
+		{
+			stack.decrement(1);
+			if (stack.isEmpty())
+			{
+				farmer.getInventory().setStack(seedSlot, ItemStack.EMPTY);
+				seedSlot = -1;
+				targetCropPos = null;
+			}
+
+			farmer.triggerWorkSwing();
+			farmer.syncInventory();
+			farmer.markDirty();
+			return true;
+		}
 
 		Block block = ((BlockItem) stack.getItem()).getBlock();
 		BlockState cropState = block.getDefaultState();
@@ -563,6 +681,7 @@ public class SettlerFarmingGoal extends Goal
 
 		farmer.triggerWorkSwing();
 		playPlantSound(world, targetCropPos, cropState);
+		farmer.addSettlerSkillXp(PLANT_SUCCESS_SKILL_XP);
 		farmer.syncInventory();
 		farmer.markDirty();
 		invalidateFarmBlockScanCaches();
@@ -581,10 +700,22 @@ public class SettlerFarmingGoal extends Goal
 			return false;
 
 		farmer.equipFarmingHoe(hoeStack, HOE_EQUIP_LINGER_TICKS);
+		farmer.addSettlerSkillXp(TILL_ATTEMPT_SKILL_XP);
+		if (!farmer.rollFarmWorkSuccess())
+		{
+			damageHoeStack(hoeStack);
+			farmer.triggerWorkSwing();
+			playTillSound(world, targetCropPos);
+			farmer.syncInventory();
+			farmer.markDirty();
+			return true;
+		}
+
 		if (!world.setBlockState(targetCropPos, Blocks.FARMLAND.getDefaultState()))
 			return false;
 
-		hoeStack.damage(1, farmer, EquipmentSlot.MAINHAND);
+		if (!farmer.shouldSaveSuccessfulHoeDurability())
+			hoeStack.damage(1, farmer, EquipmentSlot.MAINHAND);
 		if (!hoeStack.isEmpty())
 			farmer.updateDisplayedFarmingHoe(hoeStack);
 		else
@@ -592,6 +723,7 @@ public class SettlerFarmingGoal extends Goal
 
 		farmer.triggerWorkSwing();
 		playTillSound(world, targetCropPos);
+		farmer.addSettlerSkillXp(TILL_SUCCESS_SKILL_XP);
 		farmer.syncInventory();
 		farmer.markDirty();
 		invalidateFarmBlockScanCaches();
@@ -615,7 +747,7 @@ public class SettlerFarmingGoal extends Goal
 
 	PlantingTarget findStarterPlantingTarget(ServerWorld world)
 	{
-		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
+		for (BlockPos farmlandPos : farmer.getEffectiveAssignedFarmlandBlocks())
 		{
 			BlockPos cropPos = farmlandPos.up();
 			if (isSkippedWorkTarget(cropPos))
@@ -631,7 +763,7 @@ public class SettlerFarmingGoal extends Goal
 
 	PlantingTarget findStarterPlantingTarget(ServerWorld world, ItemStack seedStack)
 	{
-		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
+		for (BlockPos farmlandPos : farmer.getEffectiveAssignedFarmlandBlocks())
 		{
 			BlockPos cropPos = farmlandPos.up();
 			if (!isSkippedWorkTarget(cropPos) && isPlantableSeed(seedStack, world, cropPos))
@@ -733,7 +865,7 @@ public class SettlerFarmingGoal extends Goal
 			return plantedCropPositionsCache;
 
 		Set<BlockPos> crops = new HashSet<>();
-		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
+		for (BlockPos farmlandPos : farmer.getEffectiveAssignedFarmlandBlocks())
 		{
 			BlockPos cropPos = farmlandPos.up();
 			if (isPlantedCrop(world, cropPos))
@@ -863,7 +995,7 @@ public class SettlerFarmingGoal extends Goal
 				inventoryCount += stack.getCount();
 		}
 
-		return Math.max(0, SEED_FETCH_TARGET_COUNT - inventoryCount);
+		return Math.max(0, farmer.getSeedFetchTargetCount() - inventoryCount);
 	}
 
 	boolean isAllowedPlantingPosition(ServerWorld world, BlockPos farmlandPos)
@@ -881,7 +1013,7 @@ public class SettlerFarmingGoal extends Goal
 
 	boolean isAssignedFarmland(BlockPos farmlandPos)
 	{
-		return farmer.hasAssignedFarmland(farmlandPos);
+		return farmer.getEffectiveAssignedFarmlandBlocks().contains(farmlandPos);
 	}
 
 	Set<BlockPos> getConnectedFarmlandPositions(ServerWorld world)
@@ -892,7 +1024,7 @@ public class SettlerFarmingGoal extends Goal
 		Set<BlockPos> connectedFarmland = new HashSet<>();
 		Set<BlockPos> frontier = new HashSet<>();
 
-		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
+		for (BlockPos farmlandPos : farmer.getEffectiveAssignedFarmlandBlocks())
 			if (world.getBlockState(farmlandPos).isOf(Blocks.FARMLAND) && connectedFarmland.add(farmlandPos))
 				frontier.add(farmlandPos);
 
@@ -920,7 +1052,7 @@ public class SettlerFarmingGoal extends Goal
 	@SuppressWarnings("unused")
 	BlockPos findSampleEmptyFarmlandCropPos(ServerWorld world)
 	{
-		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
+		for (BlockPos farmlandPos : farmer.getEffectiveAssignedFarmlandBlocks())
 			if (isEmptyFarmlandCropPos(world, farmlandPos))
 				return farmlandPos.up();
 		return null;

@@ -3,7 +3,6 @@ package com.frontier.goals.farmer;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.Vec3d;
 
-import static com.frontier.goals.farmer.SettlerFarmingGoal.WORK_COOLDOWN_TICKS;
 import static com.frontier.goals.farmer.SettlerFarmingGoal.WORK_DISTANCE_SQUARED;
 
 class HarvestingTask
@@ -33,7 +32,7 @@ class HarvestingTask
 			return;
 
 		if (goal.harvestCrop(world))
-			goal.nextWorkAge = goal.farmer.age + WORK_COOLDOWN_TICKS;
+			goal.nextWorkAge = goal.farmer.age + goal.farmer.getWorkCooldownTicks();
 		else
 			refreshTarget();
 	}

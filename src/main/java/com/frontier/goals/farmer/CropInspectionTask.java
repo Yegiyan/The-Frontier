@@ -31,7 +31,10 @@ class CropInspectionTask
 
 		goal.farmer.getNavigation().stop();
 		if (goal.farmer.age >= goal.nextCropInspectionAge)
+		{
+			goal.inspectCrop(world);
 			refreshTarget();
+		}
 	}
 
 	boolean refreshTarget()

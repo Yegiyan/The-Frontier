@@ -29,12 +29,14 @@ public class Frontier implements ModInitializer
     // Make task list page look better, with important job checks at the top and shared utility checks below
 
     // Implement farmer profession tab
-    //  - Implement skill checks
+    //  - Should activity also lower hunger?
     //  - Showcase skill unlocks
 
     // Implement lumberjack profession tab
     // - Implement skill checks
     // - Showcase skill unlocks
+
+    // Right clicking 
 
     @Override
     public void onInitialize()
