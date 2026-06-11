@@ -136,7 +136,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private static final int BED_CLAIM_CHECK_INTERVAL_TICKS = 20 * 10;
 	private static final int MAX_SETTLER_STAT = 100;
 	private static final int MAX_SETTLER_SKILL_XP = 12000;
-	private static final int HUNGER_DRAIN_INTERVAL_TICKS = 480;
+	private static final int HUNGER_DRAIN_INTERVAL_TICKS = 20 * 30;
 	private static final float STARVING_MORALE_LOSS_CHANCE = 0.01F;
 	private static final int MAX_STRUCTURE_CEILING_SCAN_HEIGHT = 32;
 	private static final int STRUCTURE_LOOKUP_CACHE_TICKS = 100;

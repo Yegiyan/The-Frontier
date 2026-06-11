@@ -89,6 +89,11 @@ public class SettlerGoToHomeGoal extends Goal
 		if (ownedHouse == null)
 			return null;
 
+		BlockPos claimedBed = settler.getClaimedBed(world);
+		BlockPos nearestBedStandingPos = findNearestStandingPos(world, claimedBed);
+		if (nearestBedStandingPos != null)
+			return nearestBedStandingPos;
+
 		BlockPos nearestStandingPos = findNearestStandingPos(world, settler.getBlockPos());
 		if (nearestStandingPos != null)
 			return nearestStandingPos;

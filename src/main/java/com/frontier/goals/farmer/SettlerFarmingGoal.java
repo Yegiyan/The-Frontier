@@ -63,6 +63,7 @@ public class SettlerFarmingGoal extends Goal
 	static final int SEED_FETCH_SKILL_XP = 3;
 	static final int CROP_INSPECTION_SKILL_XP = 1;
 	static final int BONE_MEAL_SKILL_XP = 2;
+	static final float FARM_WORK_HUNGER_DRAIN_CHANCE = 0.05F;
 
 	static final Direction[] CARDINAL_DIRECTIONS = new Direction[]
 	{
@@ -492,6 +493,7 @@ public class SettlerFarmingGoal extends Goal
 		if (targetCropPos == null || !isHarvestableTarget(world, targetCropPos))
 			return false;
 
+		rollFarmWorkHungerDrain();
 		farmer.addSettlerSkillXp(HARVEST_ATTEMPT_SKILL_XP);
 		if (!farmer.rollFarmWorkSuccess())
 		{
@@ -653,6 +655,7 @@ public class SettlerFarmingGoal extends Goal
 		if (!isPlantableSeed(stack, world, targetCropPos))
 			return false;
 
+		rollFarmWorkHungerDrain();
 		farmer.addSettlerSkillXp(PLANT_ATTEMPT_SKILL_XP);
 		if (!farmer.rollFarmWorkSuccess())
 		{
@@ -700,6 +703,7 @@ public class SettlerFarmingGoal extends Goal
 			return false;
 
 		farmer.equipFarmingHoe(hoeStack, HOE_EQUIP_LINGER_TICKS);
+		rollFarmWorkHungerDrain();
 		farmer.addSettlerSkillXp(TILL_ATTEMPT_SKILL_XP);
 		if (!farmer.rollFarmWorkSuccess())
 		{
@@ -729,6 +733,12 @@ public class SettlerFarmingGoal extends Goal
 		invalidateFarmBlockScanCaches();
 		targetCropPos = null;
 		return true;
+	}
+
+	void rollFarmWorkHungerDrain()
+	{
+		if (farmer.getRandom().nextFloat() < FARM_WORK_HUNGER_DRAIN_CHANCE)
+			farmer.decreaseSettlerHunger(1);
 	}
 
 	PlantingTarget findPlantingTarget(ServerWorld world)
