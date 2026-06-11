@@ -136,6 +136,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private static final int BED_CLAIM_CHECK_INTERVAL_TICKS = 20 * 10;
 	private static final int MAX_SETTLER_STAT = 100;
 	private static final int MAX_SETTLER_SKILL_XP = 12000;
+	public static final int SKILL_XP_PER_DISPLAY_POINT = MAX_SETTLER_SKILL_XP / MAX_SETTLER_STAT;
 	private static final int HUNGER_DRAIN_INTERVAL_TICKS = 20 * 30;
 	private static final float STARVING_MORALE_LOSS_CHANCE = 0.01F;
 	private static final int MAX_STRUCTURE_CEILING_SCAN_HEIGHT = 32;
@@ -226,7 +227,27 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    }
 
 	    boolean isUsingLead = itemStack.getItem() == Items.LEAD;
-	    if (player.getWorld().isClient && playerData.isLeader() && hand.equals(Hand.MAIN_HAND) && !isNomad() && (!isUsingLead || player.shouldCancelInteraction()))
+	    boolean isUsingExperienceBottle = itemStack.getItem() == Items.EXPERIENCE_BOTTLE;
+	    boolean shouldOpenSettlerGui = playerData != null
+	    	&& playerData.isLeader()
+	    	&& hand.equals(Hand.MAIN_HAND)
+	    	&& !isNomad()
+	    	&& (!isUsingLead || player.shouldCancelInteraction())
+	    	&& (!isUsingExperienceBottle || player.shouldCancelInteraction());
+
+	    if (isUsingExperienceBottle)
+	    {
+	    	if (shouldOpenSettlerGui)
+	    	{
+	    		if (player.getWorld().isClient)
+	    			MinecraftClient.getInstance().setScreen(new SettlerCardScreen(this));
+	    		return ActionResult.SUCCESS;
+	    	}
+
+	    	return ActionResult.PASS;
+	    }
+
+	    if (player.getWorld().isClient && shouldOpenSettlerGui)
 	    	MinecraftClient.getInstance().setScreen(new SettlerCardScreen(this));
 	    
 	    //printEntityInfo(player, hand);

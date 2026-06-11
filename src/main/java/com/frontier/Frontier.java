@@ -35,8 +35,6 @@ public class Frontier implements ModInitializer
     // - Implement skill checks
     // - Showcase skill unlocks
 
-    // Right clicking 
-
     @Override
     public void onInitialize()
     {

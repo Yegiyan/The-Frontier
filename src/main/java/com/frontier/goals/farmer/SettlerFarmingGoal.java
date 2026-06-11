@@ -125,7 +125,7 @@ public class SettlerFarmingGoal extends Goal
 	@Override
 	public boolean canStart()
 	{
-		if (farmer.isMovementPausedForInteraction() || !(farmer.getWorld() instanceof ServerWorld world))
+		if (farmer.isMovementPausedForInteraction() || !(farmer.getWorld() instanceof ServerWorld))
 			return false;
 
 		if (farmer.hasInventoryCrops() && farmer.shouldDepositCropsBeforeHome())

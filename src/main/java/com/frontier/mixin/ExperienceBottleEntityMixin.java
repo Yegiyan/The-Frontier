@@ -14,8 +14,6 @@ import net.minecraft.util.hit.HitResult;
 @Mixin(ExperienceBottleEntity.class)
 public class ExperienceBottleEntityMixin
 {
-	private static final int SKILL_XP_PER_DISPLAY_POINT = 120;
-
 	@Inject(method = "onCollision", at = @At("HEAD"))
 	private void increaseSettlerSkillOnHit(HitResult hitResult, CallbackInfo ci)
 	{
@@ -24,7 +22,7 @@ public class ExperienceBottleEntityMixin
 
 		if (entityHitResult.getEntity() instanceof SettlerEntity settler)
 		{
-			settler.addSettlerSkillXp(SKILL_XP_PER_DISPLAY_POINT);
+			settler.addSettlerSkillXp(SettlerEntity.SKILL_XP_PER_DISPLAY_POINT);
 		}
 	}
 }
