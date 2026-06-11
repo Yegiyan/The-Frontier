@@ -78,7 +78,7 @@ public class SettlerCardScreen extends FrontierScreen
 
     private ButtonWidget cardButton;
     private ButtonWidget taskButton;
-    private ButtonWidget architectButton;
+    private ButtonWidget professionButton;
     private CheckboxElement autoRepairCheckbox;
     private CheckboxElement farmNormalPlotsCheckbox;
     private CheckboxElement farmCustomPlotsCheckbox;
@@ -149,15 +149,20 @@ public class SettlerCardScreen extends FrontierScreen
         
         if (settler.getSettlerProfession().equals("Architect"))
         {
-        	this.architectButton = ButtonWidget.builder(Text.literal("Profession"), button ->
+        	this.professionButton = ButtonWidget.builder(Text.literal("Profession"), button ->
         	{
 				ClientPlayNetworking.send(new FrontierPayloads.SettlementResourcesRequestArchitect(settler.getUuid(), settler.getSettlerFaction()));
         	}).dimensions(backgroundPosX + 84, backgroundPosY - 25, 80, 20).build();
-        	addDrawableChild(architectButton);
+        	addDrawableChild(professionButton);
         	this.autoRepairCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 38, "Auto Repair", 0.50f);
         }
-        else if (settler.getSettlerProfession().equals("Farmer"))
+        else if (settler instanceof FarmerEntity farmer)
         {
+        	this.professionButton = ButtonWidget.builder(Text.literal("Profession"), button ->
+        	{
+        		MinecraftClient.getInstance().setScreen(new FarmerScreen(farmer));
+        	}).dimensions(backgroundPosX + 84, backgroundPosY - 25, 80, 20).build();
+        	addDrawableChild(professionButton);
         	this.farmNormalPlotsCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 38, "Farm on Normal Plots", 0.50f);
         	this.farmCustomPlotsCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 56, "Farm on Custom Plots", 0.50f);
         }

@@ -15,7 +15,9 @@ import com.frontier.goals.farmer.SettlerFarmingGoal;
 import com.frontier.settlements.FarmPlot;
 import com.frontier.settlements.Settlement;
 import com.frontier.structures.Structure;
+import com.frontier.structures.StructureType;
 
+import net.minecraft.block.PlantBlock;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EquipmentSlot;
@@ -25,6 +27,7 @@ import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.entity.mob.PathAwareEntity;
+import net.minecraft.item.BlockItem;
 import net.minecraft.item.HoeItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -91,6 +94,8 @@ public class FarmerEntity extends SettlerEntity
 	private static final int BONE_MEAL_SKILL = 50;
 	private static final int BONE_MEAL_TARGET_COUNT_LOW = 16;
 	private static final int BONE_MEAL_TARGET_COUNT_HIGH = 32;
+	private static final int CROP_DEPOSIT_SOURCE_SLOTS_PER_TICK = 1;
+	private static final int CROP_DEPOSIT_ITEMS_PER_TICK = 64;
 
 	private static final Item[] HOES_BEST_TO_WORST = new Item[]
 	{
@@ -378,7 +383,7 @@ public class FarmerEntity extends SettlerEntity
 		if (shouldWaitForFarmPlotAssignmentRestore())
 			return false;
 
-		return !shouldWorkAtFarmPlot() && super.shouldIdleInHome();
+		return !shouldWorkAtFarmPlot() && !shouldDepositCropsBeforeHome() && super.shouldIdleInHome();
 	}
 
 	@Override
@@ -616,6 +621,15 @@ public class FarmerEntity extends SettlerEntity
 		return getWorld() instanceof ServerWorld world && world.isDay();
 	}
 
+	public boolean shouldDepositCropsBeforeHome()
+	{
+		return !isMovementPausedForInteraction()
+			&& getWorld() instanceof ServerWorld world
+			&& !world.isDay()
+			&& hasInventoryCrops()
+			&& findCropDepositContainer(world) != null;
+	}
+
 	public int consumeFarmWorkPauseTicks()
 	{
 		int pauseTicks = pendingFarmWorkPauseTicks;
@@ -701,6 +715,12 @@ public class FarmerEntity extends SettlerEntity
 
 	private void refreshPassiveState()
 	{
+		if (shouldDepositCropsBeforeHome())
+		{
+			setState(FarmerState.DEPOSIT_CROPS);
+			return;
+		}
+
 		if (shouldRestInHome())
 		{
 			if (getWorld() instanceof ServerWorld world && isInsideOwnedHouse(world))
@@ -1044,6 +1064,113 @@ public class FarmerEntity extends SettlerEntity
 	public boolean shouldTryAcquireBoneMeal()
 	{
 		return searchingForBoneMeal && canUseBoneMeal() && shouldWorkAtFarmPlot() && getBoneMealCount() < getBoneMealTargetCount();
+	}
+
+	public boolean hasInventoryCrops()
+	{
+		return hasDepositableFarmResources();
+	}
+
+	public boolean hasDepositableFarmResources()
+	{
+		for (int slot = 0; slot < getInventory().size(); slot++)
+			if (getFarmResourceDepositCount(getInventory().getStack(slot)) > 0)
+				return true;
+
+		return false;
+	}
+
+	public BlockPos findCropDepositContainer(ServerWorld world)
+	{
+		return findCropDepositContainer(world, List.of());
+	}
+
+	public BlockPos findCropDepositContainer(ServerWorld world, List<BlockPos> excludedContainers)
+	{
+		BlockPos warehouseContainer = findDepositContainerInStructures(world, StructureType.WAREHOUSE, excludedContainers);
+		if (warehouseContainer != null)
+			return warehouseContainer;
+
+		return findDepositContainerInStructures(world, StructureType.TOWNHALL, excludedContainers);
+	}
+
+	public StorageFetchResult tickDepositCropsToStorage(ServerWorld world, BlockPos containerPos, double speed)
+	{
+		return tickInventoryItemsDepositToContainer(world, containerPos, this::getFarmResourceDepositCount, speed, CROP_DEPOSIT_SOURCE_SLOTS_PER_TICK, CROP_DEPOSIT_ITEMS_PER_TICK, true);
+	}
+
+	private int getFarmResourceDepositCount(ItemStack stack)
+	{
+		if (stack == null || stack.isEmpty() || !isFarmResourceItem(stack.getItem()))
+			return 0;
+
+		if (!shouldKeepFarmResource(stack.getItem()))
+			return stack.getCount();
+
+		return Math.max(0, getInventoryItemCount(stack.getItem()) - getSeedFetchTargetCount());
+	}
+
+	private int getInventoryItemCount(Item item)
+	{
+		int count = 0;
+		for (int slot = 0; slot < getInventory().size(); slot++)
+		{
+			ItemStack inventoryStack = getInventory().getStack(slot);
+			if (!inventoryStack.isEmpty() && inventoryStack.getItem() == item)
+				count += inventoryStack.getCount();
+		}
+
+		return count;
+	}
+
+	private static boolean shouldKeepFarmResource(Item item)
+	{
+		return item == Items.WHEAT_SEEDS
+			|| item == Items.BEETROOT_SEEDS
+			|| item == Items.MELON_SEEDS
+			|| item == Items.PUMPKIN_SEEDS
+			|| item == Items.CARROT
+			|| item == Items.POTATO;
+	}
+
+	private static boolean isFarmResourceItem(Item item)
+	{
+		return item == Items.WHEAT
+			|| item == Items.WHEAT_SEEDS
+			|| item == Items.BEETROOT
+			|| item == Items.BEETROOT_SEEDS
+			|| item == Items.CARROT
+			|| item == Items.POTATO
+			|| item == Items.POISONOUS_POTATO
+			|| item == Items.MELON_SLICE
+			|| item == Items.MELON_SEEDS
+			|| item == Items.PUMPKIN
+			|| item == Items.PUMPKIN_SEEDS
+			|| item == Items.SWEET_BERRIES
+			|| item == Items.GLOW_BERRIES
+			|| item == Items.NETHER_WART
+			|| item == Items.COCOA_BEANS
+			|| item instanceof BlockItem blockItem && blockItem.getBlock() instanceof PlantBlock;
+	}
+
+	private BlockPos findDepositContainerInStructures(ServerWorld world, StructureType structureType, List<BlockPos> excludedContainers)
+	{
+		Settlement settlement = getSettlement();
+		if (world == null || settlement == null)
+			return null;
+
+		for (Structure structure : settlement.getStructures())
+		{
+			if (!structure.isConstructed() || structure.getType() != structureType)
+				continue;
+
+			List<BlockPos> containerPositions = getStorageContainerPositions(world, structure);
+			for (BlockPos containerPos : containerPositions)
+				if (excludedContainers == null || !excludedContainers.contains(containerPos))
+					return containerPos;
+		}
+
+		return null;
 	}
 
 	public void setSearchingForBoneMeal(boolean searchingForBoneMeal)

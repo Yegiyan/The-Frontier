@@ -44,7 +44,7 @@ public class SettlerLumberjackGoal extends Goal
 	static final int TREE_RETRY_COOLDOWN_TICKS = 20 * 20;
 	static final int TREE_SEARCH_INTERVAL_TICKS = 20 * 5;
 	static final int SAPLING_INSPECTION_MIN_TICKS = 20;
-	static final int SAPLING_INSPECTION_RANDOM_TICKS = 40;
+	static final int SAPLING_INSPECTION_RANDOM_TICKS = 180;
 	static final int SAPLING_INSPECTION_COOLDOWN_TICKS = 20 * 8;
 	static final int MAX_TREE_LOGS = 96;
 	static final int BREAK_UPDATE_DEPTH = 1;
@@ -63,7 +63,7 @@ public class SettlerLumberjackGoal extends Goal
 	static final double POST_TREE_DROP_PICKUP_DISTANCE_SQUARED = 6.25D;
 	static final double SAPLING_DROP_SEARCH_RADIUS = 5.0D;
 	static final double SAPLING_DROP_SEARCH_HEIGHT = 6.0D;
-	static final double SAPLING_INSPECTION_DISTANCE_SQUARED = 16.0D;
+	static final double SAPLING_INSPECTION_DISTANCE_SQUARED = 4.0D;
 	static final int SAPLING_GROWN_TREE_SEARCH_RADIUS = 2;
 	static final int SAPLING_GROWN_TREE_SEARCH_HEIGHT = 12;
 

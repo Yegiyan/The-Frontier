@@ -94,6 +94,7 @@ public class SettlerFarmingGoal extends Goal
 	private final CropInspectionTask cropInspectionTask = new CropInspectionTask(this);
 	FarmingMode mode = FarmingMode.PLANTING_SEEDS;
 	BlockPos targetCropPos;
+	BlockPos depositContainerPos;
 	FarmerEntity.StorageItemsTarget seedStorageTarget;
 	int seedSlot = -1;
 	int repathCooldown;
@@ -106,6 +107,7 @@ public class SettlerFarmingGoal extends Goal
 	int trackedTargetLastProgressAge;
 	double trackedTargetBestDistanceSquared;
 	final Map<BlockPos, Integer> skippedWorkTargets = new HashMap<>();
+	final List<BlockPos> skippedDepositContainers = new ArrayList<>();
 	Set<BlockPos> plantedCropPositionsCache = Collections.emptySet();
 	int plantedCropPositionsCacheAge = Integer.MIN_VALUE;
 	Set<BlockPos> connectedFarmlandCache = Collections.emptySet();
@@ -123,6 +125,15 @@ public class SettlerFarmingGoal extends Goal
 	@Override
 	public boolean canStart()
 	{
+		if (farmer.isMovementPausedForInteraction() || !(farmer.getWorld() instanceof ServerWorld world))
+			return false;
+
+		if (farmer.hasInventoryCrops() && farmer.shouldDepositCropsBeforeHome())
+		{
+			mode = FarmingMode.DEPOSITING_CROPS;
+			return refreshTargetForMode();
+		}
+
 		if (!canWorkToday())
 			return false;
 
@@ -145,6 +156,11 @@ public class SettlerFarmingGoal extends Goal
 	@Override
 	public boolean shouldContinue()
 	{
+		if (mode == FarmingMode.DEPOSITING_CROPS)
+			return !farmer.isMovementPausedForInteraction()
+				&& farmer.getWorld() instanceof ServerWorld
+				&& (farmer.isLingeringAfterStorageInteraction() || farmer.hasInventoryCrops() && depositContainerPos != null);
+
 		if (!canWorkToday())
 			return false;
 
@@ -165,7 +181,8 @@ public class SettlerFarmingGoal extends Goal
 	@Override
 	public boolean canStop()
 	{
-		return mode != FarmingMode.GATHERING_SEEDS || !farmer.isLingeringAfterStorageInteraction();
+		return (mode != FarmingMode.GATHERING_SEEDS && mode != FarmingMode.DEPOSITING_CROPS)
+			|| !farmer.isLingeringAfterStorageInteraction();
 	}
 
 	@Override
@@ -173,6 +190,12 @@ public class SettlerFarmingGoal extends Goal
 	{
 		if (!(farmer.getWorld() instanceof ServerWorld world))
 			return;
+
+		if (mode == FarmingMode.DEPOSITING_CROPS)
+		{
+			tickCropDepositing(world);
+			return;
+		}
 
 		switchToHigherPriorityMode(world);
 
@@ -193,6 +216,7 @@ public class SettlerFarmingGoal extends Goal
 	{
 		farmer.getNavigation().stop();
 		targetCropPos = null;
+		depositContainerPos = null;
 		seedStorageTarget = null;
 		seedSlot = -1;
 		repathCooldown = 0;
@@ -277,6 +301,8 @@ public class SettlerFarmingGoal extends Goal
 			return refreshSeedStorageTarget();
 		if (mode == FarmingMode.INSPECTING_CROPS)
 			return refreshInspectingTarget();
+		if (mode == FarmingMode.DEPOSITING_CROPS)
+			return refreshDepositTarget();
 
 		return false;
 	}
@@ -360,6 +386,8 @@ public class SettlerFarmingGoal extends Goal
 			farmer.setState(FarmerState.GATHER_SEEDS);
 		else if (mode == FarmingMode.INSPECTING_CROPS)
 			farmer.setState(FarmerState.INSPECT_CROPS);
+		else if (mode == FarmingMode.DEPOSITING_CROPS)
+			farmer.setState(FarmerState.DEPOSIT_CROPS);
 	}
 
 	boolean hasUsableTargetForMode()
@@ -399,6 +427,44 @@ public class SettlerFarmingGoal extends Goal
 	void tickInspectingCrops(ServerWorld world)
 	{
 		cropInspectionTask.tick(world);
+	}
+
+	void tickCropDepositing(ServerWorld world)
+	{
+		if (depositContainerPos == null && !refreshDepositTarget())
+			return;
+
+		FarmerEntity.StorageFetchResult depositResult = farmer.tickDepositCropsToStorage(world, depositContainerPos, speed);
+		if (depositResult == FarmerEntity.StorageFetchResult.PARTIAL_TRANSFER)
+			return;
+
+		if (depositResult == FarmerEntity.StorageFetchResult.TRANSFERRED)
+		{
+			skippedDepositContainers.clear();
+			if (farmer.hasInventoryCrops())
+				depositContainerPos = null;
+		}
+		else if (depositResult == FarmerEntity.StorageFetchResult.TARGET_MISSING || depositResult == FarmerEntity.StorageFetchResult.TRANSFER_FAILED)
+		{
+			if (depositContainerPos != null && !skippedDepositContainers.contains(depositContainerPos))
+				skippedDepositContainers.add(depositContainerPos);
+			depositContainerPos = null;
+		}
+	}
+
+	boolean refreshDepositTarget()
+	{
+		if (!(farmer.getWorld() instanceof ServerWorld world))
+			return false;
+
+		depositContainerPos = farmer.findCropDepositContainer(world, skippedDepositContainers);
+		if (depositContainerPos == null)
+		{
+			skippedDepositContainers.clear();
+			depositContainerPos = farmer.findCropDepositContainer(world, skippedDepositContainers);
+		}
+
+		return depositContainerPos != null;
 	}
 
 	boolean refreshHarvestingTarget()
@@ -1488,7 +1554,8 @@ public class SettlerFarmingGoal extends Goal
 		HARVESTING_CROPS,
 		TILLING_LAND,
 		GATHERING_SEEDS,
-		INSPECTING_CROPS
+		INSPECTING_CROPS,
+		DEPOSITING_CROPS
 	}
 
 	record PlantingTarget(BlockPos cropPos, int seedSlot) {}
