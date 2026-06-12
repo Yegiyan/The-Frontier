@@ -92,10 +92,12 @@ class ReplantTask
 		if (!world.setBlockState(plantPos, saplingState, Block.NOTIFY_ALL))
 			return;
 
+		goal.rollLumberjackWorkHungerDrain();
 		ItemStack saplingStack = goal.lumberjack.getInventory().getStack(saplingSlot);
 		saplingStack.decrement(1);
 		goal.lumberjack.triggerWorkSwing();
 		goal.playPlaceSound(world, plantPos, saplingState);
+		goal.lumberjack.addSettlerSkillXp(SettlerLumberjackGoal.SAPLING_REPLANT_SKILL_XP);
 		goal.lumberjack.syncInventory();
 		goal.lumberjack.markDirty();
 		SettlementTreeIndex treeIndex = goal.getTreeIndex();

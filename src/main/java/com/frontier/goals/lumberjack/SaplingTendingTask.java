@@ -100,6 +100,7 @@ class SaplingTendingTask
 		{
 			world.syncWorldEvent(1505, goal.saplingTargetPos, 0);
 			goal.lumberjack.setSearchingForBoneMeal(false);
+			goal.lumberjack.addSettlerSkillXp(SettlerLumberjackGoal.BONE_MEAL_SKILL_XP);
 			goal.lumberjack.syncInventory();
 			goal.lumberjack.markDirty();
 			if (!goal.hasUsableSaplingTarget(world))
@@ -150,6 +151,7 @@ class SaplingTendingTask
 		SettlerEntity.StorageFetchResult fetchResult = goal.lumberjack.tickStorageItemsFetch(world, goal.saplingStorageTarget, goal.speed);
 		if (fetchResult == SettlerEntity.StorageFetchResult.TRANSFERRED)
 		{
+			goal.lumberjack.addSettlerSkillXp(SettlerLumberjackGoal.SAPLING_FETCH_SKILL_XP);
 			goal.saplingStorageTarget = null;
 			return;
 		}

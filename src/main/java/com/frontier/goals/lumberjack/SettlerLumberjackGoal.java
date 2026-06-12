@@ -73,6 +73,14 @@ public class SettlerLumberjackGoal extends Goal
 	static final int JOURNEYMAN_TREE_DEPOSIT_BATCH_SIZE = 15;
 	static final int EXPERT_TREE_DEPOSIT_BATCH_SIZE = 20;
 	static final int MASTER_TREE_DEPOSIT_BATCH_SIZE = 25;
+	static final int LOG_CUT_SKILL_XP = 3;
+	static final int LEAF_CLEAR_SKILL_XP = 1;
+	static final int SAPLING_INSPECTION_SKILL_XP = 1;
+	static final int SAPLING_REPLANT_SKILL_XP = 2;
+	static final int SAPLING_FETCH_SKILL_XP = 1;
+	static final int BONE_MEAL_SKILL_XP = 2;
+	static final int POST_TREE_DROP_GATHER_SKILL_XP = 1;
+	static final float LUMBERJACK_WORK_HUNGER_DRAIN_CHANCE = 0.05F;
 
 	final LumberjackEntity lumberjack;
 	final double speed;
@@ -370,6 +378,12 @@ public class SettlerLumberjackGoal extends Goal
 		return NOVICE_TREE_DEPOSIT_BATCH_SIZE;
 	}
 
+	void rollLumberjackWorkHungerDrain()
+	{
+		if (lumberjack.getRandom().nextFloat() < LUMBERJACK_WORK_HUNGER_DRAIN_CHANCE)
+			lumberjack.decreaseSettlerHunger(1);
+	}
+
 	void tickCutting(ServerWorld world)
 	{
 		cuttingTask.tick(world);
@@ -504,6 +518,9 @@ public class SettlerLumberjackGoal extends Goal
 
 		if (collectedAny && hasPostTreeDropGathering())
 			postTreeDropGatherUntilAge += POST_TREE_DROP_PICKUP_EXTENSION_TICKS;
+
+		if (collectedAny)
+			lumberjack.addSettlerSkillXp(POST_TREE_DROP_GATHER_SKILL_XP);
 
 		lumberjack.syncInventory();
 		lumberjack.markDirty();
@@ -907,6 +924,7 @@ public class SettlerLumberjackGoal extends Goal
 		if (!world.breakBlock(logPos, false, lumberjack, BREAK_UPDATE_DEPTH))
 			return false;
 
+		rollLumberjackWorkHungerDrain();
 		collectDrops(world, logPos, drops);
 		axeStack.damage(1, lumberjack, EquipmentSlot.MAINHAND);
 		if (!axeStack.isEmpty())
@@ -916,6 +934,7 @@ public class SettlerLumberjackGoal extends Goal
 
 		lumberjack.triggerWorkSwing();
 		playBreakSound(world, logPos, logState);
+		lumberjack.addSettlerSkillXp(LOG_CUT_SKILL_XP);
 		lumberjack.syncInventory();
 		lumberjack.markDirty();
 		return true;
@@ -1208,6 +1227,7 @@ public class SettlerLumberjackGoal extends Goal
 			return;
 
 		inspectedSaplings.put(saplingPos.toImmutable(), lumberjack.age + SAPLING_INSPECTION_COOLDOWN_TICKS);
+		lumberjack.addSettlerSkillXp(SAPLING_INSPECTION_SKILL_XP);
 		nextWorkAge = lumberjack.age + WORK_COOLDOWN_TICKS;
 
 		SettlementTreeIndex treeIndex = getTreeIndex();

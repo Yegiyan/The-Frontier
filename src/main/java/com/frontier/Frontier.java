@@ -35,6 +35,8 @@ public class Frontier implements ModInitializer
     // - Implement skill checks
     // - Showcase skill unlocks
 
+    // Designated structures occasionally are no longer detected on world reload?
+
     @Override
     public void onInitialize()
     {

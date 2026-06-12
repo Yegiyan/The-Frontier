@@ -68,6 +68,7 @@ class LeafClearingTask
 
 		if (world.breakBlock(goal.targetLeafPos, false, goal.lumberjack, BREAK_UPDATE_DEPTH))
 		{
+			goal.rollLumberjackWorkHungerDrain();
 			goal.collectDrops(world, goal.targetLeafPos, drops);
 			if (useShears)
 			{
@@ -81,6 +82,7 @@ class LeafClearingTask
 			goal.playBreakSound(world, goal.targetLeafPos, leafState);
 			goal.lumberjack.syncInventory();
 			goal.lumberjack.markDirty();
+			goal.lumberjack.addSettlerSkillXp(SettlerLumberjackGoal.LEAF_CLEAR_SKILL_XP);
 			goal.leavesClearedForTree++;
 			goal.nextWorkAge = goal.lumberjack.age + WORK_COOLDOWN_TICKS;
 		}
@@ -121,12 +123,14 @@ class LeafClearingTask
 		List<ItemStack> drops = new ArrayList<>(Block.getDroppedStacks(leafState, world, goal.targetLeafPos, blockEntity, goal.lumberjack, ItemStack.EMPTY));
 		if (world.breakBlock(goal.targetLeafPos, false, goal.lumberjack, BREAK_UPDATE_DEPTH))
 		{
+			goal.rollLumberjackWorkHungerDrain();
 			goal.collectDrops(world, goal.targetLeafPos, drops);
 			goal.lumberjack.clearLumberjackAxeEquipment();
 			goal.lumberjack.triggerWorkSwing();
 			goal.playBreakSound(world, goal.targetLeafPos, leafState);
 			goal.lumberjack.syncInventory();
 			goal.lumberjack.markDirty();
+			goal.lumberjack.addSettlerSkillXp(SettlerLumberjackGoal.LEAF_CLEAR_SKILL_XP);
 			goal.leavesClearedForTree++;
 			goal.nextWorkAge = goal.lumberjack.age + WORK_COOLDOWN_TICKS;
 		}
