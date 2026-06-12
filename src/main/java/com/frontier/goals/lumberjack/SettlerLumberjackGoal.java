@@ -61,11 +61,18 @@ public class SettlerLumberjackGoal extends Goal
 	static final double POST_TREE_DROP_SEARCH_RADIUS = 7.0D;
 	static final double POST_TREE_DROP_SEARCH_HEIGHT = 6.0D;
 	static final double POST_TREE_DROP_PICKUP_DISTANCE_SQUARED = 6.25D;
+	static final int POST_TREE_LEAF_CLEAR_RADIUS = 5;
+	static final int POST_TREE_LEAF_CLEAR_HEIGHT = 8;
 	static final double SAPLING_DROP_SEARCH_RADIUS = 5.0D;
 	static final double SAPLING_DROP_SEARCH_HEIGHT = 6.0D;
 	static final double SAPLING_INSPECTION_DISTANCE_SQUARED = 4.0D;
 	static final int SAPLING_GROWN_TREE_SEARCH_RADIUS = 2;
 	static final int SAPLING_GROWN_TREE_SEARCH_HEIGHT = 12;
+	static final int NOVICE_TREE_DEPOSIT_BATCH_SIZE = 5;
+	static final int APPRENTICE_TREE_DEPOSIT_BATCH_SIZE = 10;
+	static final int JOURNEYMAN_TREE_DEPOSIT_BATCH_SIZE = 15;
+	static final int EXPERT_TREE_DEPOSIT_BATCH_SIZE = 20;
+	static final int MASTER_TREE_DEPOSIT_BATCH_SIZE = 25;
 
 	final LumberjackEntity lumberjack;
 	final double speed;
@@ -97,6 +104,7 @@ public class SettlerLumberjackGoal extends Goal
 	int nextSearchAge;
 	int nextSaplingInspectionAge;
 	int repathCooldown;
+	int treesCutSinceDeposit;
 	BlockPos trackedTargetPos;
 	int trackedTargetStartAge;
 	int trackedTargetLastProgressAge;
@@ -330,6 +338,38 @@ public class SettlerLumberjackGoal extends Goal
 		depositTask.finish(world);
 	}
 
+	void markTreeCutForDepositBatch()
+	{
+		treesCutSinceDeposit++;
+	}
+
+	void resetTreeDepositBatch()
+	{
+		treesCutSinceDeposit = 0;
+	}
+
+	boolean shouldDepositAfterFinishedTree()
+	{
+		return lumberjack.hasInventoryLogs()
+			&& (!lumberjack.shouldWorkAsLumberjack()
+				|| treesCutSinceDeposit >= getTreeDepositBatchSize());
+	}
+
+	int getTreeDepositBatchSize()
+	{
+		int skill = lumberjack.getSettlerSkill();
+		if (skill >= 100)
+			return MASTER_TREE_DEPOSIT_BATCH_SIZE;
+		if (skill >= 75)
+			return EXPERT_TREE_DEPOSIT_BATCH_SIZE;
+		if (skill >= 50)
+			return JOURNEYMAN_TREE_DEPOSIT_BATCH_SIZE;
+		if (skill >= 25)
+			return APPRENTICE_TREE_DEPOSIT_BATCH_SIZE;
+
+		return NOVICE_TREE_DEPOSIT_BATCH_SIZE;
+	}
+
 	void tickCutting(ServerWorld world)
 	{
 		cuttingTask.tick(world);
@@ -537,6 +577,35 @@ public class SettlerLumberjackGoal extends Goal
 	void tickHandLeafClearing(ServerWorld world)
 	{
 		leafClearingTask.tickHandClearing(world);
+	}
+
+	boolean refreshPostTreeLeafTarget(ServerWorld world)
+	{
+		if (postTreeDropGatherCenter == null || leavesClearedForTree >= MAX_TREE_LEAVES)
+			return false;
+
+		BlockPos bestLeaf = null;
+		double bestDistance = Double.MAX_VALUE;
+		BlockPos min = postTreeDropGatherCenter.add(-POST_TREE_LEAF_CLEAR_RADIUS, 0, -POST_TREE_LEAF_CLEAR_RADIUS);
+		BlockPos max = postTreeDropGatherCenter.add(POST_TREE_LEAF_CLEAR_RADIUS, POST_TREE_LEAF_CLEAR_HEIGHT, POST_TREE_LEAF_CLEAR_RADIUS);
+		for (BlockPos scannedPos : BlockPos.iterate(min, max))
+		{
+			BlockPos leafPos = scannedPos.toImmutable();
+			if (skippedLeafTargets.contains(leafPos)
+				|| !isLeaf(world, leafPos)
+				|| lumberjack.isInsideSettlementStructureBounds(world, leafPos))
+				continue;
+
+			double distance = leafPos.getSquaredDistance(lumberjack.getBlockPos());
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				bestLeaf = leafPos;
+			}
+		}
+
+		targetLeafPos = bestLeaf;
+		return targetLeafPos != null;
 	}
 
 	boolean finishPostTreeDropGathering(ServerWorld world)

@@ -102,6 +102,7 @@ class LeafClearingTask
 		{
 			if (goal.isTargetStuck(goal.targetLeafPos))
 			{
+				goal.skippedLeafTargets.add(goal.targetLeafPos);
 				goal.targetLeafPos = null;
 				return;
 			}
@@ -126,6 +127,7 @@ class LeafClearingTask
 			goal.playBreakSound(world, goal.targetLeafPos, leafState);
 			goal.lumberjack.syncInventory();
 			goal.lumberjack.markDirty();
+			goal.leavesClearedForTree++;
 			goal.nextWorkAge = goal.lumberjack.age + WORK_COOLDOWN_TICKS;
 		}
 

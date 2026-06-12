@@ -42,6 +42,12 @@ class PostTreeDropGatheringTask
 		ItemEntity drop = goal.findNearestPostTreeDrop(world);
 		if (drop == null)
 		{
+			if ((goal.targetLeafPos != null && goal.isLeaf(world, goal.targetLeafPos)) || goal.refreshPostTreeLeafTarget(world))
+			{
+				goal.tickHandLeafClearing(world);
+				return;
+			}
+
 			goal.lumberjack.getNavigation().stop();
 			goal.lumberjack.getLookControl().lookAt(goal.postTreeDropGatherCenter.getX() + 0.5D, goal.postTreeDropGatherCenter.getY() + 0.5D, goal.postTreeDropGatherCenter.getZ() + 0.5D);
 			return;

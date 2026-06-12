@@ -107,6 +107,8 @@ class CuttingTask
 		var treeIndex = goal.getTreeIndex();
 		if (treeIndex != null && completedTree != null)
 			treeIndex.removeTree(completedTree.base);
+		if (completedTree != null)
+			goal.markTreeCutForDepositBatch();
 
 		if (goal.beginPendingReplant(world, completedTree))
 			return true;
@@ -117,7 +119,7 @@ class CuttingTask
 
 	boolean continueAfterFinishedTree(ServerWorld world)
 	{
-		if (goal.lumberjack.hasInventoryLogs())
+		if (goal.shouldDepositAfterFinishedTree())
 		{
 			goal.depositAfterTree = true;
 			return goal.startDepositing(world);

@@ -92,5 +92,6 @@ class DepositTask
 		goal.depositAfterTree = false;
 		goal.depositContainerPos = null;
 		goal.skippedDepositContainers.clear();
+		goal.resetTreeDepositBatch();
 	}
 }
