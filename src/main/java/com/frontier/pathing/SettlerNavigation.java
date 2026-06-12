@@ -19,6 +19,8 @@ public class SettlerNavigation extends MobNavigation
 	private static final int PATH_RECALCULATION_TICKS = 60;
 	private static final int PATH_OBSTRUCTION_CHECK_TICKS = 10;
 	private static final int PATH_OBSTRUCTION_LOOKAHEAD_NODES = 5;
+	private static final int STEP_UP_JUMP_LOOKAHEAD_NODES = 3;
+	private static final double STEP_UP_HORIZONTAL_DISTANCE_SQUARED = 2.35D;
 
 	private final SettlerEntity settler;
 	private final SettlerPathfinder pathfinder;
@@ -126,6 +128,7 @@ public class SettlerNavigation extends MobNavigation
 	public void tick()
 	{
 		refreshPathIfObstructed();
+		jumpForNextStepUp();
 		BlockPos barrierTarget = requestedMoveTargetPos != null ? requestedMoveTargetPos : targetPos;
 		if (barrierTarget != null)
 			doorHandler.tick(barrierTarget, speed);
@@ -203,6 +206,30 @@ public class SettlerNavigation extends MobNavigation
 				return false;
 
 		return true;
+	}
+
+	private void jumpForNextStepUp()
+	{
+		if (currentPath == null || currentPath.isFinished() || !settler.isOnGround())
+			return;
+
+		int startIndex = currentPath.getCurrentNodeIndex();
+		int endIndex = Math.min(currentPath.getLength(), startIndex + STEP_UP_JUMP_LOOKAHEAD_NODES);
+		for (int index = startIndex; index < endIndex; index++)
+		{
+			BlockPos node = currentPath.getNodePos(index);
+			int yOffset = node.getY() - settler.getBlockY();
+			if (yOffset <= 0 || yOffset > 1)
+				continue;
+
+			double dx = node.getX() + 0.5D - settler.getX();
+			double dz = node.getZ() + 0.5D - settler.getZ();
+			if (dx * dx + dz * dz <= STEP_UP_HORIZONTAL_DISTANCE_SQUARED)
+			{
+				settler.getJumpControl().setActive();
+				return;
+			}
+		}
 	}
 
 	private boolean isBetterPath(Path candidate, Path currentBest)
