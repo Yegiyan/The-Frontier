@@ -53,6 +53,7 @@ public class CustomStructureDesignator
 	private static final int FARM_PLOT_MIN_BLOCKS = 8;
 	private static final int VALIDATION_DELAY_TICKS = 1;
 	private static final int FRAME_MONITOR_INTERVAL_TICKS = 20;
+	private static final int FRAME_MONITOR_STARTUP_GRACE_TICKS = 200;
 
 	private static final List<PendingDesignation> pendingDesignations = new ArrayList<>();
 	private static int frameMonitorTicks = 0;
@@ -358,6 +359,9 @@ public class CustomStructureDesignator
 
 	private static void monitorCustomStructureFrames(MinecraftServer server)
 	{
+		if (server.getTicks() < FRAME_MONITOR_STARTUP_GRACE_TICKS)
+			return;
+
 		frameMonitorTicks++;
 		if (frameMonitorTicks < FRAME_MONITOR_INTERVAL_TICKS)
 			return;
@@ -370,10 +374,32 @@ public class CustomStructureDesignator
 		{
 			for (Structure structure : settlement.getStructures())
 			{
-				if (!structure.hasCustomGeometry() || !structure.isActive() || !structure.isConstructed())
+				if (!structure.hasCustomGeometry())
 					continue;
 
-				if (!hasMatchingBlueprintFrame(world, structure))
+				BlueprintFrameState frameState = getBlueprintFrameState(world, structure);
+				if (frameState == BlueprintFrameState.NOT_LOADED)
+					continue;
+
+				if (frameState == BlueprintFrameState.MATCHING)
+				{
+					if (!structure.isActive() || !structure.isConstructed())
+					{
+						structure.setActive(true);
+						structure.setConstructed(true);
+						structure.setConstructing(false);
+						structure.setClearing(false);
+						structure.setRepair(false);
+						structure.setUpgrading(false);
+						structure.clearAssignedArchitectUuid();
+						if (structure instanceof House house)
+							house.refreshBedClaims(world);
+						changed = true;
+					}
+					continue;
+				}
+
+				if (structure.isActive() && structure.isConstructed())
 				{
 					if (structure instanceof House house)
 						house.clearBedClaimsAndRestoreBeds(world);
@@ -392,11 +418,14 @@ public class CustomStructureDesignator
 			SettlementManager.saveSettlements(server);
 	}
 
-	private static boolean hasMatchingBlueprintFrame(ServerWorld world, Structure structure)
+	private static BlueprintFrameState getBlueprintFrameState(ServerWorld world, Structure structure)
 	{
 		BlockPos framePos = structure.getCustomItemFramePos();
 		if (framePos == null)
-			return false;
+			return BlueprintFrameState.MISSING;
+
+		if (!areFrameSearchChunksLoaded(world, framePos))
+			return BlueprintFrameState.NOT_LOADED;
 
 		List<ItemFrameEntity> frames = world.getEntitiesByClass(ItemFrameEntity.class, new Box(framePos).expand(1.0D), itemFrame ->
 			framePos.equals(itemFrame.getAttachedBlockPos()) || framePos.equals(itemFrame.getBlockPos()));
@@ -405,10 +434,25 @@ public class CustomStructureDesignator
 		{
 			ItemStack frameStack = itemFrame.getHeldItemStack();
 			if (!frameStack.isEmpty() && getStructureType(frameStack.getItem()) == structure.getType())
-				return true;
+				return BlueprintFrameState.MATCHING;
 		}
 
-		return false;
+		return BlueprintFrameState.MISSING;
+	}
+
+	private static boolean areFrameSearchChunksLoaded(ServerWorld world, BlockPos framePos)
+	{
+		int minChunkX = (framePos.getX() - 1) >> 4;
+		int maxChunkX = (framePos.getX() + 1) >> 4;
+		int minChunkZ = (framePos.getZ() - 1) >> 4;
+		int maxChunkZ = (framePos.getZ() + 1) >> 4;
+
+		for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+			for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
+				if (!world.isChunkLoaded(chunkX, chunkZ))
+					return false;
+
+		return true;
 	}
 
 	private static boolean hasActiveStructureAtFrame(Settlement settlement, StructureType type, BlockPos entrancePos, BlockPos itemFramePos)
@@ -971,6 +1015,13 @@ public class CustomStructureDesignator
 				&& pos.getZ() >= minPos.getZ()
 				&& pos.getZ() <= maxPos.getZ();
 		}
+	}
+
+	private enum BlueprintFrameState
+	{
+		MATCHING,
+		MISSING,
+		NOT_LOADED
 	}
 
 	private static class PendingDesignation

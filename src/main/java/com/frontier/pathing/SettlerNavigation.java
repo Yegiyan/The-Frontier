@@ -20,6 +20,8 @@ public class SettlerNavigation extends MobNavigation
 	private static final int PATH_OBSTRUCTION_CHECK_TICKS = 10;
 	private static final int PATH_OBSTRUCTION_LOOKAHEAD_NODES = 5;
 	private static final int STEP_UP_JUMP_LOOKAHEAD_NODES = 3;
+	private static final double MIN_STEP_UP_JUMP_HEIGHT = 0.5D;
+	private static final double MAX_STEP_UP_JUMP_HEIGHT = 1.25D;
 	private static final double STEP_UP_HORIZONTAL_DISTANCE_SQUARED = 2.35D;
 
 	private final SettlerEntity settler;
@@ -218,8 +220,8 @@ public class SettlerNavigation extends MobNavigation
 		for (int index = startIndex; index < endIndex; index++)
 		{
 			BlockPos node = currentPath.getNodePos(index);
-			int yOffset = node.getY() - settler.getBlockY();
-			if (yOffset <= 0 || yOffset > 1)
+			double yOffset = node.getY() - settler.getY();
+			if (yOffset < MIN_STEP_UP_JUMP_HEIGHT || yOffset > MAX_STEP_UP_JUMP_HEIGHT)
 				continue;
 
 			double dx = node.getX() + 0.5D - settler.getX();

@@ -27,15 +27,12 @@ public class Frontier implements ModInitializer
  
     // Adjust settler GUI icons for morale and skill
     // Make task list page look better, with important job checks at the top and shared utility checks below
-
-    // Implement farmer profession tab
-    //  - Showcase skill unlocks
-
-    // Implement lumberjack profession tab
-    // - Implement skill checks
-    // - Showcase skill unlocks
-
-    // Designated structures occasionally are no longer detected on world reload?
+    //
+    //   Implement farmer profession tab
+    //      - Showcase skill unlocks
+    //
+    //   Implement lumberjack profession tab
+    //      - Showcase skill unlocks
 
     @Override
     public void onInitialize()
