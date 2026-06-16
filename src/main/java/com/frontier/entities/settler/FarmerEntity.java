@@ -589,15 +589,6 @@ public class FarmerEntity extends SettlerEntity
 		return Collections.unmodifiableList(assignedFarmlandBlocks);
 	}
 
-	public List<BlockPos> getEffectiveAssignedFarmlandBlocks()
-	{
-		int capacity = getEffectiveFarmlandCapacity();
-		if (assignedFarmlandBlocks.size() <= capacity)
-			return Collections.unmodifiableList(assignedFarmlandBlocks);
-
-		return Collections.unmodifiableList(assignedFarmlandBlocks.subList(0, capacity));
-	}
-
 	public boolean hasAssignedFarmland(BlockPos farmlandPos)
 	{
 		return assignedFarmlandBlockSet.contains(farmlandPos);
@@ -978,19 +969,6 @@ public class FarmerEntity extends SettlerEntity
 		return MathHelper.clamp(16 + (int) Math.round((getSettlerSkill() - 20) * 16.0D / 60.0D), 16, 32);
 	}
 
-	public int getEffectiveFarmlandCapacity()
-	{
-		int skill = getSettlerSkill();
-		if (skill <= 20)
-			return interpolateBySkill(skill, 0, 20, 32, 48);
-		if (skill <= 40)
-			return interpolateBySkill(skill, 20, 40, 48, 64);
-		if (skill <= 60)
-			return interpolateBySkill(skill, 40, 60, 64, 96);
-
-		return interpolateBySkill(skill, 60, 100, 96, 128);
-	}
-
 	public boolean shouldSaveSuccessfulHoeDurability()
 	{
 		return getRandom().nextFloat() < getSuccessfulHoeDurabilitySaveChance();
@@ -1186,15 +1164,6 @@ public class FarmerEntity extends SettlerEntity
 
 		searchingForBoneMeal = false;
 		return false;
-	}
-
-	private static int interpolateBySkill(int skill, int lowerSkill, int upperSkill, int lowerValue, int upperValue)
-	{
-		if (upperSkill <= lowerSkill)
-			return upperValue;
-
-		double progress = (skill - lowerSkill) / (double) (upperSkill - lowerSkill);
-		return MathHelper.clamp((int) Math.round(lowerValue + progress * (upperValue - lowerValue)), lowerValue, upperValue);
 	}
 
 	public static int getHoeRequiredSkill(Item item)

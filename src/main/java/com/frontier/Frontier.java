@@ -34,6 +34,8 @@ public class Frontier implements ModInitializer
     //   Implement lumberjack profession tab
     //      - Showcase skill unlocks
 
+    // Fix farmers not harvesting crops (kill current farmer and have a new one try?)
+
     @Override
     public void onInitialize()
     {

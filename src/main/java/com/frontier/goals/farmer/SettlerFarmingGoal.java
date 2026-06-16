@@ -823,7 +823,7 @@ public class SettlerFarmingGoal extends Goal
 
 	PlantingTarget findStarterPlantingTarget(ServerWorld world)
 	{
-		for (BlockPos farmlandPos : farmer.getEffectiveAssignedFarmlandBlocks())
+		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
 		{
 			BlockPos cropPos = farmlandPos.up();
 			if (isSkippedWorkTarget(cropPos))
@@ -839,7 +839,7 @@ public class SettlerFarmingGoal extends Goal
 
 	PlantingTarget findStarterPlantingTarget(ServerWorld world, ItemStack seedStack)
 	{
-		for (BlockPos farmlandPos : farmer.getEffectiveAssignedFarmlandBlocks())
+		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
 		{
 			BlockPos cropPos = farmlandPos.up();
 			if (!isSkippedWorkTarget(cropPos) && isPlantableSeed(seedStack, world, cropPos))
@@ -941,7 +941,7 @@ public class SettlerFarmingGoal extends Goal
 			return plantedCropPositionsCache;
 
 		Set<BlockPos> crops = new HashSet<>();
-		for (BlockPos farmlandPos : farmer.getEffectiveAssignedFarmlandBlocks())
+		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
 		{
 			BlockPos cropPos = farmlandPos.up();
 			if (isPlantedCrop(world, cropPos))
@@ -995,7 +995,7 @@ public class SettlerFarmingGoal extends Goal
 			return harvestCandidatePositionsCache;
 
 		Set<BlockPos> candidates = new HashSet<>();
-		for (BlockPos farmlandPos : getConnectedFarmlandPositions(world))
+		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
 		{
 			candidates.add(farmlandPos.up());
 			for (Direction direction : CARDINAL_DIRECTIONS)
@@ -1089,7 +1089,7 @@ public class SettlerFarmingGoal extends Goal
 
 	boolean isAssignedFarmland(BlockPos farmlandPos)
 	{
-		return farmer.getEffectiveAssignedFarmlandBlocks().contains(farmlandPos);
+		return farmer.hasAssignedFarmland(farmlandPos);
 	}
 
 	Set<BlockPos> getConnectedFarmlandPositions(ServerWorld world)
@@ -1100,7 +1100,7 @@ public class SettlerFarmingGoal extends Goal
 		Set<BlockPos> connectedFarmland = new HashSet<>();
 		Set<BlockPos> frontier = new HashSet<>();
 
-		for (BlockPos farmlandPos : farmer.getEffectiveAssignedFarmlandBlocks())
+		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
 			if (world.getBlockState(farmlandPos).isOf(Blocks.FARMLAND) && connectedFarmland.add(farmlandPos))
 				frontier.add(farmlandPos);
 
@@ -1128,7 +1128,7 @@ public class SettlerFarmingGoal extends Goal
 	@SuppressWarnings("unused")
 	BlockPos findSampleEmptyFarmlandCropPos(ServerWorld world)
 	{
-		for (BlockPos farmlandPos : farmer.getEffectiveAssignedFarmlandBlocks())
+		for (BlockPos farmlandPos : farmer.getAssignedFarmlandBlocks())
 			if (isEmptyFarmlandCropPos(world, farmlandPos))
 				return farmlandPos.up();
 		return null;
