@@ -96,6 +96,9 @@ public class FrontierManager
 		// world save event to save periodically
 		ServerTickEvents.END_SERVER_TICK.register(server ->
 		{
+			if (server.getTicks() % 100 == 0)
+				SettlementManager.synchronizeLiveSettlers(server);
+
 			// save settlements every 5 minutes (6000 ticks)
 			if (server.getTicks() % 6000 == 0)
 			{

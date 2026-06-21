@@ -1602,6 +1602,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	{
 	    super.writeCustomDataToNbt(nbt);
 	    nbt.putUuid("UUID", this.uuid);
+	    nbt.putLong("LastKnownPos", this.getBlockPos().asLong());
 	    nbt.putString("FirstName", getSettlerFirstName());
 	    nbt.putString("LastName", getSettlerLastName());
 	    nbt.putString("Name", getSettlerName());
@@ -1645,6 +1646,11 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    super.readCustomDataFromNbt(nbt);
 	    if (nbt.contains("UUID")) 
 	        this.uuid = nbt.getUuid("UUID");
+	    if (nbt.contains("LastKnownPos"))
+	    {
+	    	BlockPos lastKnownPos = BlockPos.fromLong(nbt.getLong("LastKnownPos"));
+	    	this.updatePosition(lastKnownPos.getX() + 0.5D, lastKnownPos.getY(), lastKnownPos.getZ() + 0.5D);
+	    }
 	    if (nbt.contains("FirstName"))
 	        this.getDataTracker().set(SETTLER_FIRST_NAME, nbt.getString("FirstName"));
 	    if (nbt.contains("LastName"))
@@ -1718,6 +1724,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    String settlerUUID = settler.getUuid().toString();
 	    
 	    settlerNbt.putString("FirstName", settler.getSettlerFirstName());
+	    settlerNbt.putLong("LastKnownPos", settler.getBlockPos().asLong());
 	    settlerNbt.putString("LastName", settler.getSettlerLastName());
 	    settlerNbt.putString("Name", settler.getSettlerName());
 	    settlerNbt.putString("Profession", settler.getSettlerProfession());
@@ -2229,7 +2236,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	@Override
 	public void remove(RemovalReason reason)
 	{
-		if (!this.getWorld().isClient)
+		if (!this.getWorld().isClient && reason.shouldDestroy())
 		{
 			if (this.getServer() != null)
 			{

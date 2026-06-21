@@ -608,7 +608,7 @@ public class PlayerCardScreen extends FrontierScreen
 			return settlers;
 
 		for (SettlerEntity settler : settlement.getSettlers())
-			if (settler != null && settler.isAlive() && !settler.isDead() && !settler.isRemoved())
+			if (settler != null && settler.isAlive() && !settler.isDead())
 				settlers.add(settler);
 
 		settlers.sort((first, second) -> first.getSettlerName().compareToIgnoreCase(second.getSettlerName()));

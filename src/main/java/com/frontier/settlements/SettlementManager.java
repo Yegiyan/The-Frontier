@@ -111,9 +111,6 @@ public class SettlementManager
 				if (liveSettler == null)
 					continue;
 
-				NbtCompound settlerNbt = new NbtCompound();
-				savedSettler.writeCustomDataToNbt(settlerNbt);
-				liveSettler.readCustomDataFromNbt(settlerNbt);
 				settlement.replaceSettlerReference(savedSettler.getUuid(), liveSettler);
 			}
 
