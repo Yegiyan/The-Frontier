@@ -9,6 +9,10 @@ import java.util.Set;
 
 import com.frontier.Frontier;
 import com.frontier.PlayerData;
+import com.frontier.entities.settler.ArchitectEntity;
+import com.frontier.entities.settler.FarmerEntity;
+import com.frontier.entities.settler.LumberjackEntity;
+import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.gui.util.CheckboxElement;
 import com.frontier.gui.util.SideButtonElement;
 import com.frontier.gui.util.TextUtil;
@@ -46,6 +50,7 @@ import net.minecraft.block.TurtleEggBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.util.DefaultSkinHelper;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ArmorItem;
@@ -123,8 +128,26 @@ public class PlayerCardScreen extends FrontierScreen
 	private static final Identifier RELATIONS_TEXTURE = Identifier.of("minecraft", "textures/block/cartography_table_top.png");
 	private static final Identifier RESOURCES_TEXTURE = Identifier.of("minecraft", "textures/block/barrel_side.png");
 	private static final Identifier INFORMATION_TEXTURE = Identifier.of("minecraft", "textures/block/chiseled_bookshelf_occupied.png");
+	private static final Identifier SETTLERS_TEXTURE = Identifier.of("minecraft", "textures/item/paper.png");
+	private static final Identifier NOTIFICATION_TEXTURE = Identifier.of("minecraft", "icon/unseen_notification");
+	private static final Identifier HEALTH_TEXTURE = Identifier.of("minecraft", "hud/heart/full");
+	private static final Identifier HUNGER_TEXTURE = Identifier.of("minecraft", "hud/food_full");
+	private static final Identifier MORALE_TEXTURE = Identifier.of("minecraft", "icon/accessibility");
+	private static final Identifier SKILL_TEXTURE = Identifier.of("minecraft", "icon/search");
+	private static final Identifier MORALE_BAR_BACKGROUND_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_background");
+	private static final Identifier MORALE_BAR_PROGRESS_TEXTURE = Identifier.of("minecraft", "boss_bar/yellow_progress");
 	
 	private static final int ORANGE = 0xF74B03;
+	private static final int SETTLER_COLUMNS = 3;
+	private static final int SETTLER_CARD_WIDTH = 72;
+	private static final int SETTLER_CARD_HEIGHT = 72;
+	private static final int SETTLER_GRID_GAP_X = 5;
+	private static final int SETTLER_GRID_GAP_Y = 8;
+	private static final int SETTLER_GRID_START_X = 13;
+	private static final int SETTLER_GRID_START_Y = 63;
+	private static final int SETTLER_VISIBLE_ROWS = 3;
+	private static final int SETTLER_SCROLLBAR_WIDTH = 2;
+	private static final int SETTLER_SCROLLBAR_HEIGHT = SETTLER_VISIBLE_ROWS * SETTLER_CARD_HEIGHT + (SETTLER_VISIBLE_ROWS - 1) * SETTLER_GRID_GAP_Y;
 	private static final Map<String, Identifier> PROFESSION_TEXTURES = Map.of
 			(
 			"Adventurer", Identifier.of("minecraft", "textures/item/spyglass.png"),
@@ -142,7 +165,7 @@ public class PlayerCardScreen extends FrontierScreen
 	public enum Page { PLAYER, FACTION, BOUNTIES }
     private Page page;
     
-    public enum Tab { RELATIONS, RESOURCES, STATISTICS }
+    public enum Tab { RELATIONS, RESOURCES, STATISTICS, SETTLERS }
     private static Tab lastFactionTab = Tab.RELATIONS;
     private Tab tab;
     
@@ -176,6 +199,7 @@ public class PlayerCardScreen extends FrontierScreen
 	private static final int SCROLLBAR_WIDTH = 2;
 	List<ItemStack> structureInventory;
 	private int scrollOffset = 0;
+	private int settlerScrollOffset = 0;
 	
 	private List<ItemStack> filteredInventory = new ArrayList<>();
 	private List<CheckboxElement> checkboxes = new ArrayList<>();
@@ -280,13 +304,18 @@ public class PlayerCardScreen extends FrontierScreen
 		sideButtons.add(new SideButtonElement(backgroundPosX - 28, backgroundPosY + 10, "Faction Relations", RELATIONS_TEXTURE, Tab.RELATIONS, scaleX, scaleY));
 		sideButtons.add(new SideButtonElement(backgroundPosX - 28, backgroundPosY + 40, "Faction Resources", RESOURCES_TEXTURE, Tab.RESOURCES, scaleX, scaleY));
 		sideButtons.add(new SideButtonElement(backgroundPosX - 28, backgroundPosY + 70, "Faction Statistics", INFORMATION_TEXTURE, Tab.STATISTICS, scaleX, scaleY));
+		sideButtons.add(new SideButtonElement(backgroundPosX - 28, backgroundPosY + 100, "Faction Settlers", SETTLERS_TEXTURE, Tab.SETTLERS, scaleX, scaleY));
 		
 		if (!playerData.getProfession().equals("Leader"))
 		{
 			sideButtons.get(1).setToolTip("Faction Resources - must be leader to view");
 			sideButtons.get(2).setToolTip("Faction Statistics  - must be leader to view");
+			sideButtons.get(3).setToolTip("Faction Settlers - must be leader to view");
 			sideButtons.get(1).setActive(false);
 			sideButtons.get(2).setActive(false);
+			sideButtons.get(3).setActive(false);
+			if (tab != Tab.RELATIONS)
+				tab = Tab.RELATIONS;
 		}
 		
 		if (sideButtonStates == null)
@@ -415,6 +444,9 @@ public class PlayerCardScreen extends FrontierScreen
 			case STATISTICS:
 				renderStatisticsPage(context);
 				break;
+			case SETTLERS:
+				renderSettlersPage(context, mouseX, mouseY);
+				break;
 			default:
 				break;
 		}
@@ -522,6 +554,201 @@ public class PlayerCardScreen extends FrontierScreen
 			int rowY = y + 14 + i * 11;
 			TextUtil.drawText(context, textRenderer, Text.literal(key + ": " + statistics.getOrDefault(key, 0)), x, rowY, new Color(255, 255, 255).getRGB(), true, true, 95, TextAlign.LEFT);
 		}
+	}
+
+	private void renderSettlersPage(DrawContext context, int mouseX, int mouseY)
+	{
+		Settlement settlement = SettlementManager.getSettlement(playerData.getFaction());
+		List<SettlerEntity> settlers = getLivingSettlers(settlement);
+		Text titleText = Text.literal("FACTION SETTLERS").formatted(Formatting.BOLD);
+		TextUtil.drawText(context, textRenderer, titleText, backgroundPosX + 70, backgroundPosY + 17, new Color(255, 255, 255).getRGB(), true, true, 145, TextAlign.LEFT);
+
+		int averageMorale = getAverageMorale(settlers);
+		TextureElement moraleIcon = TextureElement.guiTexture(MORALE_TEXTURE, backgroundPosX + 13, backgroundPosY + 36, 9, 9, "Overall Faction Morale", 1.0f, 1.0f);
+		moraleIcon.drawRect(context);
+		if (moraleIcon.isMouseOver(mouseX, mouseY))
+			TextUtil.renderTooltip(context, this.textRenderer, moraleIcon.getToolTip(), mouseX, mouseY);
+
+		drawMoraleBar(context, backgroundPosX + 26, backgroundPosY + 38, 166, averageMorale / 100.0f);
+		TextUtil.drawText(context, textRenderer, Text.literal(averageMorale + "/100"), backgroundPosX + 236, backgroundPosY + 36, new Color(255, 255, 255).getRGB(), true, true, 45, TextAlign.RIGHT);
+		context.drawTexture(SEPARATOR_TEXTURE, (backgroundPosX + 10), (backgroundPosY + 55), 0, 0, 225, 2, 32, 2);
+
+		if (settlement == null)
+		{
+			TextUtil.drawText(context, textRenderer, Text.literal("No faction settlers available."), backgroundPosX + 26, backgroundPosY + 72, new Color(255, 255, 255).getRGB(), true, true, 200, TextAlign.LEFT);
+			return;
+		}
+
+		if (settlers.isEmpty())
+		{
+			TextUtil.drawText(context, textRenderer, Text.literal("No living settlers."), backgroundPosX + 77, backgroundPosY + 148, new Color(255, 255, 255).getRGB(), true, true, 120, TextAlign.CENTER);
+			return;
+		}
+
+		updateSettlerScrollbar(settlers.size());
+		int startIndex = settlerScrollOffset * SETTLER_COLUMNS;
+		int visibleSettlers = Math.min(settlers.size() - startIndex, SETTLER_COLUMNS * SETTLER_VISIBLE_ROWS);
+		for (int i = 0; i < visibleSettlers; i++)
+		{
+			int index = startIndex + i;
+			int column = i % SETTLER_COLUMNS;
+			int row = i / SETTLER_COLUMNS;
+			int x = backgroundPosX + SETTLER_GRID_START_X + column * (SETTLER_CARD_WIDTH + SETTLER_GRID_GAP_X);
+			int y = backgroundPosY + SETTLER_GRID_START_Y + row * (SETTLER_CARD_HEIGHT + SETTLER_GRID_GAP_Y);
+			renderSettlerEntry(context, settlers.get(index), x, y, mouseX, mouseY);
+		}
+
+		renderSettlerScrollbar(context, settlers.size());
+	}
+
+	private List<SettlerEntity> getLivingSettlers(Settlement settlement)
+	{
+		List<SettlerEntity> settlers = new ArrayList<>();
+		if (settlement == null)
+			return settlers;
+
+		for (SettlerEntity settler : settlement.getSettlers())
+			if (settler != null && settler.isAlive() && !settler.isDead() && !settler.isRemoved())
+				settlers.add(settler);
+
+		settlers.sort((first, second) -> first.getSettlerName().compareToIgnoreCase(second.getSettlerName()));
+		return settlers;
+	}
+
+	private int getAverageMorale(List<SettlerEntity> settlers)
+	{
+		if (settlers.isEmpty())
+			return 0;
+
+		int totalMorale = 0;
+		for (SettlerEntity settler : settlers)
+			totalMorale += settler.getSettlerMorale();
+
+		return Math.round(totalMorale / (float) settlers.size());
+	}
+
+	private void renderSettlerEntry(DrawContext context, SettlerEntity settler, int x, int y, int mouseX, int mouseY)
+	{
+		Identifier skin = getSettlerSkinTexture(settler);
+		context.drawTexture(skin, x, y + 1, 8, 8, 8, 8, 64, 64);
+
+		String name = settler.getSettlerFirstName();
+		int nameMaxWidth = getAlertText(settler) == null ? 53 : 43;
+		TextUtil.drawText(context, textRenderer, Text.literal(name).formatted(Formatting.BOLD), x + 12, y + 1, new Color(255, 255, 255).getRGB(), true, true, nameMaxWidth, TextAlign.LEFT);
+
+		String alertText = getAlertText(settler);
+		if (alertText != null)
+		{
+			TextureElement alertIcon = TextureElement.guiTexture(NOTIFICATION_TEXTURE, x + SETTLER_CARD_WIDTH - 16, y + 1, 10, 10, alertText, 0.8f, 0.8f);
+			alertIcon.draw(context);
+			if (alertIcon.isMouseOver(mouseX, mouseY))
+				TextUtil.renderTooltip(context, this.textRenderer, alertText, mouseX, mouseY);
+		}
+
+		Text coordsText = Text.literal("[" + settler.getBlockX() + ", " + settler.getBlockY() + ", " + settler.getBlockZ() + "]");
+		TextUtil.drawText(context, textRenderer, coordsText, x, y + 13, new Color(210, 210, 210).getRGB(), true, true, SETTLER_CARD_WIDTH, TextAlign.LEFT);
+		drawSettlerStat(context, HEALTH_TEXTURE, "Health", (int) Math.ceil((settler.getHealth() / 20.0f) * 100.0f), x, y + 25, mouseX, mouseY);
+		drawSettlerStat(context, HUNGER_TEXTURE, "Hunger", settler.getSettlerHunger(), x, y + 36, mouseX, mouseY);
+		drawSettlerStat(context, MORALE_TEXTURE, "Morale", settler.getSettlerMorale(), x, y + 47, mouseX, mouseY);
+		drawSettlerStat(context, SKILL_TEXTURE, "Skill", settler.getSettlerSkill(), x, y + 58, mouseX, mouseY);
+	}
+
+	private Identifier getSettlerSkinTexture(SettlerEntity settler)
+	{
+		boolean isMale = settler.getSettlerGender().equals("Male");
+		Identifier[] textures = settler.getTextures(isMale);
+		if (textures != null && textures.length > 0)
+			return textures[Math.floorMod(settler.getSettlerTexture(), textures.length)];
+
+		return DefaultSkinHelper.getTexture();
+	}
+
+	private void drawSettlerStat(DrawContext context, Identifier icon, String tooltip, int value, int x, int y, int mouseX, int mouseY)
+	{
+		TextureElement iconElement = TextureElement.guiTexture(icon, x, y, 9, 9, tooltip, 0.85f, 0.85f);
+		iconElement.drawRect(context);
+		if (iconElement.isMouseOver(mouseX, mouseY))
+			TextUtil.renderTooltip(context, this.textRenderer, tooltip, mouseX, mouseY);
+
+		context.drawText(textRenderer, Text.literal(value + "/100"), x + 12, y, new Color(255, 255, 255).getRGB(), true);
+	}
+
+	private void drawMoraleBar(DrawContext context, int x, int y, int width, float value)
+	{
+		int barHeight = 5;
+		int barWidth = (int) (width * Math.max(0.0f, Math.min(1.0f, value)));
+		context.drawGuiTexture(MORALE_BAR_BACKGROUND_TEXTURE, x, y, width, barHeight);
+		context.drawGuiTexture(MORALE_BAR_PROGRESS_TEXTURE, width, barHeight, 0, 0, x, y, barWidth, barHeight);
+	}
+
+	private String getAlertText(SettlerEntity settler)
+	{
+		int alertCount = 0;
+		String firstAlert = null;
+
+		if (settler.needsClaimedBed())
+		{
+			alertCount++;
+			firstAlert = "Needs Housing";
+		}
+
+		if (settler instanceof ArchitectEntity architect && architect.needsMaterials())
+		{
+			alertCount++;
+			if (firstAlert == null)
+				firstAlert = "Needs Materials";
+		}
+
+		if (settler.needsFood())
+		{
+			alertCount++;
+			if (firstAlert == null)
+				firstAlert = "Needs Food";
+		}
+
+		if (settler instanceof FarmerEntity farmer && farmer.needsUsableHoe())
+		{
+			alertCount++;
+			if (firstAlert == null)
+				firstAlert = "Needs Hoe";
+		}
+
+		if (settler instanceof LumberjackEntity lumberjack && lumberjack.needsUsableAxe())
+		{
+			alertCount++;
+			if (firstAlert == null)
+				firstAlert = "Needs Axe";
+		}
+
+		if (alertCount == 0)
+			return null;
+
+		return alertCount == 1 ? firstAlert : "Requires Attention";
+	}
+
+	private void updateSettlerScrollbar(int settlerCount)
+	{
+		int maxScroll = getMaxSettlerScroll(settlerCount);
+		settlerScrollOffset = Math.max(0, Math.min(settlerScrollOffset, maxScroll));
+	}
+
+	private int getMaxSettlerScroll(int settlerCount)
+	{
+		int totalRows = (int) Math.ceil((double) settlerCount / SETTLER_COLUMNS);
+		return Math.max(0, totalRows - SETTLER_VISIBLE_ROWS);
+	}
+
+	private void renderSettlerScrollbar(DrawContext context, int settlerCount)
+	{
+		int maxScroll = getMaxSettlerScroll(settlerCount);
+		if (maxScroll <= 0)
+			return;
+
+		int totalRows = (int) Math.ceil((double) settlerCount / SETTLER_COLUMNS);
+		int scrollbarHeight = Math.max(SETTLER_SCROLLBAR_HEIGHT * SETTLER_VISIBLE_ROWS / totalRows, 10);
+		int scrollbarX = backgroundPosX + 242;
+		int scrollbarY = backgroundPosY + SETTLER_GRID_START_Y + (SETTLER_SCROLLBAR_HEIGHT - scrollbarHeight) * settlerScrollOffset / maxScroll;
+		context.fill(scrollbarX, scrollbarY, scrollbarX + SETTLER_SCROLLBAR_WIDTH, scrollbarY + scrollbarHeight, new Color(145, 145, 145).getRGB());
 	}
 	
 	private void renderScrollbar(DrawContext context)
@@ -639,6 +866,19 @@ public class PlayerCardScreen extends FrontierScreen
     @Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount)
 	{
+		if (page == Page.FACTION && tab == Tab.SETTLERS)
+		{
+			Settlement settlement = SettlementManager.getSettlement(playerData.getFaction());
+			int maxScroll = getMaxSettlerScroll(getLivingSettlers(settlement).size());
+			if (verticalAmount > 0)
+				settlerScrollOffset = Math.max(0, settlerScrollOffset - 1);
+			else if (verticalAmount < 0)
+				settlerScrollOffset = Math.min(maxScroll, settlerScrollOffset + 1);
+
+			if (maxScroll > 0)
+				return true;
+		}
+
 		int totalItems = filteredInventory.size();
 		int maxScroll = Math.max(0, (int) Math.ceil((double) totalItems / ITEMS_PER_ROW) - MAX_VISIBLE_ROWS);
 
