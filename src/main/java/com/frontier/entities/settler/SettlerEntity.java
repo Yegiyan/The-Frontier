@@ -131,7 +131,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private static final int CONTAINER_CLOSE_DELAY_TICKS = 35;
 	private static final int STORAGE_INTERACTION_LINGER_TICKS = 40;
 	private static final int STORAGE_INTERACTION_REPATH_TICKS = 20;
-	private static final double STORAGE_INTERACTION_DISTANCE_SQUARED = 4.0D;
+	private static final double STORAGE_INTERACTION_DISTANCE_SQUARED = 9.0D;
 	private static final int ITEM_PICKUP_SCAN_INTERVAL_TICKS = 5;
 	private static final int BED_CLAIM_CHECK_INTERVAL_TICKS = 20 * 10;
 	private static final int MAX_SETTLER_STAT = 100;

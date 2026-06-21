@@ -139,14 +139,14 @@ public class PlayerCardScreen extends FrontierScreen
 	
 	private static final int ORANGE = 0xF74B03;
 	private static final int SETTLER_COLUMNS = 3;
-	private static final int SETTLER_CARD_WIDTH = 72;
-	private static final int SETTLER_CARD_HEIGHT = 72;
+	private static final int SETTLER_CARD_WIDTH = 75;
+	private static final int SETTLER_CARD_HEIGHT = 67;
 	private static final int SETTLER_GRID_GAP_X = 5;
 	private static final int SETTLER_GRID_GAP_Y = 8;
-	private static final int SETTLER_GRID_START_X = 13;
+	private static final int SETTLER_GRID_START_X = 8;
 	private static final int SETTLER_GRID_START_Y = 63;
-	private static final int SETTLER_VISIBLE_ROWS = 3;
-	private static final int SETTLER_SCROLLBAR_WIDTH = 2;
+	private static final int SETTLER_VISIBLE_ROWS = 2;
+	private static final int SETTLER_SCROLLBAR_WIDTH = 1;
 	private static final int SETTLER_SCROLLBAR_HEIGHT = SETTLER_VISIBLE_ROWS * SETTLER_CARD_HEIGHT + (SETTLER_VISIBLE_ROWS - 1) * SETTLER_GRID_GAP_Y;
 	private static final Map<String, Identifier> PROFESSION_TEXTURES = Map.of
 			(
@@ -569,9 +569,9 @@ public class PlayerCardScreen extends FrontierScreen
 		if (moraleIcon.isMouseOver(mouseX, mouseY))
 			TextUtil.renderTooltip(context, this.textRenderer, moraleIcon.getToolTip(), mouseX, mouseY);
 
-		drawMoraleBar(context, backgroundPosX + 26, backgroundPosY + 38, 166, averageMorale / 100.0f);
-		TextUtil.drawText(context, textRenderer, Text.literal(averageMorale + "/100"), backgroundPosX + 236, backgroundPosY + 36, new Color(255, 255, 255).getRGB(), true, true, 45, TextAlign.RIGHT);
-		context.drawTexture(SEPARATOR_TEXTURE, (backgroundPosX + 10), (backgroundPosY + 55), 0, 0, 225, 2, 32, 2);
+		drawMoraleBar(context, backgroundPosX + 27, backgroundPosY + 38, 166, averageMorale / 100.0f);
+		TextUtil.drawText(context, textRenderer, Text.literal(averageMorale + "/100"), backgroundPosX + 238, backgroundPosY + 36, new Color(255, 255, 255).getRGB(), true, true, 45, TextAlign.RIGHT);
+		context.drawTexture(SEPARATOR_TEXTURE, (backgroundPosX + 8), (backgroundPosY + 55), 0, 0, 231, 2, 32, 2);
 
 		if (settlement == null)
 		{
@@ -581,7 +581,7 @@ public class PlayerCardScreen extends FrontierScreen
 
 		if (settlers.isEmpty())
 		{
-			TextUtil.drawText(context, textRenderer, Text.literal("No living settlers."), backgroundPosX + 77, backgroundPosY + 148, new Color(255, 255, 255).getRGB(), true, true, 120, TextAlign.CENTER);
+			TextUtil.drawText(context, textRenderer, Text.literal("No Settlers to Display"), backgroundPosX + 123, backgroundPosY + 100, new Color(255, 255, 255).getRGB(), true, true, 120, TextAlign.CENTER);
 			return;
 		}
 
@@ -633,20 +633,19 @@ public class PlayerCardScreen extends FrontierScreen
 		context.drawTexture(skin, x, y + 1, 8, 8, 8, 8, 64, 64);
 
 		String name = settler.getSettlerFirstName();
-		int nameMaxWidth = getAlertText(settler) == null ? 53 : 43;
-		TextUtil.drawText(context, textRenderer, Text.literal(name).formatted(Formatting.BOLD), x + 12, y + 1, new Color(255, 255, 255).getRGB(), true, true, nameMaxWidth, TextAlign.LEFT);
+		TextUtil.drawText(context, textRenderer, Text.literal(name).formatted(Formatting.BOLD), x + 12, y + 1, new Color(255, 255, 255).getRGB(), true, true, 53, TextAlign.LEFT);
 
 		String alertText = getAlertText(settler);
 		if (alertText != null)
 		{
-			TextureElement alertIcon = TextureElement.guiTexture(NOTIFICATION_TEXTURE, x + SETTLER_CARD_WIDTH - 16, y + 1, 10, 10, alertText, 0.8f, 0.8f);
+			TextureElement alertIcon = TextureElement.guiTexture(NOTIFICATION_TEXTURE, x, y + 1, 10, 10, alertText, 0.8f, 0.8f);
 			alertIcon.draw(context);
 			if (alertIcon.isMouseOver(mouseX, mouseY))
 				TextUtil.renderTooltip(context, this.textRenderer, alertText, mouseX, mouseY);
 		}
 
 		Text coordsText = Text.literal("[" + settler.getBlockX() + ", " + settler.getBlockY() + ", " + settler.getBlockZ() + "]");
-		TextUtil.drawText(context, textRenderer, coordsText, x, y + 13, new Color(210, 210, 210).getRGB(), true, true, SETTLER_CARD_WIDTH, TextAlign.LEFT);
+		TextUtil.drawText(context, textRenderer, coordsText, x, y + 13, new Color(225, 225, 225).getRGB(), true, true, SETTLER_CARD_WIDTH, TextAlign.LEFT);
 		drawSettlerStat(context, HEALTH_TEXTURE, "Health", (int) Math.ceil((settler.getHealth() / 20.0f) * 100.0f), x, y + 25, mouseX, mouseY);
 		drawSettlerStat(context, HUNGER_TEXTURE, "Hunger", settler.getSettlerHunger(), x, y + 36, mouseX, mouseY);
 		drawSettlerStat(context, MORALE_TEXTURE, "Morale", settler.getSettlerMorale(), x, y + 47, mouseX, mouseY);
@@ -746,7 +745,7 @@ public class PlayerCardScreen extends FrontierScreen
 
 		int totalRows = (int) Math.ceil((double) settlerCount / SETTLER_COLUMNS);
 		int scrollbarHeight = Math.max(SETTLER_SCROLLBAR_HEIGHT * SETTLER_VISIBLE_ROWS / totalRows, 10);
-		int scrollbarX = backgroundPosX + 242;
+		int scrollbarX = backgroundPosX + 243;
 		int scrollbarY = backgroundPosY + SETTLER_GRID_START_Y + (SETTLER_SCROLLBAR_HEIGHT - scrollbarHeight) * settlerScrollOffset / maxScroll;
 		context.fill(scrollbarX, scrollbarY, scrollbarX + SETTLER_SCROLLBAR_WIDTH, scrollbarY + scrollbarHeight, new Color(145, 145, 145).getRGB());
 	}

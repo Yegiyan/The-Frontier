@@ -11,6 +11,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.ai.pathing.MobNavigation;
 import net.minecraft.entity.ai.pathing.Path;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
@@ -19,10 +20,12 @@ public class SettlerNavigation extends MobNavigation
 	private static final int PATH_RECALCULATION_TICKS = 60;
 	private static final int PATH_OBSTRUCTION_CHECK_TICKS = 10;
 	private static final int PATH_OBSTRUCTION_LOOKAHEAD_NODES = 5;
+	private static final int PATH_STALL_RECOVERY_TICKS = 30;
 	private static final int STEP_UP_JUMP_LOOKAHEAD_NODES = 3;
-	private static final double MIN_STEP_UP_JUMP_HEIGHT = 0.5D;
-	private static final double MAX_STEP_UP_JUMP_HEIGHT = 1.25D;
+	private static final int MAX_STEP_UP_JUMP_HEIGHT = 1;
 	private static final double STEP_UP_HORIZONTAL_DISTANCE_SQUARED = 2.35D;
+	private static final double PATH_PROGRESS_EPSILON_SQUARED = 0.04D;
+	private static final double PATH_MOVEMENT_EPSILON_SQUARED = 0.0025D;
 
 	private final SettlerEntity settler;
 	private final SettlerPathfinder pathfinder;
@@ -31,6 +34,10 @@ public class SettlerNavigation extends MobNavigation
 	private BlockPos requestedMoveTargetPos;
 	private int targetDistance;
 	private int pathObstructionCheckCooldown;
+	private int pathStallTicks;
+	private int trackedPathNodeIndex = -1;
+	private double trackedNodeBestDistanceSquared = Double.MAX_VALUE;
+	private Vec3d lastTrackedPosition;
 
 	public SettlerNavigation(SettlerEntity settler, World world)
 	{
@@ -103,6 +110,7 @@ public class SettlerNavigation extends MobNavigation
 			targetPos = path.getTarget();
 			if (requestedMoveTargetPos == null)
 				requestedMoveTargetPos = path.getTarget();
+			resetPathProgressTracking();
 		}
 
 		return super.startMovingAlong(path, speed);
@@ -123,6 +131,7 @@ public class SettlerNavigation extends MobNavigation
 		}
 
 		requestedMoveTargetPos = requestedTarget;
+		resetPathProgressTracking();
 		return super.startMovingTo(x, y, z, speed);
 	}
 
@@ -136,6 +145,7 @@ public class SettlerNavigation extends MobNavigation
 			doorHandler.tick(barrierTarget, speed);
 
 		super.tick();
+		recoverIfPathStalled();
 	}
 
 	@Override
@@ -143,6 +153,7 @@ public class SettlerNavigation extends MobNavigation
 	{
 		doorHandler.stop();
 		requestedMoveTargetPos = null;
+		resetPathProgressTracking();
 		super.stop();
 	}
 
@@ -155,7 +166,10 @@ public class SettlerNavigation extends MobNavigation
 		if (world.getTime() - lastRecalculateTime > PATH_RECALCULATION_TICKS + Math.floorMod(settler.getId(), 20))
 		{
 			currentPath = null;
-			currentPath = findCustomPath(targetPos, targetDistance, false);
+			currentPath = findCustomPath(getPathRefreshTarget(), targetDistance, false);
+			if (currentPath != null)
+				targetPos = currentPath.getTarget();
+			resetPathProgressTracking();
 			lastRecalculateTime = world.getTime();
 			inRecalculationCooldown = false;
 		}
@@ -165,10 +179,15 @@ public class SettlerNavigation extends MobNavigation
 
 	private Path findCustomPath(BlockPos target, int distance, boolean updateTarget)
 	{
+		return findCustomPath(target, distance, updateTarget, true);
+	}
+
+	private Path findCustomPath(BlockPos target, int distance, boolean updateTarget, boolean useCache)
+	{
 		if (target == null)
 			return null;
 
-		Path path = pathfinder.findPath(settler, world, target, distance);
+		Path path = pathfinder.findPath(settler, world, target, distance, useCache);
 		if (updateTarget)
 		{
 			targetPos = path != null ? path.getTarget() : target;
@@ -192,8 +211,11 @@ public class SettlerNavigation extends MobNavigation
 		pathObstructionCheckCooldown = PATH_OBSTRUCTION_CHECK_TICKS;
 		if (!isPathAheadStandable(currentPath))
 		{
-			Path refreshedPath = findCustomPath(targetPos, targetDistance, false);
+			Path refreshedPath = findCustomPath(getPathRefreshTarget(), targetDistance, false, false);
 			currentPath = refreshedPath;
+			if (refreshedPath != null)
+				targetPos = refreshedPath.getTarget();
+			resetPathProgressTracking();
 			lastRecalculateTime = world.getTime();
 			inRecalculationCooldown = false;
 		}
@@ -217,11 +239,12 @@ public class SettlerNavigation extends MobNavigation
 
 		int startIndex = currentPath.getCurrentNodeIndex();
 		int endIndex = Math.min(currentPath.getLength(), startIndex + STEP_UP_JUMP_LOOKAHEAD_NODES);
+		int currentBlockY = settler.getBlockY();
 		for (int index = startIndex; index < endIndex; index++)
 		{
 			BlockPos node = currentPath.getNodePos(index);
-			double yOffset = node.getY() - settler.getY();
-			if (yOffset < MIN_STEP_UP_JUMP_HEIGHT || yOffset > MAX_STEP_UP_JUMP_HEIGHT)
+			int yOffset = node.getY() - currentBlockY;
+			if (yOffset <= 0 || yOffset > MAX_STEP_UP_JUMP_HEIGHT)
 				continue;
 
 			double dx = node.getX() + 0.5D - settler.getX();
@@ -232,6 +255,72 @@ public class SettlerNavigation extends MobNavigation
 				return;
 			}
 		}
+	}
+
+	private void recoverIfPathStalled()
+	{
+		if (currentPath == null || currentPath.isFinished())
+		{
+			resetPathProgressTracking();
+			return;
+		}
+
+		int nodeIndex = Math.min(currentPath.getCurrentNodeIndex(), currentPath.getLength() - 1);
+		if (nodeIndex < 0)
+			return;
+
+		BlockPos node = currentPath.getNodePos(nodeIndex);
+		Vec3d currentPosition = settler.getPos();
+		double nodeDistanceSquared = currentPosition.squaredDistanceTo(node.getX() + 0.5D, node.getY(), node.getZ() + 0.5D);
+		if (nodeIndex != trackedPathNodeIndex)
+		{
+			trackedPathNodeIndex = nodeIndex;
+			trackedNodeBestDistanceSquared = nodeDistanceSquared;
+			lastTrackedPosition = currentPosition;
+			pathStallTicks = 0;
+			return;
+		}
+
+		double movementSquared = lastTrackedPosition == null ? Double.MAX_VALUE : currentPosition.squaredDistanceTo(lastTrackedPosition);
+		if (nodeDistanceSquared < trackedNodeBestDistanceSquared - PATH_PROGRESS_EPSILON_SQUARED || movementSquared > PATH_MOVEMENT_EPSILON_SQUARED)
+		{
+			trackedNodeBestDistanceSquared = Math.min(trackedNodeBestDistanceSquared, nodeDistanceSquared);
+			lastTrackedPosition = currentPosition;
+			pathStallTicks = 0;
+			return;
+		}
+
+		lastTrackedPosition = currentPosition;
+		if (++pathStallTicks < PATH_STALL_RECOVERY_TICKS)
+			return;
+
+		pathStallTicks = 0;
+		refreshPathAfterStall();
+	}
+
+	private void refreshPathAfterStall()
+	{
+		Path refreshedPath = findCustomPath(getPathRefreshTarget(), targetDistance, false, false);
+		currentPath = refreshedPath;
+		if (refreshedPath != null)
+			targetPos = refreshedPath.getTarget();
+
+		lastRecalculateTime = world.getTime();
+		inRecalculationCooldown = false;
+		resetPathProgressTracking();
+	}
+
+	private BlockPos getPathRefreshTarget()
+	{
+		return requestedMoveTargetPos != null ? requestedMoveTargetPos : targetPos;
+	}
+
+	private void resetPathProgressTracking()
+	{
+		pathStallTicks = 0;
+		trackedPathNodeIndex = -1;
+		trackedNodeBestDistanceSquared = Double.MAX_VALUE;
+		lastTrackedPosition = null;
 	}
 
 	private boolean isBetterPath(Path candidate, Path currentBest)

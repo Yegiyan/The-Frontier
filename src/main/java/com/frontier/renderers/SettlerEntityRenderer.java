@@ -48,9 +48,10 @@ public class SettlerEntityRenderer extends MobEntityRenderer<SettlerEntity, Sett
         double distance = client.player.distanceTo(entity);
         if (distance <= SHOW_NAME_DISTANCE)
         {
-        	String alertText = getAlertText(entity);
+        	String goalText = getGoalText(entity);
+        	String alertText = "Resting at Home".equals(goalText) ? null : getAlertText(entity);
         	int goalColor = alertText != null ? LIGHT_RED : GOAL_TEXT_COLOR;
-        	renderSettlerLabel(entity, Text.literal(alertText != null ? alertText : getGoalText(entity)).copy().withColor(goalColor), .28F, tickDelta, matrices, vertexConsumers, light);
+        	renderSettlerLabel(entity, Text.literal(alertText != null ? alertText : goalText).copy().withColor(goalColor), .28F, tickDelta, matrices, vertexConsumers, light);
         	renderSettlerLabel(entity, entity.getName().copy().withColor(NAME_TEXT_COLOR), 0F, tickDelta, matrices, vertexConsumers, light);
         }
     }

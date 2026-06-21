@@ -32,6 +32,7 @@ import net.minecraft.world.chunk.ChunkStatus;
 class SettlerPathfinder
 {
 	private static final int MAX_VISITED_NODES = 14000;
+	private static final int MAX_TARGET_CANDIDATES = 32;
 	private static final int MIN_HORIZONTAL_RANGE = 48;
 	private static final int MAX_HORIZONTAL_RANGE = 192;
 	private static final int HORIZONTAL_PADDING = 32;
@@ -47,6 +48,11 @@ class SettlerPathfinder
 
 	Path findPath(SettlerEntity settler, World world, BlockPos rawTarget, int distance)
 	{
+		return findPath(settler, world, rawTarget, distance, true);
+	}
+
+	Path findPath(SettlerEntity settler, World world, BlockPos rawTarget, int distance, boolean useCache)
+	{
 		if (settler == null || world == null || rawTarget == null)
 			return null;
 
@@ -55,24 +61,49 @@ class SettlerPathfinder
 		if (start == null)
 			return null;
 
-		BlockPos target = resolveTarget(context, rawTarget, start);
-		if (target == null)
+		List<BlockPos> targets = resolveTargets(context, rawTarget, start);
+		if (targets.isEmpty())
 			return null;
 
-		Path cachedPath = SettlerPathCache.get(world, settler, start, target, distance);
-		if (cachedPath != null)
-			return cachedPath;
-
-		Path directPath = findDirectPath(context, start, target, Math.max(0, distance));
-		if (directPath != null)
+		Path bestPartialPath = null;
+		for (BlockPos target : targets)
 		{
-			SettlerPathCache.put(world, settler, start, target, distance, directPath);
-			return directPath;
+			if (useCache)
+			{
+				Path cachedPath = SettlerPathCache.get(world, settler, start, target, distance);
+				if (cachedPath != null)
+				{
+					if (cachedPath.reachesTarget())
+						return cachedPath;
+
+					if (isBetterPath(cachedPath, bestPartialPath))
+						bestPartialPath = cachedPath;
+					continue;
+				}
+			}
+
+			Path directPath = findDirectPath(context, start, target, Math.max(0, distance));
+			if (directPath != null)
+			{
+				SettlerPathCache.put(world, settler, start, target, distance, directPath);
+				if (directPath.reachesTarget())
+					return directPath;
+
+				if (isBetterPath(directPath, bestPartialPath))
+					bestPartialPath = directPath;
+				continue;
+			}
+
+			Path path = search(context, start, target, Math.max(0, distance));
+			SettlerPathCache.put(world, settler, start, target, distance, path);
+			if (path != null && path.reachesTarget())
+				return path;
+
+			if (isBetterPath(path, bestPartialPath))
+				bestPartialPath = path;
 		}
 
-		Path path = search(context, start, target, Math.max(0, distance));
-		SettlerPathCache.put(world, settler, start, target, distance, path);
-		return path;
+		return bestPartialPath;
 	}
 
 	private Path findDirectPath(SearchContext context, BlockPos start, BlockPos target, int distance)
@@ -231,14 +262,14 @@ class SettlerPathfinder
 		return cost;
 	}
 
-	private BlockPos resolveTarget(SearchContext context, BlockPos rawTarget, BlockPos start)
+	private List<BlockPos> resolveTargets(SearchContext context, BlockPos rawTarget, BlockPos start)
 	{
 		BlockPos barrierTarget = resolveBarrierTarget(context, rawTarget, start);
 		if (barrierTarget != null)
-			return barrierTarget;
+			return List.of(barrierTarget);
 
-		BlockPos nearest = null;
-		double nearestScore = Double.MAX_VALUE;
+		List<TargetCandidate> candidates = new ArrayList<>();
+		Set<BlockPos> candidatePositions = new HashSet<>();
 
 		for (int radius = 0; radius <= 2; radius++)
 		{
@@ -255,18 +286,10 @@ class SettlerPathfinder
 						if (!isStandable(context, candidate))
 							continue;
 
-						double score = getTargetCandidateScore(rawTarget, start, candidate);
-						if (score < nearestScore)
-						{
-							nearestScore = score;
-							nearest = candidate;
-						}
+						addTargetCandidate(candidates, candidatePositions, rawTarget, start, candidate);
 					}
 				}
 			}
-
-			if (nearest != null)
-				return nearest;
 		}
 
 		if (context.isLoaded(rawTarget) && context.getBlockState(rawTarget).isAir())
@@ -277,10 +300,26 @@ class SettlerPathfinder
 
 			BlockPos standingPos = scanPos.up();
 			if (isStandable(context, standingPos))
-				return standingPos;
+				addTargetCandidate(candidates, candidatePositions, rawTarget, start, standingPos);
 		}
 
-		return null;
+		candidates.sort(Comparator.comparingDouble(TargetCandidate::score));
+		List<BlockPos> targets = new ArrayList<>();
+		for (TargetCandidate candidate : candidates)
+		{
+			targets.add(candidate.pos());
+			if (targets.size() >= MAX_TARGET_CANDIDATES)
+				break;
+		}
+
+		return targets;
+	}
+
+	private void addTargetCandidate(List<TargetCandidate> candidates, Set<BlockPos> candidatePositions, BlockPos rawTarget, BlockPos start, BlockPos candidate)
+	{
+		BlockPos immutableCandidate = candidate.toImmutable();
+		if (candidatePositions.add(immutableCandidate))
+			candidates.add(new TargetCandidate(immutableCandidate, getTargetCandidateScore(rawTarget, start, immutableCandidate)));
 	}
 
 	private BlockPos resolveBarrierTarget(SearchContext context, BlockPos rawTarget, BlockPos start)
@@ -525,6 +564,24 @@ class SettlerPathfinder
 		return candidateScore < bestScore;
 	}
 
+	private boolean isBetterPath(Path candidate, Path currentBest)
+	{
+		if (candidate == null)
+			return false;
+
+		if (currentBest == null)
+			return true;
+
+		if (candidate.reachesTarget() != currentBest.reachesTarget())
+			return candidate.reachesTarget();
+
+		int distanceCompare = Float.compare(candidate.getManhattanDistanceFromTarget(), currentBest.getManhattanDistanceFromTarget());
+		if (distanceCompare != 0)
+			return distanceCompare < 0;
+
+		return candidate.getLength() < currentBest.getLength();
+	}
+
 	private double getPartialScore(SearchNode node, BlockPos target)
 	{
 		return getHeuristic(node.pos, target) * PARTIAL_TARGET_WEIGHT + node.cost;
@@ -632,6 +689,10 @@ class SettlerPathfinder
 			this.pos = pos;
 			this.yOffset = yOffset;
 		}
+	}
+
+	private static record TargetCandidate(BlockPos pos, double score)
+	{
 	}
 
 	private static class SearchNode

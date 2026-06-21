@@ -40,7 +40,7 @@ public class SettlerLumberjackGoal extends Goal
 	static final int UNSUITABLE_TOOL_BREAK_DIVISOR = 100;
 	static final int SUITABLE_TOOL_BREAK_DIVISOR = 30;
 	static final int REPATH_COOLDOWN_TICKS = 20;
-	static final int TARGET_STUCK_TIMEOUT_TICKS = 120;
+	static final int TARGET_STUCK_TIMEOUT_TICKS = 100;
 	static final int TREE_RETRY_COOLDOWN_TICKS = 20 * 20;
 	static final int TREE_SEARCH_INTERVAL_TICKS = 20 * 5;
 	static final int SAPLING_INSPECTION_MIN_TICKS = 20;
