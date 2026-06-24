@@ -7,6 +7,7 @@ import java.util.stream.Stream;
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.SettlerDoorHandler;
 
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ai.pathing.MobNavigation;
 import net.minecraft.entity.ai.pathing.Path;
@@ -239,7 +240,7 @@ public class SettlerNavigation extends MobNavigation
 
 		int startIndex = currentPath.getCurrentNodeIndex();
 		int endIndex = Math.min(currentPath.getLength(), startIndex + STEP_UP_JUMP_LOOKAHEAD_NODES);
-		int currentBlockY = settler.getBlockY();
+		int currentBlockY = getCurrentPathingBlockY();
 		for (int index = startIndex; index < endIndex; index++)
 		{
 			BlockPos node = currentPath.getNodePos(index);
@@ -255,6 +256,21 @@ public class SettlerNavigation extends MobNavigation
 				return;
 			}
 		}
+	}
+
+	private int getCurrentPathingBlockY()
+	{
+		BlockPos floorPos = settler.getBlockPos();
+		if (isNormalHeightPathingFloor(floorPos))
+			return floorPos.getY() + 1;
+
+		return settler.getBlockY();
+	}
+
+	private boolean isNormalHeightPathingFloor(BlockPos floorPos)
+	{
+		return world.getBlockState(floorPos).isOf(Blocks.DIRT_PATH)
+			|| world.getBlockState(floorPos).isOf(Blocks.FARMLAND);
 	}
 
 	private void recoverIfPathStalled()

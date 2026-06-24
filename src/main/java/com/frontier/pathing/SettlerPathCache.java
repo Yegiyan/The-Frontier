@@ -18,7 +18,8 @@ import net.minecraft.world.World;
 class SettlerPathCache
 {
 	private static final int MAX_ENTRIES = 256;
-	private static final int MAX_AGE_TICKS = 200;
+	private static final int COMPLETE_MAX_AGE_TICKS = 200;
+	private static final int PARTIAL_MAX_AGE_TICKS = 40;
 
 	private static final Map<Key, CachedPath> CACHE = new LinkedHashMap<>(MAX_ENTRIES, 0.75F, true)
 	{
@@ -33,37 +34,37 @@ class SettlerPathCache
 	{
 	}
 
-	static Path get(World world, SettlerEntity settler, BlockPos start, BlockPos target, int distance)
+	static Path get(World world, SettlerEntity settler, BlockPos start, BlockPos target, int distance, SettlerPathTerrain terrain)
 	{
 		Key key = Key.of(world, settler, start, target, distance);
 		CachedPath cachedPath = CACHE.get(key);
 		if (cachedPath != null)
 		{
-			if (world.getTime() - cachedPath.createdAt <= MAX_AGE_TICKS)
+			if (isExpired(world, cachedPath) || !cachedPath.isValidFrom(terrain, 0))
+				CACHE.remove(key);
+			else
 				return cachedPath.toPath();
-
-			CACHE.remove(key);
 		}
 
-		return getReusablePathSuffix(world, key, start);
+		return getReusablePathSuffix(world, key, start, terrain);
 	}
 
 	static void put(World world, SettlerEntity settler, BlockPos start, BlockPos target, int distance, Path path)
 	{
-		if (path == null)
+		if (path == null || path.getLength() == 0)
 			return;
 
 		CACHE.put(Key.of(world, settler, start, target, distance), CachedPath.from(world, path));
 	}
 
-	private static Path getReusablePathSuffix(World world, Key requestedKey, BlockPos start)
+	private static Path getReusablePathSuffix(World world, Key requestedKey, BlockPos start, SettlerPathTerrain terrain)
 	{
 		Iterator<Map.Entry<Key, CachedPath>> iterator = CACHE.entrySet().iterator();
 		while (iterator.hasNext())
 		{
 			Map.Entry<Key, CachedPath> entry = iterator.next();
 			CachedPath cachedPath = entry.getValue();
-			if (world.getTime() - cachedPath.createdAt > MAX_AGE_TICKS)
+			if (isExpired(world, cachedPath))
 			{
 				iterator.remove();
 				continue;
@@ -72,12 +73,26 @@ class SettlerPathCache
 			if (!entry.getKey().matchesExceptStart(requestedKey))
 				continue;
 
-			Path suffixPath = cachedPath.toPathFrom(start);
-			if (suffixPath != null)
-				return suffixPath;
+			int startIndex = cachedPath.indexOf(start);
+			if (startIndex < 0)
+				continue;
+
+			if (!cachedPath.isValidFrom(terrain, startIndex))
+			{
+				iterator.remove();
+				continue;
+			}
+
+			return cachedPath.toPathFromIndex(startIndex);
 		}
 
 		return null;
+	}
+
+	private static boolean isExpired(World world, CachedPath cachedPath)
+	{
+		int maxAge = cachedPath.reachesTarget ? COMPLETE_MAX_AGE_TICKS : PARTIAL_MAX_AGE_TICKS;
+		return world.getTime() - cachedPath.createdAt > maxAge;
 	}
 
 	private static class CachedPath
@@ -99,7 +114,7 @@ class SettlerPathCache
 		{
 			List<BlockPos> nodes = new ArrayList<>();
 			for (int i = 0; i < path.getLength(); i++)
-				nodes.add(path.getNodePos(i));
+				nodes.add(path.getNodePos(i).toImmutable());
 
 			return new CachedPath(nodes, path.getTarget(), path.reachesTarget(), world.getTime());
 		}
@@ -109,13 +124,21 @@ class SettlerPathCache
 			return toPathFromIndex(0);
 		}
 
-		private Path toPathFrom(BlockPos start)
+		private int indexOf(BlockPos start)
 		{
-			int startIndex = nodes.indexOf(start);
-			if (startIndex < 0)
-				return null;
+			return nodes.indexOf(start);
+		}
 
-			return toPathFromIndex(startIndex);
+		private boolean isValidFrom(SettlerPathTerrain terrain, int startIndex)
+		{
+			if (startIndex < 0 || startIndex >= nodes.size())
+				return false;
+
+			for (int i = startIndex; i < nodes.size(); i++)
+				if (!terrain.isStandable(nodes.get(i)))
+					return false;
+
+			return true;
 		}
 
 		private Path toPathFromIndex(int startIndex)
@@ -156,8 +179,8 @@ class SettlerPathCache
 		{
 			return new Key(
 				world.getRegistryKey().getValue().toString(),
-				start,
-				target,
+				start.toImmutable(),
+				target.toImmutable(),
 				distance,
 				Math.round(settler.getWidth() * 100.0F),
 				Math.round(settler.getHeight() * 100.0F));
