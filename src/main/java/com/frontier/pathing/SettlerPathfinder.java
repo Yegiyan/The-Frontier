@@ -55,7 +55,7 @@ class SettlerPathfinder
 		if (settler == null || world == null || rawTarget == null)
 			return null;
 
-		SettlerPathTerrain terrain = new SettlerPathTerrain(world);
+		SettlerPathTerrain terrain = new SettlerPathTerrain(world, settler.getWidth(), settler.getHeight());
 		BlockPos start = terrain.findNearestStandable(settler.getBlockPos(), settler.getBlockPos(), 2);
 		if (start == null)
 			return null;
@@ -106,6 +106,15 @@ class SettlerPathfinder
 		return world != null && pos != null && new SettlerPathTerrain(world).isStandable(pos);
 	}
 
+	boolean canMoveBetween(SettlerEntity settler, World world, BlockPos from, BlockPos to)
+	{
+		return settler != null
+			&& world != null
+			&& from != null
+			&& to != null
+			&& new SettlerPathTerrain(world, settler.getWidth(), settler.getHeight()).canMoveBetween(from, to);
+	}
+
 	private Path findDirectPath(SettlerPathTerrain terrain, BlockPos start, BlockPos target, int distance)
 	{
 		List<BlockPos> positions = new ArrayList<>();
@@ -132,6 +141,8 @@ class SettlerPathfinder
 			if (step == null && dz != 0)
 				step = resolveMove(terrain, current, 0, dz);
 			if (step == null)
+				return null;
+			if (!terrain.canMoveBetween(current, step.pos))
 				return null;
 
 			current = step.pos;
@@ -211,6 +222,8 @@ class SettlerPathfinder
 					Step step = resolveMove(terrain, current.pos, dx, dz);
 					if (step == null)
 						continue;
+					if (!terrain.canMoveBetween(current.pos, step.pos))
+						continue;
 
 					if (!bounds.contains(step.pos))
 					{
@@ -271,7 +284,10 @@ class SettlerPathfinder
 		if (xStep == null || zStep == null || diagonalStep == null)
 			return false;
 
-		return !terrain.hasBarrier(current)
+		return terrain.canMoveBetween(current, xStep.pos)
+			&& terrain.canMoveBetween(current, zStep.pos)
+			&& terrain.canMoveBetween(current, diagonalStep.pos)
+			&& !terrain.hasBarrier(current)
 			&& !terrain.hasBarrier(xStep.pos)
 			&& !terrain.hasBarrier(zStep.pos)
 			&& !terrain.hasBarrier(diagonalStep.pos);

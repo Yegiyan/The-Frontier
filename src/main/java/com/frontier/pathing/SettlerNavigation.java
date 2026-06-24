@@ -227,8 +227,13 @@ public class SettlerNavigation extends MobNavigation
 		int startIndex = path.getCurrentNodeIndex();
 		int endIndex = Math.min(path.getLength(), startIndex + PATH_OBSTRUCTION_LOOKAHEAD_NODES);
 		for (int index = startIndex; index < endIndex; index++)
+		{
 			if (!pathfinder.isStandable(world, path.getNodePos(index)))
 				return false;
+
+			if (index > startIndex && !pathfinder.canMoveBetween(settler, world, path.getNodePos(index - 1), path.getNodePos(index)))
+				return false;
+		}
 
 		return true;
 	}

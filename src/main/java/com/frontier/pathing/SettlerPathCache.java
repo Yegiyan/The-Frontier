@@ -138,6 +138,10 @@ class SettlerPathCache
 				if (!terrain.isStandable(nodes.get(i)))
 					return false;
 
+			for (int i = startIndex + 1; i < nodes.size(); i++)
+				if (!terrain.canMoveBetween(nodes.get(i - 1), nodes.get(i)))
+					return false;
+
 			return true;
 		}
 
