@@ -1419,7 +1419,10 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 			return;
 		}
 
-		getNavigation().startMovingTo(targetPos.getX() + 0.5D, targetPos.getY(), targetPos.getZ() + 0.5D, speed);
+		if (this instanceof LumberjackEntity && getNavigation() instanceof SettlerNavigation navigation)
+			navigation.startMovingWithinDistance(Vec3d.ofCenter(targetPos), speed, STORAGE_INTERACTION_DISTANCE_SQUARED);
+		else
+			getNavigation().startMovingTo(targetPos.getX() + 0.5D, targetPos.getY(), targetPos.getZ() + 0.5D, speed);
 		storageInteractionRepathCooldown = STORAGE_INTERACTION_REPATH_TICKS;
 	}
 

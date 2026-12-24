@@ -12,6 +12,7 @@ import java.util.Set;
 
 import com.frontier.entities.settler.LumberjackEntity;
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.pathing.SettlerNavigation;
 import com.frontier.settlements.SettlementTreeIndex;
 
 import net.minecraft.block.Block;
@@ -34,6 +35,7 @@ import net.minecraft.util.math.Vec3d;
 public class SettlerLumberjackGoal extends Goal
 {
 	static final double WORK_HORIZONTAL_DISTANCE_SQUARED = 9.0D;
+	private static final double WORK_APPROACH_DISTANCE_SQUARED = 4.0D;
 	static final int WORK_VERTICAL_REACH = 12;
 	static final int WORK_COOLDOWN_TICKS = 10;
 	static final int MIN_LOG_CUT_COOLDOWN_TICKS = 1;
@@ -464,8 +466,20 @@ public class SettlerLumberjackGoal extends Goal
 		if (tryClearLeafSupportingDrop(world, drop))
 			return true;
 
-		lumberjack.getNavigation().startMovingTo(drop, speed);
+		moveToDrop(drop);
 		return true;
+	}
+
+	void moveToDrop(ItemEntity drop)
+	{
+		// Wait for high drops to fall instead of routing to each block of air on the way down.
+		if (!drop.isOnGround() && drop.getY() - lumberjack.getY() > Math.sqrt(POST_TREE_DROP_PICKUP_DISTANCE_SQUARED))
+			return;
+
+		if (lumberjack.getNavigation() instanceof SettlerNavigation navigation)
+			navigation.startMovingWithinDistance(drop.getPos(), speed, POST_TREE_DROP_PICKUP_DISTANCE_SQUARED);
+		else
+			lumberjack.getNavigation().startMovingTo(drop, speed);
 	}
 
 	ItemEntity findNearestSaplingTendingDrop(ServerWorld world)
@@ -1141,7 +1155,6 @@ public class SettlerLumberjackGoal extends Goal
 
 	boolean moveCloser(BlockPos workPos)
 	{
-		BlockPos navigationTarget = getNavigationTarget(workPos);
 		if (repathCooldown > 0 && !lumberjack.getNavigation().isIdle())
 		{
 			repathCooldown--;
@@ -1149,15 +1162,24 @@ public class SettlerLumberjackGoal extends Goal
 		}
 
 		repathCooldown = REPATH_COOLDOWN_TICKS;
-		return lumberjack.getNavigation().startMovingTo(navigationTarget.getX() + 0.5D, navigationTarget.getY(), navigationTarget.getZ() + 0.5D, speed);
+		if (lumberjack.getNavigation() instanceof SettlerNavigation navigation)
+		{
+			if (workPos.equals(targetLogPos) || workPos.equals(targetLeafPos))
+				return navigation.startMovingWithinReach(workPos, speed, pos -> canWorkFrom(pos, workPos));
+
+			return navigation.startMovingWithinDistance(Vec3d.ofCenter(workPos), speed, SAPLING_INSPECTION_DISTANCE_SQUARED);
+		}
+
+		return lumberjack.getNavigation().startMovingTo(workPos.getX() + 0.5D, workPos.getY(), workPos.getZ() + 0.5D, speed);
 	}
 
-	BlockPos getNavigationTarget(BlockPos workPos)
+	private boolean canWorkFrom(BlockPos feet, BlockPos workPos)
 	{
-		if (treeTarget == null)
-			return workPos;
-
-		return new BlockPos(workPos.getX(), Math.min(workPos.getY(), treeTarget.base.getY() + 1), workPos.getZ());
+		// Leave a little room for navigation to stop short of the block center.
+		int dx = feet.getX() - workPos.getX();
+		int dz = feet.getZ() - workPos.getZ();
+		return dx * dx + dz * dz <= WORK_APPROACH_DISTANCE_SQUARED
+			&& Math.abs(feet.getY() + lumberjack.getStandingEyeHeight() - (workPos.getY() + 0.5D)) <= WORK_VERTICAL_REACH;
 	}
 
 	void trackTarget(BlockPos targetPos)

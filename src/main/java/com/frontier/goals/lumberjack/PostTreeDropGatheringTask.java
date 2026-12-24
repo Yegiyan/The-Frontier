@@ -65,7 +65,7 @@ class PostTreeDropGatheringTask
 		if (tryClearLeafSupportingDrop(world, drop))
 			return;
 
-		goal.lumberjack.getNavigation().startMovingTo(drop, goal.speed);
+		goal.moveToDrop(drop);
 	}
 
 	boolean tryClearLeafSupportingDrop(ServerWorld world, ItemEntity drop)

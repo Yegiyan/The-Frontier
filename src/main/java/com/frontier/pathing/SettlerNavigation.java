@@ -1,6 +1,7 @@
 package com.frontier.pathing;
 
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -22,6 +23,8 @@ public class SettlerNavigation extends MobNavigation
 	private static final int PATH_OBSTRUCTION_CHECK_TICKS = 10;
 	private static final int PATH_OBSTRUCTION_LOOKAHEAD_NODES = 5;
 	private static final int PATH_STALL_RECOVERY_TICKS = 30;
+	private static final int FAILED_APPROACH_RETRY_TICKS = 10;
+	private static final double APPROACH_STOP_MARGIN = 0.5D;
 	private static final int STEP_UP_JUMP_LOOKAHEAD_NODES = 3;
 	private static final int MAX_STEP_UP_JUMP_HEIGHT = 1;
 	private static final double STEP_UP_HORIZONTAL_DISTANCE_SQUARED = 2.35D;
@@ -33,6 +36,10 @@ public class SettlerNavigation extends MobNavigation
 	private final SettlerDoorHandler doorHandler;
 	private BlockPos targetPos;
 	private BlockPos requestedMoveTargetPos;
+	private Predicate<BlockPos> approachReach;
+	private BlockPos failedApproachTarget;
+	private BlockPos failedApproachStart;
+	private int failedApproachRetryAge;
 	private int targetDistance;
 	private int pathObstructionCheckCooldown;
 	private int pathStallTicks;
@@ -106,6 +113,7 @@ public class SettlerNavigation extends MobNavigation
 	@Override
 	public boolean startMovingAlong(@Nullable Path path, double speed)
 	{
+		approachReach = null;
 		if (path != null)
 		{
 			targetPos = path.getTarget();
@@ -117,10 +125,55 @@ public class SettlerNavigation extends MobNavigation
 		return super.startMovingAlong(path, speed);
 	}
 
+	public boolean startMovingWithinDistance(Vec3d target, double speed, double distanceSquared)
+	{
+		// Navigation can finish slightly short of the last node's center.
+		double radius = Math.max(0.0D, Math.sqrt(distanceSquared) - APPROACH_STOP_MARGIN);
+		return startMovingWithinReach(BlockPos.ofFloored(target), speed,
+			pos -> Vec3d.ofBottomCenter(pos).squaredDistanceTo(target) <= radius * radius);
+	}
+
+	public boolean startMovingWithinReach(BlockPos target, double speed, Predicate<BlockPos> inReach)
+	{
+		if (approachReach != null && target.equals(requestedMoveTargetPos) && !isIdle()
+			&& (!currentPath.reachesTarget() || inReach.test(currentPath.getTarget())))
+		{
+			approachReach = inReach;
+			setSpeed(speed);
+			return true;
+		}
+
+		// An unreachable drop or chest can otherwise trigger another full search every tick.
+		if (settler.age < failedApproachRetryAge && target.equals(failedApproachTarget)
+			&& settler.getBlockPos().equals(failedApproachStart))
+			return false;
+
+		Path path = pathfinder.findApproachPath(settler, world, target, inReach);
+		if (path == null)
+		{
+			failedApproachTarget = target.toImmutable();
+			failedApproachStart = settler.getBlockPos();
+			failedApproachRetryAge = settler.age + FAILED_APPROACH_RETRY_TICKS;
+			return false;
+		}
+
+		requestedMoveTargetPos = target.toImmutable();
+		targetDistance = 0;
+		if (!startMovingAlong(path, speed))
+			return false;
+
+		approachReach = inReach;
+		return true;
+	}
+
 	@Override
 	public boolean startMovingTo(double x, double y, double z, double speed)
 	{
 		BlockPos requestedTarget = BlockPos.ofFloored(x, y, z);
+		// Opening a door reissues movement to the same target.
+		if (approachReach != null && requestedTarget.equals(requestedMoveTargetPos))
+			return startMovingWithinReach(requestedTarget, speed, approachReach);
+
 		if (requestedMoveTargetPos != null
 			&& requestedMoveTargetPos.equals(requestedTarget)
 			&& currentPath != null
@@ -132,6 +185,7 @@ public class SettlerNavigation extends MobNavigation
 		}
 
 		requestedMoveTargetPos = requestedTarget;
+		approachReach = null;
 		resetPathProgressTracking();
 		return super.startMovingTo(x, y, z, speed);
 	}
@@ -154,6 +208,7 @@ public class SettlerNavigation extends MobNavigation
 	{
 		doorHandler.stop();
 		requestedMoveTargetPos = null;
+		approachReach = null;
 		resetPathProgressTracking();
 		super.stop();
 	}
@@ -167,7 +222,7 @@ public class SettlerNavigation extends MobNavigation
 		if (world.getTime() - lastRecalculateTime > PATH_RECALCULATION_TICKS + Math.floorMod(settler.getId(), 20))
 		{
 			currentPath = null;
-			currentPath = findCustomPath(getPathRefreshTarget(), targetDistance, false);
+			currentPath = refreshPath(true);
 			if (currentPath != null)
 				targetPos = currentPath.getTarget();
 			resetPathProgressTracking();
@@ -212,7 +267,7 @@ public class SettlerNavigation extends MobNavigation
 		pathObstructionCheckCooldown = PATH_OBSTRUCTION_CHECK_TICKS;
 		if (!isPathAheadStandable(currentPath))
 		{
-			Path refreshedPath = findCustomPath(getPathRefreshTarget(), targetDistance, false, false);
+			Path refreshedPath = refreshPath(false);
 			currentPath = refreshedPath;
 			if (refreshedPath != null)
 				targetPos = refreshedPath.getTarget();
@@ -321,7 +376,7 @@ public class SettlerNavigation extends MobNavigation
 
 	private void refreshPathAfterStall()
 	{
-		Path refreshedPath = findCustomPath(getPathRefreshTarget(), targetDistance, false, false);
+		Path refreshedPath = refreshPath(false);
 		currentPath = refreshedPath;
 		if (refreshedPath != null)
 			targetPos = refreshedPath.getTarget();
@@ -331,9 +386,14 @@ public class SettlerNavigation extends MobNavigation
 		resetPathProgressTracking();
 	}
 
-	private BlockPos getPathRefreshTarget()
+	private Path refreshPath(boolean useCache)
 	{
-		return requestedMoveTargetPos != null ? requestedMoveTargetPos : targetPos;
+		BlockPos target = requestedMoveTargetPos != null ? requestedMoveTargetPos : targetPos;
+		// Keep the same search limit when a block update or a stall invalidates the route.
+		if (approachReach != null)
+			return pathfinder.findApproachPath(settler, world, target, approachReach);
+
+		return findCustomPath(target, targetDistance, false, useCache);
 	}
 
 	private void resetPathProgressTracking()

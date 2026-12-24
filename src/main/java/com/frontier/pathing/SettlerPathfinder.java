@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import com.frontier.entities.settler.SettlerEntity;
 
@@ -28,6 +29,7 @@ class SettlerPathfinder
 	private static final int BASE_NODE_BUDGET = 4096;
 	private static final int NODE_BUDGET_PER_MANHATTAN = 96;
 	private static final int MAX_NODE_BUDGET = 24000;
+	private static final int APPROACH_NODE_BUDGET = 512;
 	private static final int MIN_BOUNDS_PADDING = 64;
 	private static final int BOUNDS_PADDING = 48;
 	private static final int MAX_BOUNDS_PADDING = 224;
@@ -99,6 +101,19 @@ class SettlerPathfinder
 		}
 
 		return bestPath;
+	}
+
+	@Nullable
+	Path findApproachPath(SettlerEntity settler, World world, BlockPos target, Predicate<BlockPos> inReach)
+	{
+		SettlerPathTerrain terrain = new SettlerPathTerrain(world, settler.getWidth(), settler.getHeight());
+		BlockPos start = terrain.findNearestStandable(settler.getBlockPos(), settler.getBlockPos(), 2);
+		if (start == null)
+			return null;
+
+		// Search once from the worker. A partial path lets a long trip continue on a later tick.
+		SettlerPathRequest request = new SettlerPathRequest(start, target, 0, APPROACH_NODE_BUDGET, MIN_BOUNDS_PADDING);
+		return search(terrain, request, inReach).path;
 	}
 
 	boolean isStandable(World world, BlockPos pos)
@@ -175,6 +190,11 @@ class SettlerPathfinder
 
 	private SearchResult search(SettlerPathTerrain terrain, SettlerPathRequest request)
 	{
+		return search(terrain, request, null);
+	}
+
+	private SearchResult search(SettlerPathTerrain terrain, SettlerPathRequest request, @Nullable Predicate<BlockPos> inReach)
+	{
 		SearchBounds bounds = SearchBounds.create(request.start(), request.target(), request.boundsPadding());
 		PriorityQueue<QueueEntry> openSet = new PriorityQueue<>(Comparator
 			.comparingDouble(QueueEntry::score)
@@ -200,7 +220,10 @@ class SettlerPathfinder
 			current.closed = true;
 			visitedNodes++;
 
-			if (isWithinTargetDistance(current.pos, request.target(), request.distance()))
+			if (inReach != null && inReach.test(current.pos))
+				return new SearchResult(buildPath(current, current.pos, true), touchedBounds);
+
+			if (inReach == null && isWithinTargetDistance(current.pos, request.target(), request.distance()))
 				return new SearchResult(buildPath(current, request.target(), true), touchedBounds);
 
 			if (isBetterPartial(current, bestPartialNode, request.target()))
@@ -256,7 +279,7 @@ class SettlerPathfinder
 		}
 
 		if (!bestPartialNode.pos.equals(request.start()))
-			return new SearchResult(buildPath(bestPartialNode, request.target(), false), touchedBounds);
+			return new SearchResult(buildPath(bestPartialNode, inReach == null ? request.target() : bestPartialNode.pos, false), touchedBounds);
 
 		return new SearchResult(null, touchedBounds);
 	}
