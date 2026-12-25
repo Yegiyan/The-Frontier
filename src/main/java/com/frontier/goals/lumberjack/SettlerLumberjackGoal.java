@@ -38,7 +38,6 @@ public class SettlerLumberjackGoal extends Goal
 	private static final double WORK_APPROACH_DISTANCE_SQUARED = 4.0D;
 	static final int WORK_VERTICAL_REACH = 12;
 	static final int WORK_COOLDOWN_TICKS = 10;
-	static final int MIN_LOG_CUT_COOLDOWN_TICKS = 1;
 	static final int UNSUITABLE_TOOL_BREAK_DIVISOR = 100;
 	static final int SUITABLE_TOOL_BREAK_DIVISOR = 30;
 	static final int REPATH_COOLDOWN_TICKS = 20;
@@ -57,9 +56,9 @@ public class SettlerLumberjackGoal extends Goal
 	static final int MAX_TREE_LEAVES = 160;
 	static final int NATURAL_LEAF_RADIUS = 5;
 	static final int AXE_EQUIP_LINGER_TICKS = 100;
-	static final int REPLANT_DELAY_TICKS = 20;
-	static final int POST_TREE_DROP_GATHER_TICKS = 20 * 8;
-	static final int POST_TREE_DROP_PICKUP_EXTENSION_TICKS = 20 * 2;
+	static final int REPLANT_DELAY_TICKS = LumberjackEntity.scaleForestryWorkTicks(20);
+	static final int POST_TREE_DROP_GATHER_TICKS = LumberjackEntity.scaleForestryWorkTicks(20 * 8);
+	static final int POST_TREE_DROP_PICKUP_EXTENSION_TICKS = LumberjackEntity.scaleForestryWorkTicks(20 * 2);
 	static final double POST_TREE_DROP_SEARCH_RADIUS = 7.0D;
 	static final double POST_TREE_DROP_SEARCH_HEIGHT = 6.0D;
 	static final double POST_TREE_DROP_PICKUP_DISTANCE_SQUARED = 6.25D;
@@ -933,14 +932,14 @@ public class SettlerLumberjackGoal extends Goal
 			return false;
 
 		BlockState logState = world.getBlockState(logPos);
-		List<ItemStack> drops = getLogDrops(logState);
 		lumberjack.equipLumberjackAxe(axeStack, AXE_EQUIP_LINGER_TICKS);
 		if (!world.breakBlock(logPos, false, lumberjack, BREAK_UPDATE_DEPTH))
 			return false;
 
 		rollLumberjackWorkHungerDrain();
-		collectDrops(world, logPos, drops);
-		axeStack.damage(1, lumberjack, EquipmentSlot.MAINHAND);
+		collectDrops(world, logPos, getLogDrops(logState));
+		if (!lumberjack.shouldSaveAxeDurability())
+			axeStack.damage(1, lumberjack, EquipmentSlot.MAINHAND);
 		if (!axeStack.isEmpty())
 			lumberjack.updateDisplayedLumberjackAxe(axeStack);
 		else
@@ -963,16 +962,22 @@ public class SettlerLumberjackGoal extends Goal
 		float hardness = logState.getHardness(world, logPos);
 		float miningSpeed = axeStack.getMiningSpeedMultiplier(logState);
 		if (hardness <= 0.0F || miningSpeed <= 0.0F)
-			return WORK_COOLDOWN_TICKS;
+			return lumberjack.getChoppingCooldownTicks(WORK_COOLDOWN_TICKS);
 
 		int breakDivisor = axeStack.isSuitableFor(logState) ? SUITABLE_TOOL_BREAK_DIVISOR : UNSUITABLE_TOOL_BREAK_DIVISOR;
-		return Math.max(MIN_LOG_CUT_COOLDOWN_TICKS, (int)Math.ceil(hardness * breakDivisor / miningSpeed));
+		int baseTicks = (int)Math.ceil(hardness * breakDivisor / miningSpeed);
+		return lumberjack.getChoppingCooldownTicks(baseTicks);
 	}
 
-	List<ItemStack> getLogDrops(BlockState logState)
+	private List<ItemStack> getLogDrops(BlockState logState)
 	{
 		ItemStack logStack = logState.getBlock().asItem().getDefaultStack();
-		return logStack.isEmpty() ? List.of() : List.of(logStack);
+		if (logStack.isEmpty())
+			return List.of();
+
+		if (lumberjack.shouldGrantLogBonus())
+			logStack.increment(1);
+		return List.of(logStack);
 	}
 
 	void collectDrops(ServerWorld world, BlockPos pos, List<ItemStack> drops)

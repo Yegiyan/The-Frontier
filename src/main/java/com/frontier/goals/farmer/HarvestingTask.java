@@ -22,8 +22,11 @@ class HarvestingTask
 		goal.farmer.getLookControl().lookAt(goal.targetCropPos.getX() + 0.5D, goal.targetCropPos.getY() + 0.5D, goal.targetCropPos.getZ() + 0.5D);
 		if (goal.farmer.getPos().squaredDistanceTo(Vec3d.ofCenter(goal.targetCropPos)) > WORK_DISTANCE_SQUARED)
 		{
-			if (!goal.moveCloser(goal.targetCropPos))
+			if (goal.isTargetStuck() || !goal.moveCloser(goal.targetCropPos))
+			{
+				goal.skipCurrentWorkTarget();
 				refreshTarget();
+			}
 			return;
 		}
 

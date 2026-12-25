@@ -82,6 +82,7 @@ public class FarmerEntity extends SettlerEntity
 	private static final double HOE_FETCH_SPEED = 0.45D;
 	
 	private static final double FARM_PLOT_TRAVEL_SPEED = 0.45D;
+	private static final double FARM_WORK_RATE = 0.90D;
 	private static final double FARM_PLOT_ARRIVAL_DISTANCE_SQUARED = 4.0D;
 	private static final double FARM_PLOT_ARRIVAL_Y_DISTANCE = 1.0D;
 
@@ -946,7 +947,11 @@ public class FarmerEntity extends SettlerEntity
 
 	public int getWorkCooldownTicks()
 	{
-		return MathHelper.clamp(200 - (int) Math.round(getSettlerSkill() * 1.9D), 10, 200);
+		int skill = getSettlerSkill();
+		int baseTicks = skill < NETHERITE_HOE_SKILL
+			? Math.round(MathHelper.lerp(skill / (float) NETHERITE_HOE_SKILL, 80.0F, 48.0F))
+			: 200 - (int) Math.round(skill * 1.9D);
+		return (int) Math.round(baseTicks / FARM_WORK_RATE);
 	}
 
 	public boolean rollFarmWorkSuccess()
@@ -956,7 +961,11 @@ public class FarmerEntity extends SettlerEntity
 
 	public float getFarmWorkSuccessChance()
 	{
-		return MathHelper.clamp(0.4F + getSettlerSkill() * 0.006F, 0.0F, 1.0F);
+		int skill = getSettlerSkill();
+		if (skill < NETHERITE_HOE_SKILL)
+			return MathHelper.lerp(skill / (float) NETHERITE_HOE_SKILL, 0.65F, 0.88F);
+
+		return 0.4F + skill * 0.006F;
 	}
 
 	public int getSeedFetchTargetCount()

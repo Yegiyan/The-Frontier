@@ -25,9 +25,6 @@ public class Frontier implements ModInitializer
 	public static String MOD_ID = "frontier";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
  
-    // Adjust settler GUI icons for morale and skill
-    // Make task list page look better, with important job checks at the top and shared utility checks below
-    //
     //   Implement farmer profession tab
     //      - Showcase skill unlocks
     //

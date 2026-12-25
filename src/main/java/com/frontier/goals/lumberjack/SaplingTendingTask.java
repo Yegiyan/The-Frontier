@@ -96,7 +96,9 @@ class SaplingTendingTask
 
 		goal.lumberjack.equipLumberjackTool(boneMealStack, AXE_EQUIP_LINGER_TICKS);
 		goal.lumberjack.triggerWorkSwing();
-		if (BoneMealItem.useOnFertilizable(boneMealStack, world, goal.saplingTargetPos))
+		// Vanilla consumes the supplied stack, even when the sapling doesn't grow.
+		ItemStack application = goal.lumberjack.shouldSaveBoneMeal() ? boneMealStack.copyWithCount(1) : boneMealStack;
+		if (BoneMealItem.useOnFertilizable(application, world, goal.saplingTargetPos))
 		{
 			world.syncWorldEvent(1505, goal.saplingTargetPos, 0);
 			goal.lumberjack.setSearchingForBoneMeal(false);

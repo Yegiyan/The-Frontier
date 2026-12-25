@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.frontier.entities.settler.FarmerEntity;
+import com.frontier.pathing.SettlerNavigation;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -44,6 +45,7 @@ import net.minecraft.world.event.GameEvent;
 public class SettlerFarmingGoal extends Goal
 {
 	static final double WORK_DISTANCE_SQUARED = 4.0D;
+	private static final double WORK_APPROACH_DISTANCE_SQUARED = 2.0D;
 	static final int REPATH_COOLDOWN_TICKS = 20;
 	static final int HOE_EQUIP_LINGER_TICKS = 100;
 	static final int TARGET_STUCK_TIMEOUT_TICKS = 100;
@@ -960,7 +962,7 @@ public class SettlerFarmingGoal extends Goal
 
 		for (BlockPos cropPos : getHarvestCandidatePositions(world))
 		{
-			if (!isHarvestableTarget(world, cropPos))
+			if (!isHarvestableTarget(world, cropPos) || isSkippedWorkTarget(cropPos))
 				continue;
 
 			double distance = farmer.getPos().squaredDistanceTo(Vec3d.ofCenter(cropPos));
@@ -1441,10 +1443,6 @@ public class SettlerFarmingGoal extends Goal
 
 	boolean moveCloser(BlockPos cropPos)
 	{
-		BlockPos navigationTarget = getNavigationTarget(cropPos);
-		if (navigationTarget == null)
-			return false;
-
 		if (repathCooldown > 0 && !farmer.getNavigation().isIdle())
 		{
 			repathCooldown--;
@@ -1452,7 +1450,15 @@ public class SettlerFarmingGoal extends Goal
 		}
 
 		repathCooldown = REPATH_COOLDOWN_TICKS;
-		return farmer.getNavigation().startMovingTo(navigationTarget.getX() + 0.5D, navigationTarget.getY(), navigationTarget.getZ() + 0.5D, speed);
+		Vec3d center = Vec3d.ofCenter(cropPos);
+		if (farmer.getNavigation() instanceof SettlerNavigation navigation)
+		{
+			// Stopping short of a diagonal approach can leave the crop just outside work range.
+			return navigation.startMovingWithinReach(cropPos, speed,
+				pos -> Vec3d.ofBottomCenter(pos).squaredDistanceTo(center) <= WORK_APPROACH_DISTANCE_SQUARED);
+		}
+
+		return farmer.getNavigation().startMovingTo(center.x, cropPos.getY(), center.z, speed);
 	}
 
 	void trackTarget(BlockPos targetPos)
@@ -1491,7 +1497,7 @@ public class SettlerFarmingGoal extends Goal
 
 	void skipCurrentWorkTarget()
 	{
-		if (targetCropPos != null && mode != FarmingMode.HARVESTING_CROPS)
+		if (targetCropPos != null)
 			skippedWorkTargets.put(targetCropPos.toImmutable(), farmer.age + SKIPPED_TARGET_COOLDOWN_TICKS);
 
 		farmer.getNavigation().stop();
@@ -1514,11 +1520,6 @@ public class SettlerFarmingGoal extends Goal
 		}
 
 		return true;
-	}
-
-	BlockPos getNavigationTarget(BlockPos workPos)
-	{
-		return workPos;
 	}
 
 	void playPlantSound(ServerWorld world, BlockPos cropPos, BlockState cropState)

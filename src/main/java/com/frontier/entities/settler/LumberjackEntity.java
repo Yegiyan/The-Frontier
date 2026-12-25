@@ -62,6 +62,7 @@ public class LumberjackEntity extends SettlerEntity
 	private static final int AXE_UPGRADE_CHECK_INTERVAL_TICKS = 200;
 	private static final double AXE_FETCH_SPEED = 0.45D;
 	private static final double LUMBERJACK_WORK_SPEED = 0.45D;
+	private static final double FORESTRY_WORK_RATE = 0.65D;
 	private static final int LOG_DEPOSIT_SOURCE_SLOTS_PER_TICK = 1;
 	private static final int LOG_DEPOSIT_ITEMS_PER_TICK = 64;
 	private static final int FORESTRY_DROP_KEEP_COUNT = 16;
@@ -72,6 +73,7 @@ public class LumberjackEntity extends SettlerEntity
 	private static final int DIAMOND_AXE_SKILL = 60;
 	private static final int NETHERITE_AXE_SKILL = 80;
 	private static final int MAX_AXE_SKILL = 100;
+	private static final int NOVICE_CHOPPING_DELAY_TICKS = 40;
 	private static final int SHEARS_LEAF_COLLECT_SKILL = 30;
 	private static final int BONE_MEAL_SKILL = 50;
 	private static final int BONE_MEAL_TARGET_COUNT = 16;
@@ -931,6 +933,54 @@ public class LumberjackEntity extends SettlerEntity
 
 		double progress = (durability - lowerDurability) / (double) (upperDurability - lowerDurability);
 		return MathHelper.clamp((int) Math.round(lowerSkill + progress * (upperSkill - lowerSkill)), lowerSkill, upperSkill);
+	}
+
+	public static int scaleForestryWorkTicks(int ticks)
+	{
+		return Math.max(1, (int) Math.round(ticks / FORESTRY_WORK_RATE));
+	}
+
+	public int getChoppingCooldownTicks(int baseTicks)
+	{
+		int skill = getSettlerSkill();
+		// A flat delay keeps even a golden axe manageable for a novice. Lose one tick per skill point.
+		int noviceDelay = Math.max(0, NOVICE_CHOPPING_DELAY_TICKS - skill);
+		int toolTicks = (int) Math.round(baseTicks * (1.0D - 0.40D * skill / 100.0D));
+		return scaleForestryWorkTicks(Math.max(1, toolTicks) + noviceDelay);
+	}
+
+	public int getLeafClearingCooldownTicks(int baseTicks)
+	{
+		int skillTicks = (int) Math.round(baseTicks * (1.0D - 0.60D * getSettlerSkill() / 100.0D));
+		return scaleForestryWorkTicks(skillTicks);
+	}
+
+	public boolean shouldSaveAxeDurability()
+	{
+		int skill = getSettlerSkill();
+		if (skill < 40)
+			return false;
+
+		float chance = Math.min(0.35F, 0.15F + (skill - 40) * 0.20F / 40.0F);
+		return getRandom().nextFloat() < chance;
+	}
+
+	public boolean shouldGrantLogBonus()
+	{
+		int skill = getSettlerSkill();
+		return skill > 60 && getRandom().nextFloat() < (skill - 60) * 0.20F / 40.0F;
+	}
+
+	public boolean shouldRecoverSapling()
+	{
+		int skill = getSettlerSkill();
+		return skill > 0 && getRandom().nextFloat() < skill * 0.05F / 100.0F;
+	}
+
+	public boolean shouldSaveBoneMeal()
+	{
+		int skill = getSettlerSkill();
+		return skill > BONE_MEAL_SKILL && getRandom().nextFloat() < (skill - BONE_MEAL_SKILL) * 0.25F / (100 - BONE_MEAL_SKILL);
 	}
 
 	public static boolean isLogItem(Item item)
