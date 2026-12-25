@@ -30,6 +30,7 @@ class SettlerPathfinder
 	private static final int NODE_BUDGET_PER_MANHATTAN = 96;
 	private static final int MAX_NODE_BUDGET = 24000;
 	private static final int APPROACH_NODE_BUDGET = 512;
+	private static final int MIN_UPHILL_APPROACH_RISE = 4;
 	private static final int MIN_BOUNDS_PADDING = 64;
 	private static final int BOUNDS_PADDING = 48;
 	private static final int MAX_BOUNDS_PADDING = 224;
@@ -45,6 +46,7 @@ class SettlerPathfinder
 	private static final double DROP_COST = 0.35D;
 	private static final double BARRIER_COST = 4.0D;
 	private static final double ROAD_COST_MULTIPLIER = 0.85D;
+	private static final double UPHILL_APPROACH_WEIGHT = 2.0D;
 	private static final double PARTIAL_TARGET_WEIGHT = 8.0D;
 
 	Path findPath(SettlerEntity settler, World world, BlockPos rawTarget, int distance)
@@ -104,7 +106,7 @@ class SettlerPathfinder
 	}
 
 	@Nullable
-	Path findApproachPath(SettlerEntity settler, World world, BlockPos target, Predicate<BlockPos> inReach)
+	Path findApproachPath(SettlerEntity settler, World world, BlockPos target, Approach approach)
 	{
 		SettlerPathTerrain terrain = new SettlerPathTerrain(world, settler.getWidth(), settler.getHeight());
 		BlockPos start = terrain.findNearestStandable(settler.getBlockPos(), settler.getBlockPos(), 2);
@@ -113,7 +115,7 @@ class SettlerPathfinder
 
 		// Search once from the worker. A partial path lets a long trip continue on a later tick.
 		SettlerPathRequest request = new SettlerPathRequest(start, target, 0, APPROACH_NODE_BUDGET, MIN_BOUNDS_PADDING);
-		return search(terrain, request, inReach).path;
+		return search(terrain, request, approach).path;
 	}
 
 	boolean isStandable(World world, BlockPos pos)
@@ -193,15 +195,17 @@ class SettlerPathfinder
 		return search(terrain, request, null);
 	}
 
-	private SearchResult search(SettlerPathTerrain terrain, SettlerPathRequest request, @Nullable Predicate<BlockPos> inReach)
+	private SearchResult search(SettlerPathTerrain terrain, SettlerPathRequest request, @Nullable Approach approach)
 	{
+		BlockPos climbTarget = approach == null ? null : approach.climbTarget(request.start());
+
 		SearchBounds bounds = SearchBounds.create(request.start(), request.target(), request.boundsPadding());
 		PriorityQueue<QueueEntry> openSet = new PriorityQueue<>(Comparator
 			.comparingDouble(QueueEntry::score)
 			.thenComparingInt(QueueEntry::order));
 		Map<Long, SettlerPathNode> nodes = new HashMap<>();
 
-		SettlerPathNode startNode = new SettlerPathNode(request.start(), null, 0.0D, getHeuristic(request.start(), request.target()), 0);
+		SettlerPathNode startNode = new SettlerPathNode(request.start(), null, 0.0D, getHeuristic(request.start(), request.target(), climbTarget), 0);
 		nodes.put(request.start().asLong(), startNode);
 		openSet.add(new QueueEntry(startNode, startNode.cost, startNode.score(), startNode.order));
 
@@ -220,13 +224,13 @@ class SettlerPathfinder
 			current.closed = true;
 			visitedNodes++;
 
-			if (inReach != null && inReach.test(current.pos))
+			if (approach != null && approach.inReach().test(current.pos))
 				return new SearchResult(buildPath(current, current.pos, true), touchedBounds);
 
-			if (inReach == null && isWithinTargetDistance(current.pos, request.target(), request.distance()))
+			if (approach == null && isWithinTargetDistance(current.pos, request.target(), request.distance()))
 				return new SearchResult(buildPath(current, request.target(), true), touchedBounds);
 
-			if (isBetterPartial(current, bestPartialNode, request.target()))
+			if (getPartialScore(current) < getPartialScore(bestPartialNode))
 				bestPartialNode = current;
 
 			if (bounds.isAtEdge(current.pos))
@@ -262,14 +266,13 @@ class SettlerPathfinder
 
 					if (nextNode == null)
 					{
-						nextNode = new SettlerPathNode(step.pos, current, nextCost, getHeuristic(step.pos, request.target()), order++);
+						nextNode = new SettlerPathNode(step.pos, current, nextCost, getHeuristic(step.pos, request.target(), climbTarget), order++);
 						nodes.put(key, nextNode);
 					}
 					else
 					{
 						nextNode.parent = current;
 						nextNode.cost = nextCost;
-						nextNode.heuristic = getHeuristic(step.pos, request.target());
 						nextNode.closed = false;
 					}
 
@@ -279,7 +282,7 @@ class SettlerPathfinder
 		}
 
 		if (!bestPartialNode.pos.equals(request.start()))
-			return new SearchResult(buildPath(bestPartialNode, inReach == null ? request.target() : bestPartialNode.pos, false), touchedBounds);
+			return new SearchResult(buildPath(bestPartialNode, approach == null ? request.target() : bestPartialNode.pos, false), touchedBounds);
 
 		return new SearchResult(null, touchedBounds);
 	}
@@ -499,13 +502,6 @@ class SettlerPathfinder
 		return pos.isWithinDistance(target, distance + 0.5D);
 	}
 
-	private boolean isBetterPartial(SettlerPathNode candidate, SettlerPathNode currentBest, BlockPos target)
-	{
-		double candidateScore = getPartialScore(candidate, target);
-		double bestScore = getPartialScore(currentBest, target);
-		return candidateScore < bestScore;
-	}
-
 	private boolean isBetterPath(@Nullable Path candidate, @Nullable Path currentBest)
 	{
 		if (candidate == null)
@@ -524,19 +520,26 @@ class SettlerPathfinder
 		return candidate.getLength() < currentBest.getLength();
 	}
 
-	private double getPartialScore(SettlerPathNode node, BlockPos target)
+	private double getPartialScore(SettlerPathNode node)
 	{
-		return getHeuristic(node.pos, target) * PARTIAL_TARGET_WEIGHT + node.cost;
+		return node.heuristic * PARTIAL_TARGET_WEIGHT + node.cost;
 	}
 
-	private double getHeuristic(BlockPos pos, BlockPos target)
+	private double getHeuristic(BlockPos pos, BlockPos target, @Nullable BlockPos climbTarget)
 	{
 		int dx = Math.abs(pos.getX() - target.getX());
 		int dz = Math.abs(pos.getZ() - target.getZ());
 		int minHorizontal = Math.min(dx, dz);
 		int maxHorizontal = Math.max(dx, dz);
 		double octileDistance = maxHorizontal + (DIAGONAL_COST - 1.0D) * minHorizontal;
-		return octileDistance * ROAD_COST_MULTIPLIER;
+		double horizontal = octileDistance * ROAD_COST_MULTIPLIER;
+		if (climbTarget == null)
+			return horizontal;
+
+		// A switchback can lead away from the trunk. Favor steps up toward its base
+		// so a bounded search doesn't spend its budget directly below the tree.
+		int ascent = Math.max(0, climbTarget.getY() - pos.getY());
+		return UPHILL_APPROACH_WEIGHT * (horizontal + (1.0D + STEP_UP_COST) * ascent);
 	}
 
 	private Path buildPath(SettlerPathNode endNode, BlockPos target, boolean reachesTarget)
@@ -580,6 +583,16 @@ class SettlerPathfinder
 		{
 			this.pos = pos;
 			this.yOffset = yOffset;
+		}
+	}
+
+	record Approach(Predicate<BlockPos> inReach, @Nullable BlockPos groundTarget)
+	{
+		@Nullable
+		BlockPos climbTarget(BlockPos start)
+		{
+			// Ignore small changes in grade and the height of logs or leaves above the ground.
+			return groundTarget != null && groundTarget.getY() - start.getY() >= MIN_UPHILL_APPROACH_RISE ? groundTarget : null;
 		}
 	}
 

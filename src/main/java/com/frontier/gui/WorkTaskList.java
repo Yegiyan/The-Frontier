@@ -29,6 +29,11 @@ final class WorkTaskList
 	private static final int VISIBLE_SLOTS = 10;
 	private static final int FIRST_ROW = 50;
 	private static final int SECOND_ROW = 106;
+	private static final int PLOT_Y = 181;
+	private static final int NORMAL_X = 15;
+	private static final int DESIGNATED_X = 119;
+	private static final Text NORMAL = Text.literal("Normal Plots");
+	private static final Text DESIGNATED = Text.literal("Designated Plots");
 	private static final Identifier CHECKED = Identifier.of("minecraft", "widget/checkbox_selected");
 	private static final Identifier UNCHECKED = Identifier.of("minecraft", "widget/checkbox");
 
@@ -59,13 +64,20 @@ final class WorkTaskList
 
 		if (settler instanceof FarmerEntity farmer)
 		{
-			add.accept(CheckboxWidget.builder(Text.literal("Normal Plots").formatted(Formatting.DARK_GRAY), font).pos(x + 15, y + 181)
-				.checked(farmer.shouldFarmNormalPlots()).callback((button, checked) ->
-					setPlots(farmer, checked, farmer.shouldFarmCustomPlots())).build());
-			add.accept(CheckboxWidget.builder(Text.literal("Designated Plots").formatted(Formatting.DARK_GRAY), font).pos(x + 119, y + 181)
-				.checked(farmer.shouldFarmCustomPlots()).callback((button, checked) ->
-					setPlots(farmer, farmer.shouldFarmNormalPlots(), checked)).build());
+			add.accept(plotCheckbox(font, x + NORMAL_X, y + PLOT_Y, NORMAL, farmer.shouldFarmNormalPlots(),
+				(button, checked) -> setPlots(farmer, checked, farmer.shouldFarmCustomPlots())));
+			add.accept(plotCheckbox(font, x + DESIGNATED_X, y + PLOT_Y, DESIGNATED, farmer.shouldFarmCustomPlots(),
+				(button, checked) -> setPlots(farmer, farmer.shouldFarmNormalPlots(), checked)));
 		}
+	}
+
+	private static CheckboxWidget plotCheckbox(TextRenderer font, int x, int y, Text label, boolean checked, CheckboxWidget.Callback callback)
+	{
+		// Draw the label separately without vanilla's shadow, keeping narration and the full click area.
+		CheckboxWidget box = CheckboxWidget.builder(Text.empty(), font).pos(x, y).checked(checked).callback(callback).build();
+		box.setMessage(label);
+		box.setWidth(CheckboxWidget.getCheckboxSize(font) + 4 + font.getWidth(label));
+		return box;
 	}
 
 	boolean scroll(double x, double y, double amount)
@@ -100,7 +112,14 @@ final class WorkTaskList
 		context.drawTexture(ProfessionScreen.SEPARATOR_TEXTURE, 10, 156, 0, 0, 225, 2, 32, 2);
 		boolean farming = settler instanceof FarmerEntity;
 		context.drawText(font, Text.literal(farming ? "Farm plots" : "After chopping").formatted(Formatting.BOLD), 15, 165, TEXT, false);
-		if (!farming)
+		if (farming)
+		{
+			int size = CheckboxWidget.getCheckboxSize(font);
+			int y = PLOT_Y + size / 2 - font.fontHeight / 2;
+			context.drawText(font, NORMAL, NORMAL_X + size + 4, y, TEXT, false);
+			context.drawText(font, DESIGNATED, DESIGNATED_X + size + 4, y, TEXT, false);
+		}
+		else
 			context.drawTextWrapped(font, Text.literal("Replanting requires a matching sapling and a clear spot at the tree's base."), 15, 179, 218, TEXT);
 	}
 

@@ -7,6 +7,7 @@ import java.util.stream.Stream;
 
 import com.frontier.entities.settler.SettlerEntity;
 import com.frontier.entities.util.SettlerDoorHandler;
+import com.frontier.pathing.SettlerPathfinder.Approach;
 
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
@@ -36,7 +37,7 @@ public class SettlerNavigation extends MobNavigation
 	private final SettlerDoorHandler doorHandler;
 	private BlockPos targetPos;
 	private BlockPos requestedMoveTargetPos;
-	private Predicate<BlockPos> approachReach;
+	private Approach currentApproach;
 	private BlockPos failedApproachTarget;
 	private BlockPos failedApproachStart;
 	private int failedApproachRetryAge;
@@ -113,7 +114,7 @@ public class SettlerNavigation extends MobNavigation
 	@Override
 	public boolean startMovingAlong(@Nullable Path path, double speed)
 	{
-		approachReach = null;
+		currentApproach = null;
 		if (path != null)
 		{
 			targetPos = path.getTarget();
@@ -135,10 +136,20 @@ public class SettlerNavigation extends MobNavigation
 
 	public boolean startMovingWithinReach(BlockPos target, double speed, Predicate<BlockPos> inReach)
 	{
-		if (approachReach != null && target.equals(requestedMoveTargetPos) && !isIdle()
-			&& (!currentPath.reachesTarget() || inReach.test(currentPath.getTarget())))
+		return startMovingWithinReach(target, speed, inReach, null);
+	}
+
+	public boolean startMovingWithinReach(BlockPos target, double speed, Predicate<BlockPos> inReach, @Nullable BlockPos groundTarget)
+	{
+		return startApproach(target, speed, new Approach(inReach, groundTarget));
+	}
+
+	private boolean startApproach(BlockPos target, double speed, Approach approach)
+	{
+		if (currentApproach != null && target.equals(requestedMoveTargetPos) && !isIdle()
+			&& (!currentPath.reachesTarget() || approach.inReach().test(currentPath.getTarget())))
 		{
-			approachReach = inReach;
+			currentApproach = approach;
 			setSpeed(speed);
 			return true;
 		}
@@ -148,7 +159,7 @@ public class SettlerNavigation extends MobNavigation
 			&& settler.getBlockPos().equals(failedApproachStart))
 			return false;
 
-		Path path = pathfinder.findApproachPath(settler, world, target, inReach);
+		Path path = pathfinder.findApproachPath(settler, world, target, approach);
 		if (path == null)
 		{
 			failedApproachTarget = target.toImmutable();
@@ -162,7 +173,7 @@ public class SettlerNavigation extends MobNavigation
 		if (!startMovingAlong(path, speed))
 			return false;
 
-		approachReach = inReach;
+		currentApproach = approach;
 		return true;
 	}
 
@@ -171,8 +182,8 @@ public class SettlerNavigation extends MobNavigation
 	{
 		BlockPos requestedTarget = BlockPos.ofFloored(x, y, z);
 		// Opening a door reissues movement to the same target.
-		if (approachReach != null && requestedTarget.equals(requestedMoveTargetPos))
-			return startMovingWithinReach(requestedTarget, speed, approachReach);
+		if (currentApproach != null && requestedTarget.equals(requestedMoveTargetPos))
+			return startApproach(requestedTarget, speed, currentApproach);
 
 		if (requestedMoveTargetPos != null
 			&& requestedMoveTargetPos.equals(requestedTarget)
@@ -185,7 +196,7 @@ public class SettlerNavigation extends MobNavigation
 		}
 
 		requestedMoveTargetPos = requestedTarget;
-		approachReach = null;
+		currentApproach = null;
 		resetPathProgressTracking();
 		return super.startMovingTo(x, y, z, speed);
 	}
@@ -208,7 +219,7 @@ public class SettlerNavigation extends MobNavigation
 	{
 		doorHandler.stop();
 		requestedMoveTargetPos = null;
-		approachReach = null;
+		currentApproach = null;
 		resetPathProgressTracking();
 		super.stop();
 	}
@@ -390,8 +401,8 @@ public class SettlerNavigation extends MobNavigation
 	{
 		BlockPos target = requestedMoveTargetPos != null ? requestedMoveTargetPos : targetPos;
 		// Keep the same search limit when a block update or a stall invalidates the route.
-		if (approachReach != null)
-			return pathfinder.findApproachPath(settler, world, target, approachReach);
+		if (currentApproach != null)
+			return pathfinder.findApproachPath(settler, world, target, currentApproach);
 
 		return findCustomPath(target, targetDistance, false, useCache);
 	}

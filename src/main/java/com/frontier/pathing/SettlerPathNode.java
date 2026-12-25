@@ -7,7 +7,7 @@ class SettlerPathNode
 	final BlockPos pos;
 	SettlerPathNode parent;
 	double cost;
-	double heuristic;
+	final double heuristic;
 	boolean closed;
 	int order;
 

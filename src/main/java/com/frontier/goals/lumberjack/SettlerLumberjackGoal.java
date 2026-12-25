@@ -22,6 +22,7 @@ import net.minecraft.block.Blocks;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.ai.goal.Goal;
+import net.minecraft.entity.ai.pathing.Path;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -118,7 +119,8 @@ public class SettlerLumberjackGoal extends Goal
 	int repathCooldown;
 	int treesCutSinceDeposit;
 	BlockPos trackedTargetPos;
-	int trackedTargetStartAge;
+	private Path trackedPath;
+	private int trackedPathNodeIndex;
 	int trackedTargetLastProgressAge;
 	double trackedTargetBestDistanceSquared;
 
@@ -306,7 +308,7 @@ public class SettlerLumberjackGoal extends Goal
 		if (pausedForInteraction)
 		{
 			repathCooldown = 0;
-			trackedTargetPos = null;
+			trackTarget(null);
 			return;
 		}
 
@@ -318,7 +320,6 @@ public class SettlerLumberjackGoal extends Goal
 		clearPostTreeDropGathering();
 		clearSaplingTarget();
 		repathCooldown = 0;
-		trackedTargetPos = null;
 	}
 
 	boolean startDepositing(ServerWorld world)
@@ -1152,7 +1153,8 @@ public class SettlerLumberjackGoal extends Goal
 		if (lumberjack.getNavigation() instanceof SettlerNavigation navigation)
 		{
 			if (workPos.equals(targetLogPos) || workPos.equals(targetLeafPos))
-				return navigation.startMovingWithinReach(workPos, speed, pos -> canWorkFrom(pos, workPos));
+				return navigation.startMovingWithinReach(workPos, speed, pos -> canWorkFrom(pos, workPos),
+					treeTarget == null ? null : treeTarget.base);
 
 			return navigation.startMovingWithinDistance(Vec3d.ofCenter(workPos), speed, SAPLING_INSPECTION_DISTANCE_SQUARED);
 		}
@@ -1171,16 +1173,13 @@ public class SettlerLumberjackGoal extends Goal
 
 	void trackTarget(BlockPos targetPos)
 	{
-		if (targetPos == null)
-		{
-			trackedTargetPos = null;
+		if (targetPos != null && targetPos.equals(trackedTargetPos))
 			return;
-		}
 
-		if (!targetPos.equals(trackedTargetPos))
+		trackedTargetPos = targetPos;
+		trackedPath = null;
+		if (targetPos != null)
 		{
-			trackedTargetPos = targetPos;
-			trackedTargetStartAge = lumberjack.age;
 			trackedTargetLastProgressAge = lumberjack.age;
 			trackedTargetBestDistanceSquared = lumberjack.getPos().squaredDistanceTo(Vec3d.ofCenter(targetPos));
 		}
@@ -1191,6 +1190,15 @@ public class SettlerLumberjackGoal extends Goal
 		if (targetPos == null || trackedTargetPos == null || !targetPos.equals(trackedTargetPos))
 			return false;
 
+		// A climb can lead away from the tree. Node zero is the start of each new path,
+		// so passing it after a replan doesn't mean the worker has moved.
+		Path path = lumberjack.getNavigation().getCurrentPath();
+		int nodeIndex = path == null ? 0 : path.getCurrentNodeIndex();
+		if (path == trackedPath && nodeIndex > 1 && nodeIndex > trackedPathNodeIndex)
+			trackedTargetLastProgressAge = lumberjack.age;
+		trackedPath = path;
+		trackedPathNodeIndex = nodeIndex;
+
 		double distanceSquared = lumberjack.getPos().squaredDistanceTo(Vec3d.ofCenter(targetPos));
 		if (distanceSquared < trackedTargetBestDistanceSquared - 0.25D)
 		{
@@ -1199,8 +1207,7 @@ public class SettlerLumberjackGoal extends Goal
 			return false;
 		}
 
-		return lumberjack.age - trackedTargetLastProgressAge >= TARGET_STUCK_TIMEOUT_TICKS
-			|| lumberjack.getNavigation().isIdle() && lumberjack.age - trackedTargetStartAge >= TARGET_STUCK_TIMEOUT_TICKS;
+		return lumberjack.age - trackedTargetLastProgressAge >= TARGET_STUCK_TIMEOUT_TICKS;
 	}
 
 	boolean isSkippedTreeBase(BlockPos base)
@@ -1270,7 +1277,7 @@ public class SettlerLumberjackGoal extends Goal
 		treeTarget = null;
 		targetLogPos = null;
 		targetLeafPos = null;
-		trackedTargetPos = null;
+		trackTarget(null);
 		skippedLeafTargets.clear();
 		leavesClearedForTree = 0;
 	}
