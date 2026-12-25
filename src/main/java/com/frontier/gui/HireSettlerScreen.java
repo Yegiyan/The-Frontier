@@ -89,6 +89,17 @@ public class HireSettlerScreen extends FrontierScreen
     private static final Identifier GREENGROCER_TEXTURE = Identifier.of("minecraft", "textures/item/apple.png");
     private static final Identifier CARPENTER_TEXTURE = Identifier.of("minecraft", "textures/item/brush.png");
     private static final Identifier MASON_TEXTURE = Identifier.of("minecraft", "textures/item/brick.png");
+
+    static Identifier getProfessionTexture(String profession)
+    {
+        return switch (profession)
+        {
+            case "Architect" -> ARCHITECT_TEXTURE;
+            case "Farmer" -> FARMER_TEXTURE;
+            case "Lumberjack" -> LUMBERJACK_TEXTURE;
+            default -> null;
+        };
+    }
     
     
     private List<TextureElement> mainTextures = new ArrayList<>();

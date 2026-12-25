@@ -4,6 +4,7 @@ import com.frontier.PlayerData;
 import com.frontier.goals.SelfDefenseGoal;
 import com.frontier.goals.nomad.MoveTowardsBellGoal;
 import com.frontier.goals.nomad.MoveTowardsDespawnGoal;
+import com.frontier.goals.nomad.NomadWanderGoal;
 import com.frontier.gui.HireSettlerScreen;
 import com.frontier.settlements.Settlement;
 import com.frontier.settlements.SettlementManager;
@@ -12,7 +13,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.EntityData;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
-import net.minecraft.entity.ai.goal.WanderAroundFarGoal;
 import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
 import net.minecraft.entity.data.TrackedDataHandlerRegistry;
@@ -64,7 +64,7 @@ public class NomadEntity extends SettlerEntity
 	{
 		super.initGoals();
 		this.goalSelector.add(0, new MoveTowardsBellGoal(this, .42D));
-	    this.goalSelector.add(1, new WanderAroundFarGoal(this, .2D, .015F));
+		this.goalSelector.add(1, new NomadWanderGoal(this, .2D, .015F));
 	    this.goalSelector.add(2, new MoveTowardsDespawnGoal(this, .42D));
 	    this.goalSelector.add(3, new SelfDefenseGoal(this));
 	}

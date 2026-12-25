@@ -140,12 +140,12 @@ public class PlayerCardScreen extends FrontierScreen
 	private static final int ORANGE = 0xF74B03;
 	private static final int SETTLER_COLUMNS = 3;
 	private static final int SETTLER_CARD_WIDTH = 75;
-	private static final int SETTLER_CARD_HEIGHT = 67;
+	private static final int SETTLER_CARD_HEIGHT = 42;
 	private static final int SETTLER_GRID_GAP_X = 5;
 	private static final int SETTLER_GRID_GAP_Y = 8;
 	private static final int SETTLER_GRID_START_X = 8;
 	private static final int SETTLER_GRID_START_Y = 63;
-	private static final int SETTLER_VISIBLE_ROWS = 2;
+	private static final int SETTLER_VISIBLE_ROWS = 3;
 	private static final int SETTLER_SCROLLBAR_WIDTH = 1;
 	private static final int SETTLER_SCROLLBAR_HEIGHT = SETTLER_VISIBLE_ROWS * SETTLER_CARD_HEIGHT + (SETTLER_VISIBLE_ROWS - 1) * SETTLER_GRID_GAP_Y;
 	private static final Map<String, Identifier> PROFESSION_TEXTURES = Map.of
@@ -632,24 +632,43 @@ public class PlayerCardScreen extends FrontierScreen
 		Identifier skin = getSettlerSkinTexture(settler);
 		context.drawTexture(skin, x, y + 1, 8, 8, 8, 8, 64, 64);
 
+		String profession = settler.getSettlerProfession();
+		Identifier workTexture = HireSettlerScreen.getProfessionTexture(profession);
+		if (workTexture != null)
+		{
+			TextureElement workIcon = new TextureElement(workTexture, x + 5, y + 4, 16, 16, profession, 0.5f, 0.5f);
+			workIcon.draw(context);
+			if (workIcon.isMouseOver(mouseX, mouseY))
+				TextUtil.renderTooltip(context, textRenderer, profession, mouseX, mouseY);
+		}
+
 		String name = settler.getSettlerFirstName();
-		TextUtil.drawText(context, textRenderer, Text.literal(name).formatted(Formatting.BOLD), x + 12, y + 1, new Color(255, 255, 255).getRGB(), true, true, 53, TextAlign.LEFT);
+		TextUtil.drawText(context, textRenderer, Text.literal(name).formatted(Formatting.BOLD), x + 15, y + 1, new Color(255, 255, 255).getRGB(), true, true, 53, TextAlign.LEFT);
 
 		String alertText = getAlertText(settler);
 		if (alertText != null)
 		{
-			TextureElement alertIcon = TextureElement.guiTexture(NOTIFICATION_TEXTURE, x, y + 1, 10, 10, alertText, 0.8f, 0.8f);
+			TextureElement alertIcon = TextureElement.guiTexture(NOTIFICATION_TEXTURE, x - 4, y - 3, 10, 10, alertText, 0.8f, 0.8f);
 			alertIcon.draw(context);
 			if (alertIcon.isMouseOver(mouseX, mouseY))
 				TextUtil.renderTooltip(context, this.textRenderer, alertText, mouseX, mouseY);
 		}
 
-		Text coordsText = Text.literal("[" + settler.getBlockX() + ", " + settler.getBlockY() + ", " + settler.getBlockZ() + "]");
-		TextUtil.drawText(context, textRenderer, coordsText, x, y + 13, new Color(225, 225, 225).getRGB(), true, true, SETTLER_CARD_WIDTH, TextAlign.LEFT);
-		drawSettlerStat(context, HEALTH_TEXTURE, "Health", (int) Math.ceil((settler.getHealth() / 20.0f) * 100.0f), x, y + 25, mouseX, mouseY);
-		drawSettlerStat(context, HUNGER_TEXTURE, "Hunger", settler.getSettlerHunger(), x, y + 36, mouseX, mouseY);
-		drawSettlerStat(context, MORALE_TEXTURE, "Morale", settler.getSettlerMorale(), x, y + 47, mouseX, mouseY);
-		drawSettlerStat(context, SKILL_TEXTURE, "Skill", settler.getSettlerSkill(), x, y + 58, mouseX, mouseY);
+		String coordsText = "[" + settler.getBlockX() + ", " + settler.getBlockY() + ", " + settler.getBlockZ() + "]";
+		float coordsScale = Math.min(1.0f, (float) SETTLER_CARD_WIDTH / textRenderer.getWidth(coordsText));
+		context.getMatrices().push();
+		context.getMatrices().translate(x, y + 12, 0);
+		context.getMatrices().scale(coordsScale, coordsScale, 1.0f);
+		context.drawText(textRenderer, coordsText, 0, 0, 0xFFE1E1E1, true);
+		context.getMatrices().pop();
+
+		int rightX = x + SETTLER_CARD_WIDTH / 2;
+		int topY = y + 23;
+		int bottomY = topY + 10;
+		drawSettlerStat(context, HEALTH_TEXTURE, "Health", (int) Math.ceil((settler.getHealth() / 20.0f) * 100.0f), x, topY, mouseX, mouseY);
+		drawSettlerStat(context, HUNGER_TEXTURE, "Hunger", settler.getSettlerHunger(), rightX, topY, mouseX, mouseY);
+		drawSettlerStat(context, MORALE_TEXTURE, "Morale", settler.getSettlerMorale(), x, bottomY, mouseX, mouseY);
+		drawSettlerStat(context, SKILL_TEXTURE, "Skill", settler.getSettlerSkill(), rightX, bottomY, mouseX, mouseY);
 	}
 
 	private Identifier getSettlerSkinTexture(SettlerEntity settler)
@@ -669,7 +688,7 @@ public class PlayerCardScreen extends FrontierScreen
 		if (iconElement.isMouseOver(mouseX, mouseY))
 			TextUtil.renderTooltip(context, this.textRenderer, tooltip, mouseX, mouseY);
 
-		context.drawText(textRenderer, Text.literal(value + "/100"), x + 12, y, new Color(255, 255, 255).getRGB(), true);
+		context.drawText(textRenderer, Integer.toString(value), x + 12, y, Colors.WHITE, true);
 	}
 
 	private void drawMoraleBar(DrawContext context, int x, int y, int width, float value)
