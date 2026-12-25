@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 
 import com.frontier.entities.settler.FarmerEntity;
+import com.frontier.entities.settler.WorkTask;
 import com.frontier.pathing.SettlerNavigation;
 
 import net.minecraft.block.Block;
@@ -530,7 +531,7 @@ public class SettlerFarmingGoal extends Goal
 
 	void inspectCrop(ServerWorld world)
 	{
-		if (targetCropPos == null || !isPlantedCrop(world, targetCropPos) || isHarvestableTarget(world, targetCropPos))
+		if (targetCropPos == null || !isPlantedCrop(world, targetCropPos) || !needsInspection(world, targetCropPos))
 			return;
 
 		farmer.addSettlerSkillXp(CROP_INSPECTION_SKILL_XP);
@@ -980,10 +981,10 @@ public class SettlerFarmingGoal extends Goal
 	{
 		List<BlockPos> cropPositions = new ArrayList<>();
 		for (BlockPos cropPos : findPlantedCropPositions(world))
-			if (!isHarvestableTarget(world, cropPos) && !cropPos.equals(targetCropPos))
+			if (!cropPos.equals(targetCropPos) && needsInspection(world, cropPos))
 				cropPositions.add(cropPos);
 
-		if (cropPositions.isEmpty() && targetCropPos != null && isPlantedCrop(world, targetCropPos) && !isHarvestableTarget(world, targetCropPos))
+		if (cropPositions.isEmpty() && targetCropPos != null && isPlantedCrop(world, targetCropPos) && needsInspection(world, targetCropPos))
 			return targetCropPos;
 		if (cropPositions.isEmpty())
 			return null;
@@ -1257,7 +1258,7 @@ public class SettlerFarmingGoal extends Goal
 
 	boolean canPlantCropAt(ServerWorld world, Block cropBlock, BlockPos cropPos)
 	{
-		if (!(cropBlock instanceof PlantBlock))
+		if (!(cropBlock instanceof PlantBlock) || !farmer.isTaskEnabled(WorkTask.plant(cropBlock)))
 			return false;
 
 		return isEmptyFarmlandCropPos(world, cropPos.down())
@@ -1279,7 +1280,8 @@ public class SettlerFarmingGoal extends Goal
 
 	boolean isNeededSeedStack(ServerWorld world, ItemStack seedStack)
 	{
-		if (seedStack.isEmpty() || !(seedStack.getItem() instanceof BlockItem))
+		if (seedStack.isEmpty() || !(seedStack.getItem() instanceof BlockItem seed)
+			|| !(seed.getBlock() instanceof PlantBlock) || !farmer.isTaskEnabled(WorkTask.plant(seed.getBlock())))
 			return false;
 
 		Set<BlockPos> plantedCrops = findPlantedCropPositions(world);
@@ -1317,6 +1319,19 @@ public class SettlerFarmingGoal extends Goal
 	boolean isHarvestableTarget(ServerWorld world, BlockPos pos)
 	{
 		BlockState state = world.getBlockState(pos);
+		return !state.isAir() && farmer.isTaskEnabled(WorkTask.harvest(state.getBlock())) && isReadyToHarvest(world, pos, state);
+	}
+
+	boolean needsInspection(ServerWorld world, BlockPos pos)
+	{
+		// Leaving ripe crops unharvested must not turn them into bone meal targets.
+		BlockState state = world.getBlockState(pos);
+		return (farmer.isTaskEnabled(WorkTask.plant(state.getBlock())) || farmer.isTaskEnabled(WorkTask.harvest(state.getBlock())))
+			&& !isReadyToHarvest(world, pos, state);
+	}
+
+	private boolean isReadyToHarvest(ServerWorld world, BlockPos pos, BlockState state)
+	{
 		if (isPersistentHarvestable(world, pos, state))
 			return true;
 

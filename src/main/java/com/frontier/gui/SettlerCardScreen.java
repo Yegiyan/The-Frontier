@@ -80,8 +80,6 @@ public class SettlerCardScreen extends FrontierScreen
     private ButtonWidget taskButton;
     private ButtonWidget professionButton;
     private CheckboxElement autoRepairCheckbox;
-    private CheckboxElement farmNormalPlotsCheckbox;
-    private CheckboxElement farmCustomPlotsCheckbox;
     private boolean toggleMenu = false;
     private int notificationScrollOffset = 0;
 
@@ -106,11 +104,20 @@ public class SettlerCardScreen extends FrontierScreen
         this.inventory = settler.getInventory();
     }
 
-    static SettlerCardScreen forTaskList(SettlerEntity settler)
+    private void openProfession(boolean showTasks)
     {
-        SettlerCardScreen screen = new SettlerCardScreen(settler);
-        screen.toggleMenu = true;
-        return screen;
+        ProfessionScreen<?> screen;
+        if (settler instanceof FarmerEntity farmer)
+            screen = new FarmerScreen(farmer);
+        else if (settler instanceof LumberjackEntity lumberjack)
+            screen = new LumberjackScreen(lumberjack);
+        else
+        {
+            toggleMenu = showTasks;
+            return;
+        }
+
+        client.setScreen(showTasks ? screen.openTaskList() : screen);
     }
 
     @Override
@@ -152,7 +159,7 @@ public class SettlerCardScreen extends FrontierScreen
         skillText = Text.literal(String.valueOf(settler.getSettlerSkill()));
 
         this.cardButton = ButtonWidget.builder(Text.literal(settler.getSettlerFirstName()), button -> { toggleMenu = false; }).dimensions(backgroundPosX + 0, backgroundPosY - 25, 80, 20).build();
-        this.taskButton = ButtonWidget.builder(Text.literal("Task List"), button -> { toggleMenu = true; }).dimensions(backgroundPosX + 168, backgroundPosY - 25, 80, 20).build();
+        this.taskButton = ButtonWidget.builder(Text.literal("Task List"), button -> openProfession(true)).dimensions(backgroundPosX + 168, backgroundPosY - 25, 80, 20).build();
         
         if (settler.getSettlerProfession().equals("Architect"))
         {
@@ -163,21 +170,10 @@ public class SettlerCardScreen extends FrontierScreen
         	addDrawableChild(professionButton);
         	this.autoRepairCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 38, "Auto Repair", 0.50f);
         }
-        else if (settler instanceof FarmerEntity farmer)
+        else if (settler instanceof FarmerEntity || settler instanceof LumberjackEntity)
         {
-        	this.professionButton = ButtonWidget.builder(Text.literal("Profession"), button ->
-        	{
-        		MinecraftClient.getInstance().setScreen(new FarmerScreen(farmer));
-        	}).dimensions(backgroundPosX + 84, backgroundPosY - 25, 80, 20).build();
-        	addDrawableChild(professionButton);
-        	this.farmNormalPlotsCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 38, "Farm on Normal Plots", 0.50f);
-        	this.farmCustomPlotsCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 56, "Farm on Custom Plots", 0.50f);
-        }
-        else if (settler instanceof LumberjackEntity lumberjack)
-        {
-            this.professionButton = ButtonWidget.builder(Text.literal("Profession"), button ->
-                MinecraftClient.getInstance().setScreen(new LumberjackScreen(lumberjack))
-            ).dimensions(backgroundPosX + 84, backgroundPosY - 25, 80, 20).build();
+            this.professionButton = ButtonWidget.builder(Text.literal("Profession"), button -> openProfession(false))
+                .dimensions(backgroundPosX + 84, backgroundPosY - 25, 80, 20).build();
             addDrawableChild(professionButton);
         }
 
@@ -203,20 +199,6 @@ public class SettlerCardScreen extends FrontierScreen
 
             	//TextUtil.drawText(context, textRenderer, Text.literal("TASKS").formatted(), backgroundPosX + 14, backgroundPosY + 16, new Color(255, 255, 255).getRGB(), true, true, 140, TextAlign.LEFT);
             	autoRepairCheckbox.render(context, textRenderer);
-            }
-            else if (settler instanceof FarmerEntity farmer)
-            {
-            	if (farmNormalPlotsCheckbox != null)
-            	{
-            		farmNormalPlotsCheckbox.setChecked(farmer.shouldFarmNormalPlots());
-            		farmNormalPlotsCheckbox.render(context, textRenderer);
-            	}
-
-            	if (farmCustomPlotsCheckbox != null)
-            	{
-            		farmCustomPlotsCheckbox.setChecked(farmer.shouldFarmCustomPlots());
-            		farmCustomPlotsCheckbox.render(context, textRenderer);
-            	}
             }
         }
 
@@ -371,27 +353,6 @@ public class SettlerCardScreen extends FrontierScreen
 
 			ClientPlayNetworking.send(new FrontierPayloads.ToggleArchitectAutoRepair(architect.getUuid(), architect.getSettlerFaction(), autoRepairEnabled));
     		return true;
-    	}
-
-    	if (toggleMenu && settler instanceof FarmerEntity farmer)
-    	{
-    		if (farmNormalPlotsCheckbox != null && farmNormalPlotsCheckbox.isMouseOver((int) mouseX, (int) mouseY))
-    		{
-    			boolean farmNormalPlots = !farmer.shouldFarmNormalPlots();
-    			farmNormalPlotsCheckbox.setChecked(farmNormalPlots);
-    			farmer.setFarmNormalPlots(farmNormalPlots);
-    			ClientPlayNetworking.send(new FrontierPayloads.ToggleFarmerFarmPlotTypes(farmer.getUuid(), farmer.getSettlerFaction(), farmNormalPlots, farmer.shouldFarmCustomPlots()));
-    			return true;
-    		}
-
-    		if (farmCustomPlotsCheckbox != null && farmCustomPlotsCheckbox.isMouseOver((int) mouseX, (int) mouseY))
-    		{
-    			boolean farmCustomPlots = !farmer.shouldFarmCustomPlots();
-    			farmCustomPlotsCheckbox.setChecked(farmCustomPlots);
-    			farmer.setFarmCustomPlots(farmCustomPlots);
-    			ClientPlayNetworking.send(new FrontierPayloads.ToggleFarmerFarmPlotTypes(farmer.getUuid(), farmer.getSettlerFaction(), farmer.shouldFarmNormalPlots(), farmCustomPlots));
-    			return true;
-    		}
     	}
 
     	return super.mouseClicked(mouseX, mouseY, button);

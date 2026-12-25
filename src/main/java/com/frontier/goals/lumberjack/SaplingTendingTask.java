@@ -132,6 +132,7 @@ class SaplingTendingTask
 	boolean hasUsableStorageTarget(ServerWorld world)
 	{
 		return goal.saplingStorageTarget != null
+			&& goal.saplingStorageTarget.items.keySet().stream().allMatch(goal.lumberjack::isSaplingEnabled)
 			&& goal.lumberjack.containerHasAnyRequestedItem(world, goal.saplingStorageTarget.containerPos, goal.saplingStorageTarget.items);
 	}
 

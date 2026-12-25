@@ -104,6 +104,10 @@ class CuttingTask
 	{
 		SettlerLumberjackGoal.TreeTarget completedTree = goal.treeTarget;
 		goal.clearWorkTargets();
+		// The player may have disabled this species while the worker was paused.
+		if (completedTree != null && !goal.canChop(completedTree.baseLogState))
+			return goal.refreshTreeTarget(world);
+
 		var treeIndex = goal.getTreeIndex();
 		if (treeIndex != null && completedTree != null)
 			treeIndex.removeTree(completedTree.base);

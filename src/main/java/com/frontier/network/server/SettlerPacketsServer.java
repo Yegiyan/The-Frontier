@@ -9,6 +9,7 @@ import com.frontier.entities.settler.FarmerEntity;
 import com.frontier.entities.settler.LumberjackEntity;
 import com.frontier.entities.settler.NomadEntity;
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.entities.settler.WorkTask;
 import com.frontier.entities.util.HireSettler;
 import com.frontier.network.FrontierPayloads;
 import com.frontier.register.FrontierEntities;
@@ -124,6 +125,27 @@ final class SettlerPacketsServer
 				else
 					Frontier.LOGGER.error("FrontierPacketsServer() - Nomad entity not found!");
 			});
+		});
+
+		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.SetWorkTask.ID, (payload, context) ->
+		{
+			PlayerData leader = PlayerData.players.get(context.player().getUuid());
+			if (leader == null || !leader.isLeader())
+				return;
+
+			Settlement settlement = SettlementManager.getSettlement(leader.getFaction());
+			if (settlement == null)
+				return;
+
+			SettlerEntity settler = settlement.getSettlerByUUID(payload.settlerUuid());
+			WorkTask task = WorkTask.byKey(payload.taskKey());
+			if (task == null || !task.appliesTo(settler))
+				return;
+
+			settler.setTaskEnabled(task, payload.enabled());
+			if (context.server().getOverworld().getEntity(payload.settlerUuid()) instanceof SettlerEntity live && live != settler)
+				live.setTaskEnabled(task, payload.enabled());
+			SettlementManager.requestDeferredSave(context.server());
 		});
 
 		ServerPlayNetworking.registerGlobalReceiver(FrontierPayloads.ToggleFarmerFarmPlotTypes.ID, (payload, context) ->

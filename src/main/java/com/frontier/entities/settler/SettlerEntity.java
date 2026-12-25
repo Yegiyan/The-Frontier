@@ -108,6 +108,7 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	private static final TrackedData<Integer> SETTLER_TEXTURE = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.INTEGER);
 	private static final TrackedData<Boolean> SETTLER_HAS_CLAIMED_BED = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
 	private static final TrackedData<Boolean> SETTLER_IS_EATING = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+	private static final TrackedData<NbtCompound> DISABLED_TASKS = DataTracker.registerData(SettlerEntity.class, TrackedDataHandlerRegistry.NBT_COMPOUND);
 	
 	public enum Expertise { GOVERNING, LABORING, CRAFTING, RANCHING, ARTISAN, MILITARY, NOVICE }
 	public List<String> genders = Arrays.asList("Male", "Female");
@@ -180,6 +181,25 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 		builder.add(SETTLER_TEXTURE, 0);
 		builder.add(SETTLER_HAS_CLAIMED_BED, false);
 		builder.add(SETTLER_IS_EATING, false);
+		builder.add(DISABLED_TASKS, new NbtCompound());
+	}
+
+	public boolean isTaskEnabled(WorkTask task)
+	{
+		return task == null || !dataTracker.get(DISABLED_TASKS).contains(task.key());
+	}
+
+	public void setTaskEnabled(WorkTask task, boolean enabled)
+	{
+		if (task == null || !task.appliesTo(this) || isTaskEnabled(task) == enabled)
+			return;
+
+		NbtCompound disabled = dataTracker.get(DISABLED_TASKS).copy();
+		if (enabled)
+			disabled.remove(task.key());
+		else
+			disabled.putBoolean(task.key(), true);
+		dataTracker.set(DISABLED_TASKS, disabled);
 	}
 
 	@Override
@@ -1615,6 +1635,8 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	    nbt.putInt("Morale", this.getDataTracker().get(SETTLER_MORALE));
 	    nbt.putInt("Skill", this.getDataTracker().get(SETTLER_SKILL));
 	    nbt.putInt("SkillXp", settlerSkillXp);
+	    if (!dataTracker.get(DISABLED_TASKS).isEmpty())
+	        nbt.put("DisabledTasks", dataTracker.get(DISABLED_TASKS).copy());
 	    nbt.putInt("Hunger", this.getDataTracker().get(SETTLER_HUNGER));
 	    nbt.putString("Gender", getSettlerGender());
 	    nbt.putInt("Texture", this.getDataTracker().get(SETTLER_TEXTURE));
@@ -1647,6 +1669,9 @@ public abstract class SettlerEntity extends PathAwareEntity implements Inventory
 	public void readCustomDataFromNbt(NbtCompound nbt)
 	{
 	    super.readCustomDataFromNbt(nbt);
+	    NbtCompound disabledTasks = nbt.getCompound("DisabledTasks").copy();
+	    WorkTask.migrateDisabledGroups(disabledTasks);
+	    dataTracker.set(DISABLED_TASKS, disabledTasks);
 	    if (nbt.contains("UUID")) 
 	        this.uuid = nbt.getUuid("UUID");
 	    if (nbt.contains("LastKnownPos"))

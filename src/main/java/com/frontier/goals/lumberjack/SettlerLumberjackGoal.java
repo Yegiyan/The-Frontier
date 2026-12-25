@@ -12,6 +12,7 @@ import java.util.Set;
 
 import com.frontier.entities.settler.LumberjackEntity;
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.entities.settler.WorkTask;
 import com.frontier.pathing.SettlerNavigation;
 import com.frontier.settlements.SettlementTreeIndex;
 
@@ -502,21 +503,7 @@ public class SettlerLumberjackGoal extends Goal
 		Item item = stack.getItem();
 		return item == Items.STICK
 			|| item == Items.APPLE
-			|| isSaplingDropItem(item);
-	}
-
-	boolean isSaplingDropItem(Item item)
-	{
-		return item == Items.OAK_SAPLING
-			|| item == Items.SPRUCE_SAPLING
-			|| item == Items.BIRCH_SAPLING
-			|| item == Items.JUNGLE_SAPLING
-			|| item == Items.ACACIA_SAPLING
-			|| item == Items.DARK_OAK_SAPLING
-			|| item == Items.CHERRY_SAPLING
-			|| item == Items.MANGROVE_PROPAGULE
-			|| item == Items.AZALEA
-			|| item == Items.FLOWERING_AZALEA;
+			|| LumberjackEntity.isSaplingItem(item);
 	}
 
 	void collectPostTreeDrop(ItemEntity drop)
@@ -673,24 +660,8 @@ public class SettlerLumberjackGoal extends Goal
 
 	Item getMatchingSaplingItem(BlockState logState)
 	{
-		if (logState.isOf(Blocks.OAK_LOG) || logState.isOf(Blocks.OAK_WOOD) || logState.isOf(Blocks.STRIPPED_OAK_LOG) || logState.isOf(Blocks.STRIPPED_OAK_WOOD))
-			return Items.OAK_SAPLING;
-		if (logState.isOf(Blocks.SPRUCE_LOG) || logState.isOf(Blocks.SPRUCE_WOOD) || logState.isOf(Blocks.STRIPPED_SPRUCE_LOG) || logState.isOf(Blocks.STRIPPED_SPRUCE_WOOD))
-			return Items.SPRUCE_SAPLING;
-		if (logState.isOf(Blocks.BIRCH_LOG) || logState.isOf(Blocks.BIRCH_WOOD) || logState.isOf(Blocks.STRIPPED_BIRCH_LOG) || logState.isOf(Blocks.STRIPPED_BIRCH_WOOD))
-			return Items.BIRCH_SAPLING;
-		if (logState.isOf(Blocks.JUNGLE_LOG) || logState.isOf(Blocks.JUNGLE_WOOD) || logState.isOf(Blocks.STRIPPED_JUNGLE_LOG) || logState.isOf(Blocks.STRIPPED_JUNGLE_WOOD))
-			return Items.JUNGLE_SAPLING;
-		if (logState.isOf(Blocks.ACACIA_LOG) || logState.isOf(Blocks.ACACIA_WOOD) || logState.isOf(Blocks.STRIPPED_ACACIA_LOG) || logState.isOf(Blocks.STRIPPED_ACACIA_WOOD))
-			return Items.ACACIA_SAPLING;
-		if (logState.isOf(Blocks.DARK_OAK_LOG) || logState.isOf(Blocks.DARK_OAK_WOOD) || logState.isOf(Blocks.STRIPPED_DARK_OAK_LOG) || logState.isOf(Blocks.STRIPPED_DARK_OAK_WOOD))
-			return Items.DARK_OAK_SAPLING;
-		if (logState.isOf(Blocks.MANGROVE_LOG) || logState.isOf(Blocks.MANGROVE_WOOD) || logState.isOf(Blocks.STRIPPED_MANGROVE_LOG) || logState.isOf(Blocks.STRIPPED_MANGROVE_WOOD))
-			return Items.MANGROVE_PROPAGULE;
-		if (logState.isOf(Blocks.CHERRY_LOG) || logState.isOf(Blocks.CHERRY_WOOD) || logState.isOf(Blocks.STRIPPED_CHERRY_LOG) || logState.isOf(Blocks.STRIPPED_CHERRY_WOOD))
-			return Items.CHERRY_SAPLING;
-
-		return null;
+		WorkTask task = WorkTask.chop(logState.getBlock());
+		return task == null || task.replacement() == null ? null : task.replacement().item();
 	}
 
 	void tickSaplingInspection(ServerWorld world)
@@ -780,7 +751,7 @@ public class SettlerLumberjackGoal extends Goal
 		if (treeIndex == null)
 			return false;
 
-		BlockPos base = treeIndex.findNearestTree(world, lumberjack.getBlockPos(), lumberjack.getUuid(), getActiveSkippedTreeBases());
+		BlockPos base = treeIndex.findNearestTree(world, lumberjack.getBlockPos(), lumberjack.getUuid(), getActiveSkippedTreeBases(), this::canChop);
 		if (base == null)
 			return false;
 
@@ -892,7 +863,7 @@ public class SettlerLumberjackGoal extends Goal
 
 	BlockPos findNextLogTarget(ServerWorld world)
 	{
-		if (treeTarget == null)
+		if (treeTarget == null || !canChop(treeTarget.baseLogState))
 			return null;
 
 		if (targetLogPos != null && isLog(world, targetLogPos))
@@ -1134,7 +1105,13 @@ public class SettlerLumberjackGoal extends Goal
 
 	boolean isLog(ServerWorld world, BlockPos pos)
 	{
-		return world.getBlockState(pos).isIn(BlockTags.LOGS);
+		BlockState state = world.getBlockState(pos);
+		return state.isIn(BlockTags.LOGS) && canChop(state);
+	}
+
+	boolean canChop(BlockState state)
+	{
+		return lumberjack.isTaskEnabled(WorkTask.chop(state.getBlock()));
 	}
 
 	boolean isLeaf(ServerWorld world, BlockPos pos)
@@ -1269,7 +1246,7 @@ public class SettlerLumberjackGoal extends Goal
 
 	void skipTreeTarget(ServerWorld world)
 	{
-		if (treeTarget != null)
+		if (treeTarget != null && canChop(treeTarget.baseLogState))
 		{
 			skippedTreeBases.put(treeTarget.base, lumberjack.age + TREE_RETRY_COOLDOWN_TICKS);
 			if (findNextLogTarget(world) == null)

@@ -54,6 +54,6 @@ class CropInspectionTask
 		if (!(goal.farmer.getWorld() instanceof ServerWorld world) || goal.targetCropPos == null)
 			return false;
 
-		return goal.isPlantedCrop(world, goal.targetCropPos) && !goal.isHarvestableTarget(world, goal.targetCropPos);
+		return goal.isPlantedCrop(world, goal.targetCropPos) && goal.needsInspection(world, goal.targetCropPos);
 	}
 }

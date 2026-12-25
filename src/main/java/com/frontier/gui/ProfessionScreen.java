@@ -23,11 +23,11 @@ abstract class ProfessionScreen<T extends SettlerEntity> extends FrontierScreen
 	public static final int UI_OFFSET_Y = ArchitectScreen.UI_OFFSET_Y;
 
 	private static final Identifier BACKGROUND_TEXTURE = Identifier.of("minecraft", "textures/gui/demo_background.png");
-	private static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "social_interactions/background");
+	static final Identifier NAMEPLATE_TEXTURE = Identifier.of("minecraft", "social_interactions/background");
 	private static final Identifier SKILL_BACKGROUND = Identifier.of("minecraft", "boss_bar/pink_background");
 	private static final Identifier SKILL_PROGRESS = Identifier.of("minecraft", "boss_bar/pink_progress");
-	private static final Identifier SLOT_TEXTURE = Identifier.of("minecraft", "textures/gui/container/generic_54.png");
-	private static final Identifier SEPARATOR_TEXTURE = Identifier.of("minecraft", "textures/gui/header_separator.png");
+	static final Identifier SLOT_TEXTURE = Identifier.of("minecraft", "textures/gui/container/generic_54.png");
+	static final Identifier SEPARATOR_TEXTURE = Identifier.of("minecraft", "textures/gui/header_separator.png");
 	public static final int BACKGROUND_WIDTH = ArchitectScreen.BACKGROUND_WIDTH;
 	public static final int BACKGROUND_HEIGHT = ArchitectScreen.BACKGROUND_HEIGHT;
 	// Only the top 166 rows of the 256px demo texture contain the panel.
@@ -52,6 +52,7 @@ abstract class ProfessionScreen<T extends SettlerEntity> extends FrontierScreen
 	private int textureHeight;
 	private int displayedSkill = -1;
 	private List<Stat> stats;
+	private WorkTaskList tasks;
 
 	protected ProfessionScreen(T settler, String skillName, Item icon, List<Milestone> milestones, List<Text> xpRewards)
 	{
@@ -69,6 +70,12 @@ abstract class ProfessionScreen<T extends SettlerEntity> extends FrontierScreen
 	}
 
 	protected abstract List<Stat> createStats(int skill);
+
+	ProfessionScreen<T> openTaskList()
+	{
+		tasks = new WorkTaskList(settler);
+		return this;
+	}
 
 	protected static String seconds(int ticks)
 	{
@@ -102,22 +109,40 @@ abstract class ProfessionScreen<T extends SettlerEntity> extends FrontierScreen
 			MinecraftClient.getInstance().setScreen(new SettlerCardScreen(settler));
 		}).dimensions(backgroundPosX, backgroundPosY - 25, 80, 20).build();
 
-		ButtonWidget professionButton = ButtonWidget.builder(Text.literal("Profession"), button -> {}).dimensions(backgroundPosX + 84, backgroundPosY - 25, 80, 20).build();
-		professionButton.active = false;
+		ButtonWidget professionButton = ButtonWidget.builder(Text.literal("Profession"), button ->
+		{
+			tasks = null;
+			clearAndInit();
+		}).dimensions(backgroundPosX + 84, backgroundPosY - 25, 80, 20).build();
+		professionButton.active = tasks != null;
 
 		ButtonWidget taskButton = ButtonWidget.builder(Text.literal("Task List"), button ->
-			MinecraftClient.getInstance().setScreen(SettlerCardScreen.forTaskList(settler))
-		).dimensions(backgroundPosX + 168, backgroundPosY - 25, 80, 20).build();
+		{
+			openTaskList();
+			clearAndInit();
+		}).dimensions(backgroundPosX + 168, backgroundPosY - 25, 80, 20).build();
+		taskButton.active = tasks == null;
 
 		addDrawableChild(cardButton);
 		addDrawableChild(professionButton);
 		addDrawableChild(taskButton);
+		if (tasks != null)
+			tasks.init(this::addDrawableChild, textRenderer, backgroundPosX, backgroundPosY);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount)
+	{
+		if (tasks != null && tasks.scroll(mouseX - backgroundPosX, mouseY - backgroundPosY,
+			verticalAmount != 0 ? verticalAmount : horizontalAmount))
+			return true;
+		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 	}
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float delta)
 	{
-		if (stats == null || displayedSkill != settler.getSettlerSkill())
+		if (tasks == null && (stats == null || displayedSkill != settler.getSettlerSkill()))
 		{
 			displayedSkill = settler.getSettlerSkill();
 			stats = createStats(displayedSkill);
@@ -129,15 +154,21 @@ abstract class ProfessionScreen<T extends SettlerEntity> extends FrontierScreen
 		int y = mouseY - backgroundPosY;
 		context.getMatrices().push();
 		context.getMatrices().translate(backgroundPosX, backgroundPosY, 0);
-		drawSkill(context);
-		Stat hoveredStat = drawStats(context, x, y);
-		drawMilestones(context, x, y);
+		Stat hoveredStat = null;
+		if (tasks != null)
+			tasks.draw(context, textRenderer, icon, skillName);
+		else
+		{
+			drawSkill(context);
+			hoveredStat = drawStats(context, x, y);
+			drawMilestones(context, x, y);
+		}
 		context.getMatrices().pop();
 		super.render(context, mouseX, mouseY, delta);
 
 		if (hoveredStat != null)
 			context.drawOrderedTooltip(textRenderer, textRenderer.wrapLines(Text.literal(hoveredStat.tooltip()), 140), mouseX, mouseY);
-		else if ((x >= 5 && x < 243 && y >= 8 && y < 44) || (x >= 140 && x < 234 && y >= 100 && y < 115))
+		else if (tasks == null && ((x >= 5 && x < 243 && y >= 8 && y < 44) || (x >= 140 && x < 234 && y >= 100 && y < 115)))
 			context.drawTooltip(textRenderer, xpHelp, mouseX, mouseY);
 	}
 

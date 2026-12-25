@@ -43,6 +43,7 @@ public final class FrontierPayloads
 		PayloadTypeRegistry.playC2S().register(RepairStructure.ID, RepairStructure.CODEC);
 		PayloadTypeRegistry.playC2S().register(ToggleArchitectAutoRepair.ID, ToggleArchitectAutoRepair.CODEC);
 		PayloadTypeRegistry.playC2S().register(ToggleFarmerFarmPlotTypes.ID, ToggleFarmerFarmPlotTypes.CODEC);
+		PayloadTypeRegistry.playC2S().register(SetWorkTask.ID, SetWorkTask.CODEC);
 		PayloadTypeRegistry.playC2S().register(BuyBlueprint.ID, BuyBlueprint.CODEC);
 		PayloadTypeRegistry.playC2S().register(BlueprintPlacement.ID, BlueprintPlacement.CODEC);
 
@@ -427,6 +428,30 @@ public final class FrontierPayloads
 			buf.writeUuid(architectUuid);
 			buf.writeString(architectFaction);
 			buf.writeBoolean(autoRepairEnabled);
+		}
+
+		@Override
+		public CustomPayload.Id<? extends CustomPayload> getId()
+		{
+			return ID;
+		}
+	}
+
+	public record SetWorkTask(UUID settlerUuid, String taskKey, boolean enabled) implements CustomPayload
+	{
+		public static final CustomPayload.Id<SetWorkTask> ID = new CustomPayload.Id<>(id("set_work_task"));
+		public static final PacketCodec<RegistryByteBuf, SetWorkTask> CODEC = CustomPayload.codecOf(SetWorkTask::write, SetWorkTask::new);
+
+		private SetWorkTask(RegistryByteBuf buf)
+		{
+			this(buf.readUuid(), buf.readString(512), buf.readBoolean());
+		}
+
+		private void write(RegistryByteBuf buf)
+		{
+			buf.writeUuid(settlerUuid);
+			buf.writeString(taskKey, 512);
+			buf.writeBoolean(enabled);
 		}
 
 		@Override

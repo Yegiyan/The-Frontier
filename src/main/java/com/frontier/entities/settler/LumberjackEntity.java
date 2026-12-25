@@ -600,9 +600,16 @@ public class LumberjackEntity extends SettlerEntity
 		return findStorageItemsTarget(world, getConstructedOwnedWarehouseTownHallStorageStructures(), this::getSaplingFetchRequestCount);
 	}
 
+	public boolean isSaplingEnabled(Item sapling)
+	{
+		WorkTask task = WorkTask.replant(sapling);
+		// Azaleas are collected, but have no matching log for automatic replanting.
+		return task != null ? isTaskEnabled(task) : sapling == Items.AZALEA || sapling == Items.FLOWERING_AZALEA;
+	}
+
 	private int getSaplingFetchRequestCount(ItemStack stack)
 	{
-		if (stack == null || stack.isEmpty() || !isSaplingItem(stack.getItem()))
+		if (stack == null || stack.isEmpty() || !isSaplingEnabled(stack.getItem()))
 			return 0;
 
 		return Math.max(0, FORESTRY_DROP_KEEP_COUNT - getInventoryItemCount(stack.getItem()));
@@ -1028,16 +1035,9 @@ public class LumberjackEntity extends SettlerEntity
 		return blockItem.getBlock().getDefaultState().isIn(BlockTags.LEAVES);
 	}
 
-	private static boolean isSaplingItem(Item item)
+	public static boolean isSaplingItem(Item item)
 	{
-		return item == Items.OAK_SAPLING
-			|| item == Items.SPRUCE_SAPLING
-			|| item == Items.BIRCH_SAPLING
-			|| item == Items.JUNGLE_SAPLING
-			|| item == Items.ACACIA_SAPLING
-			|| item == Items.DARK_OAK_SAPLING
-			|| item == Items.CHERRY_SAPLING
-			|| item == Items.MANGROVE_PROPAGULE
+		return WorkTask.replant(item) != null
 			|| item == Items.AZALEA
 			|| item == Items.FLOWERING_AZALEA;
 	}

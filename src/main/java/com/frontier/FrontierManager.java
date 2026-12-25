@@ -3,6 +3,7 @@ package com.frontier;
 import java.util.UUID;
 
 import com.frontier.entities.settler.SettlerEntity;
+import com.frontier.entities.settler.WorkTask;
 import com.frontier.gui.PlayerCardScreen;
 import com.frontier.network.FrontierPayloads;
 import com.frontier.regions.RegionManager;
@@ -15,6 +16,7 @@ import com.frontier.structures.Structure;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -27,6 +29,7 @@ public class FrontierManager
 
 	public static void registerEvents()
 	{
+		CommonLifecycleEvents.TAGS_LOADED.register((registries, client) -> WorkTask.reload());
 		registerEntityData();
 		registerPlayerData();
 		registerSettlementData();

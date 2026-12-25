@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import com.frontier.structures.BlockStateHelper;
 import com.frontier.structures.Structure;
@@ -209,6 +210,11 @@ public class SettlementTreeIndex
 
 	public BlockPos findNearestTree(ServerWorld world, BlockPos origin, UUID lumberjackId, Set<BlockPos> excludedBases)
 	{
+		return findNearestTree(world, origin, lumberjackId, excludedBases, state -> true);
+	}
+
+	public BlockPos findNearestTree(ServerWorld world, BlockPos origin, UUID lumberjackId, Set<BlockPos> excludedBases, Predicate<BlockState> canChop)
+	{
 		if (world == null || origin == null || lumberjackId == null)
 			return null;
 
@@ -223,6 +229,10 @@ public class SettlementTreeIndex
 				bucketIterator.remove();
 				continue;
 			}
+
+			// Skipping disabled species can take the search far beyond the nearest tree.
+			if (!world.isChunkLoaded(bucket.getKey().x, bucket.getKey().z))
+				continue;
 
 			for (Iterator<BlockPos> baseIterator = bucket.getValue().iterator(); baseIterator.hasNext();)
 			{
@@ -244,6 +254,11 @@ public class SettlementTreeIndex
 		candidates.sort(Comparator.comparingDouble(base -> base.getSquaredDistance(origin)));
 		for (BlockPos base : candidates)
 		{
+			// A worker's preferences must never invalidate a tree for the other lumberjacks.
+			BlockState state = world.getBlockState(base);
+			if (state.isIn(BlockTags.LOGS) && !canChop.test(state))
+				continue;
+
 			if (!isValidTreeBase(world, base))
 			{
 				removeTree(base);

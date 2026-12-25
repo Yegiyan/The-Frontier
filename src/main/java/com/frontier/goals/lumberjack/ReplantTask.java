@@ -55,7 +55,7 @@ class ReplantTask
 			return false;
 
 		Item saplingItem = goal.getMatchingSaplingItem(completedTree.baseLogState);
-		if (saplingItem == null || !(saplingItem instanceof BlockItem saplingBlockItem))
+		if (!(saplingItem instanceof BlockItem saplingBlockItem) || !goal.lumberjack.isSaplingEnabled(saplingItem))
 			return false;
 
 		if (goal.findInventorySlot(saplingItem) < 0)
@@ -74,7 +74,7 @@ class ReplantTask
 			return;
 
 		Item saplingItem = goal.getMatchingSaplingItem(completedTree.baseLogState);
-		if (saplingItem == null || !(saplingItem instanceof BlockItem saplingBlockItem))
+		if (!(saplingItem instanceof BlockItem saplingBlockItem) || !goal.lumberjack.isSaplingEnabled(saplingItem))
 			return;
 
 		int saplingSlot = goal.findInventorySlot(saplingItem);
