@@ -37,7 +37,7 @@ public class SettlerLumberjackGoal extends Goal
 	static final double WORK_HORIZONTAL_DISTANCE_SQUARED = 9.0D;
 	private static final double WORK_APPROACH_DISTANCE_SQUARED = 4.0D;
 	static final int WORK_VERTICAL_REACH = 12;
-	static final int WORK_COOLDOWN_TICKS = 10;
+	public static final int WORK_COOLDOWN_TICKS = 10;
 	static final int UNSUITABLE_TOOL_BREAK_DIVISOR = 100;
 	static final int SUITABLE_TOOL_BREAK_DIVISOR = 30;
 	static final int REPATH_COOLDOWN_TICKS = 20;
@@ -74,13 +74,15 @@ public class SettlerLumberjackGoal extends Goal
 	static final int JOURNEYMAN_TREE_DEPOSIT_BATCH_SIZE = 15;
 	static final int EXPERT_TREE_DEPOSIT_BATCH_SIZE = 20;
 	static final int MASTER_TREE_DEPOSIT_BATCH_SIZE = 25;
-	static final int LOG_CUT_SKILL_XP = 3;
-	static final int LEAF_CLEAR_SKILL_XP = 1;
-	static final int SAPLING_INSPECTION_SKILL_XP = 1;
-	static final int SAPLING_REPLANT_SKILL_XP = 2;
-	static final int SAPLING_FETCH_SKILL_XP = 1;
-	static final int BONE_MEAL_SKILL_XP = 2;
-	static final int POST_TREE_DROP_GATHER_SKILL_XP = 1;
+	public static final int APPRENTICE_DEPOSIT_SKILL = 25;
+	public static final int EXPERT_DEPOSIT_SKILL = 75;
+	public static final int LOG_CUT_SKILL_XP = 3;
+	public static final int LEAF_CLEAR_SKILL_XP = 1;
+	public static final int SAPLING_INSPECTION_SKILL_XP = 1;
+	public static final int SAPLING_REPLANT_SKILL_XP = 2;
+	public static final int SAPLING_FETCH_SKILL_XP = 1;
+	public static final int BONE_MEAL_SKILL_XP = 2;
+	public static final int POST_TREE_DROP_GATHER_SKILL_XP = 1;
 	static final float LUMBERJACK_WORK_HUNGER_DRAIN_CHANCE = 0.05F;
 
 	final LumberjackEntity lumberjack;
@@ -361,19 +363,18 @@ public class SettlerLumberjackGoal extends Goal
 	{
 		return lumberjack.hasInventoryLogs()
 			&& (!lumberjack.shouldWorkAsLumberjack()
-				|| treesCutSinceDeposit >= getTreeDepositBatchSize());
+				|| treesCutSinceDeposit >= getTreeDepositBatchSize(lumberjack.getSettlerSkill()));
 	}
 
-	int getTreeDepositBatchSize()
+	public static int getTreeDepositBatchSize(int skill)
 	{
-		int skill = lumberjack.getSettlerSkill();
 		if (skill >= 100)
 			return MASTER_TREE_DEPOSIT_BATCH_SIZE;
-		if (skill >= 75)
+		if (skill >= EXPERT_DEPOSIT_SKILL)
 			return EXPERT_TREE_DEPOSIT_BATCH_SIZE;
 		if (skill >= 50)
 			return JOURNEYMAN_TREE_DEPOSIT_BATCH_SIZE;
-		if (skill >= 25)
+		if (skill >= APPRENTICE_DEPOSIT_SKILL)
 			return APPRENTICE_TREE_DEPOSIT_BATCH_SIZE;
 
 		return NOVICE_TREE_DEPOSIT_BATCH_SIZE;
@@ -959,7 +960,11 @@ public class SettlerLumberjackGoal extends Goal
 			return WORK_COOLDOWN_TICKS;
 
 		BlockState logState = world.getBlockState(logPos);
-		float hardness = logState.getHardness(world, logPos);
+		return getLogCutCooldownTicks(lumberjack, axeStack, logState, logState.getHardness(world, logPos));
+	}
+
+	public static int getLogCutCooldownTicks(LumberjackEntity lumberjack, ItemStack axeStack, BlockState logState, float hardness)
+	{
 		float miningSpeed = axeStack.getMiningSpeedMultiplier(logState);
 		if (hardness <= 0.0F || miningSpeed <= 0.0F)
 			return lumberjack.getChoppingCooldownTicks(WORK_COOLDOWN_TICKS);

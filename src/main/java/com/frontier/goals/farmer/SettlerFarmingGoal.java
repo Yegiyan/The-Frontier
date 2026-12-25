@@ -56,15 +56,15 @@ public class SettlerFarmingGoal extends Goal
 	static final int CROP_INSPECTION_SUPPORT_CHECK_TICKS = 200;
 	static final int FARMLAND_WATER_RADIUS = 4;
 	static final int FARM_BLOCK_SCAN_CACHE_TICKS = 20;
-	static final int TILL_ATTEMPT_SKILL_XP = 3;
-	static final int TILL_SUCCESS_SKILL_XP = 2;
-	static final int PLANT_ATTEMPT_SKILL_XP = 3;
-	static final int PLANT_SUCCESS_SKILL_XP = 2;
-	static final int HARVEST_ATTEMPT_SKILL_XP = 4;
-	static final int HARVEST_SUCCESS_SKILL_XP = 3;
-	static final int SEED_FETCH_SKILL_XP = 3;
-	static final int CROP_INSPECTION_SKILL_XP = 1;
-	static final int BONE_MEAL_SKILL_XP = 2;
+	public static final int TILL_ATTEMPT_SKILL_XP = 3;
+	public static final int TILL_SUCCESS_SKILL_XP = 2;
+	public static final int PLANT_ATTEMPT_SKILL_XP = 3;
+	public static final int PLANT_SUCCESS_SKILL_XP = 2;
+	public static final int HARVEST_ATTEMPT_SKILL_XP = 4;
+	public static final int HARVEST_SUCCESS_SKILL_XP = 3;
+	public static final int SEED_FETCH_SKILL_XP = 3;
+	public static final int CROP_INSPECTION_SKILL_XP = 1;
+	public static final int BONE_MEAL_SKILL_XP = 2;
 	static final float FARM_WORK_HUNGER_DRAIN_CHANCE = 0.05F;
 
 	static final Direction[] CARDINAL_DIRECTIONS = new Direction[]

@@ -92,7 +92,7 @@ public class FarmerEntity extends SettlerEntity
 	private static final int DIAMOND_HOE_SKILL = 60;
 	private static final int NETHERITE_HOE_SKILL = 80;
 	private static final int MAX_HOE_SKILL = 100;
-	private static final int BONE_MEAL_SKILL = 50;
+	public static final int BONE_MEAL_SKILL = 50;
 	private static final int BONE_MEAL_TARGET_COUNT_LOW = 16;
 	private static final int BONE_MEAL_TARGET_COUNT_HIGH = 32;
 	private static final int CROP_DEPOSIT_SOURCE_SLOTS_PER_TICK = 1;
@@ -970,12 +970,17 @@ public class FarmerEntity extends SettlerEntity
 
 	public int getSeedFetchTargetCount()
 	{
-		if (getSettlerSkill() >= 80)
-			return 32;
-		if (getSettlerSkill() <= 20)
-			return MathHelper.clamp(8 + (int) Math.round(getSettlerSkill() * 0.4D), 8, 16);
+		return getSeedFetchTargetCount(getSettlerSkill());
+	}
 
-		return MathHelper.clamp(16 + (int) Math.round((getSettlerSkill() - 20) * 16.0D / 60.0D), 16, 32);
+	public static int getSeedFetchTargetCount(int skill)
+	{
+		if (skill >= 80)
+			return 32;
+		if (skill <= 20)
+			return MathHelper.clamp(8 + (int) Math.round(skill * 0.4D), 8, 16);
+
+		return MathHelper.clamp(16 + (int) Math.round((skill - 20) * 16.0D / 60.0D), 16, 32);
 	}
 
 	public boolean shouldSaveSuccessfulHoeDurability()
@@ -985,7 +990,11 @@ public class FarmerEntity extends SettlerEntity
 
 	public float getSuccessfulHoeDurabilitySaveChance()
 	{
-		int skill = getSettlerSkill();
+		return getSuccessfulHoeDurabilitySaveChance(getSettlerSkill());
+	}
+
+	public static float getSuccessfulHoeDurabilitySaveChance(int skill)
+	{
 		if (skill < 40)
 			return 0.0F;
 		if (skill >= 80)
@@ -1001,7 +1010,11 @@ public class FarmerEntity extends SettlerEntity
 
 	public float getHarvestBonusChance()
 	{
-		int skill = getSettlerSkill();
+		return getHarvestBonusChance(getSettlerSkill());
+	}
+
+	public static float getHarvestBonusChance(int skill)
+	{
 		if (skill < 60)
 			return 0.0F;
 
@@ -1015,7 +1028,12 @@ public class FarmerEntity extends SettlerEntity
 
 	public int getBoneMealTargetCount()
 	{
-		return getSettlerSkill() >= 80 ? BONE_MEAL_TARGET_COUNT_HIGH : BONE_MEAL_TARGET_COUNT_LOW;
+		return getBoneMealTargetCount(getSettlerSkill());
+	}
+
+	public static int getBoneMealTargetCount(int skill)
+	{
+		return skill >= 80 ? BONE_MEAL_TARGET_COUNT_HIGH : BONE_MEAL_TARGET_COUNT_LOW;
 	}
 
 	public boolean hasBoneMeal()

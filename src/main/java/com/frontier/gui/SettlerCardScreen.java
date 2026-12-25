@@ -106,6 +106,13 @@ public class SettlerCardScreen extends FrontierScreen
         this.inventory = settler.getInventory();
     }
 
+    static SettlerCardScreen forTaskList(SettlerEntity settler)
+    {
+        SettlerCardScreen screen = new SettlerCardScreen(settler);
+        screen.toggleMenu = true;
+        return screen;
+    }
+
     @Override
     protected void init()
     {
@@ -165,6 +172,13 @@ public class SettlerCardScreen extends FrontierScreen
         	addDrawableChild(professionButton);
         	this.farmNormalPlotsCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 38, "Farm on Normal Plots", 0.50f);
         	this.farmCustomPlotsCheckbox = new CheckboxElement(backgroundPosX + 16, backgroundPosY + 56, "Farm on Custom Plots", 0.50f);
+        }
+        else if (settler instanceof LumberjackEntity lumberjack)
+        {
+            this.professionButton = ButtonWidget.builder(Text.literal("Profession"), button ->
+                MinecraftClient.getInstance().setScreen(new LumberjackScreen(lumberjack))
+            ).dimensions(backgroundPosX + 84, backgroundPosY - 25, 80, 20).build();
+            addDrawableChild(professionButton);
         }
 
         addDrawableChild(cardButton);

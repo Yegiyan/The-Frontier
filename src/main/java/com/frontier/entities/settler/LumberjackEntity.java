@@ -74,9 +74,9 @@ public class LumberjackEntity extends SettlerEntity
 	private static final int NETHERITE_AXE_SKILL = 80;
 	private static final int MAX_AXE_SKILL = 100;
 	private static final int NOVICE_CHOPPING_DELAY_TICKS = 40;
-	private static final int SHEARS_LEAF_COLLECT_SKILL = 30;
-	private static final int BONE_MEAL_SKILL = 50;
-	private static final int BONE_MEAL_TARGET_COUNT = 16;
+	public static final int SHEARS_LEAF_COLLECT_SKILL = 30;
+	public static final int BONE_MEAL_SKILL = 50;
+	public static final int BONE_MEAL_TARGET_COUNT = 16;
 
 	private static final Item[] AXES_BEST_TO_WORST = new Item[]
 	{
@@ -955,32 +955,52 @@ public class LumberjackEntity extends SettlerEntity
 		return scaleForestryWorkTicks(skillTicks);
 	}
 
+	public static float getAxeDurabilitySaveChance(int skill)
+	{
+		if (skill < 40)
+			return 0.0F;
+
+		return Math.min(0.35F, 0.15F + (skill - 40) * 0.20F / 40.0F);
+	}
+
+	public static float getLogBonusChance(int skill)
+	{
+		return Math.max(0, skill - 60) * 0.20F / 40.0F;
+	}
+
+	public static float getSaplingRecoveryChance(int skill)
+	{
+		return skill * 0.05F / 100.0F;
+	}
+
+	public static float getBoneMealSaveChance(int skill)
+	{
+		return Math.max(0, skill - BONE_MEAL_SKILL) * 0.25F / (100 - BONE_MEAL_SKILL);
+	}
+
+	private boolean rollForestryBonus(float chance)
+	{
+		return chance > 0.0F && getRandom().nextFloat() < chance;
+	}
+
 	public boolean shouldSaveAxeDurability()
 	{
-		int skill = getSettlerSkill();
-		if (skill < 40)
-			return false;
-
-		float chance = Math.min(0.35F, 0.15F + (skill - 40) * 0.20F / 40.0F);
-		return getRandom().nextFloat() < chance;
+		return rollForestryBonus(getAxeDurabilitySaveChance(getSettlerSkill()));
 	}
 
 	public boolean shouldGrantLogBonus()
 	{
-		int skill = getSettlerSkill();
-		return skill > 60 && getRandom().nextFloat() < (skill - 60) * 0.20F / 40.0F;
+		return rollForestryBonus(getLogBonusChance(getSettlerSkill()));
 	}
 
 	public boolean shouldRecoverSapling()
 	{
-		int skill = getSettlerSkill();
-		return skill > 0 && getRandom().nextFloat() < skill * 0.05F / 100.0F;
+		return rollForestryBonus(getSaplingRecoveryChance(getSettlerSkill()));
 	}
 
 	public boolean shouldSaveBoneMeal()
 	{
-		int skill = getSettlerSkill();
-		return skill > BONE_MEAL_SKILL && getRandom().nextFloat() < (skill - BONE_MEAL_SKILL) * 0.25F / (100 - BONE_MEAL_SKILL);
+		return rollForestryBonus(getBoneMealSaveChance(getSettlerSkill()));
 	}
 
 	public static boolean isLogItem(Item item)

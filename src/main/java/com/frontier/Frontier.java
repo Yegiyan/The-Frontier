@@ -25,9 +25,6 @@ public class Frontier implements ModInitializer
 	public static String MOD_ID = "frontier";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
  
-    //   Implement farmer profession tab
-    //      - Showcase skill unlocks
-    //
     //   Implement lumberjack profession tab
     //      - Showcase skill unlocks
 
